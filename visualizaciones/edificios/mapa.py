@@ -12,6 +12,7 @@ from atlas.estilo import fuente, rotulo, texto
 from pyproj import Transformer
 
 from .edificios import Inventario, poligonos
+from .fuentes import DGC, Fuente
 
 W, H = 1080, 1920
 MAP_Y, MAP_H = 421, 850
@@ -130,7 +131,7 @@ def localizador(d: ImageDraw.ImageDraw, vista: Vista) -> None:
     texto(d, (936, 304), "MUNICIPIO", "fuerte", 19, SUAVE, "mt")
 
 
-def base(vista: Vista, nombre: str, edicion: str) -> Image.Image:
+def base(vista: Vista, nombre: str, edicion: str, origen: Fuente = DGC) -> Image.Image:
     img = Image.new("RGB", (W, H), PAPEL)
     d = ImageDraw.Draw(img)
     # Marca de la serie inspirada en una manzana con patio.
@@ -169,17 +170,17 @@ def base(vista: Vista, nombre: str, edicion: str) -> Image.Image:
         d.rounded_rectangle((x, 1717, x+173, 1728), radius=3, fill=color, outline="#939A95", width=1)
         texto(d, (x, 1743), etiqueta, "normal", 27)
     d.line((67, 1802, 1013, 1802), fill=REGLA, width=2)
-    texto(d, (67, 1825), "Fuente: Dirección General del Catastro", "normal", 25, SUAVE)
-    texto(d, (1013, 1825), f"INSPIRE BU · {edicion[:7]}", "normal", 25, SUAVE, "rt")
-    texto(d, (67, 1865), "Huellas actuales · Año de la unidad más antigua", "normal", 22, SUAVE)
+    texto(d, (67, 1825), origen.credito, "normal", 25, SUAVE)
+    texto(d, (1013, 1825), f"{origen.producto} · {edicion[:7]}", "normal", 25, SUAVE, "rt")
+    texto(d, (67, 1865), f"Huellas actuales · {origen.fecha}", "normal", 22, SUAVE)
     texto(d, (1013, 1865), f"EPSG:{vista.inventario.epsg}", "normal", 22, SUAVE, "rt")
     return img
 
 
 class Lamina:
-    def __init__(self, vista: Vista, nombre: str, edicion: str, inicio: int, fin: int):
+    def __init__(self, vista: Vista, nombre: str, edicion: str, inicio: int, fin: int, origen: Fuente = DGC):
         self.vista, self.inicio, self.fin = vista, inicio, fin
-        self.fondo = base(vista, nombre, edicion)
+        self.fondo = base(vista, nombre, edicion, origen)
         # Histograma del periodo, con un máximo de 95 columnas para su lectura en móvil.
         self.paso = max(1, math.ceil((fin - inicio + 1) / 95))
         bordes = sorted({*range(inicio, fin + 1, self.paso), *(a for a in LIMITES if inicio < a <= fin), fin + 1})

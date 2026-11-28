@@ -14,7 +14,7 @@ from visualizaciones.edificios.generar import Opciones, generar
 
 def main() -> int:
     p = argparse.ArgumentParser(description=__doc__)
-    p.add_argument("ciudad", help="nombre del municipio o código catastral de cinco cifras")
+    p.add_argument("ciudad", help="municipio o código de cinco cifras (INE en Bizkaia y Gipuzkoa, catastral en la DGC)")
     p.add_argument("--fps", type=int, default=FPS, help=f"fotogramas por segundo ({FPS_MIN}–{FPS_MAX}, por defecto {FPS})")
     p.add_argument("--desde", type=int, help="año inicial, incluidos los edificios anteriores")
     p.add_argument("--hasta", type=int, help="año final inclusivo")

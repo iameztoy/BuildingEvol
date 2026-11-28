@@ -57,6 +57,7 @@ class Aplicacion:
             "segundos": meta["segundos"],
             "fps": meta.get("fps", FPS),
             "archivos": self.archivos,
+            "fuente": meta.get("catalogo", self.fuente),
             "base": f"/ediciones/{self.id}/{'ejemplo' if es_ejemplo else carpeta.name}/",
         }
 
@@ -81,7 +82,7 @@ APLICACIONES = {
             "Edificios",
             "La edad de los edificios",
             "Mira cómo aparece la trama de una ciudad al ordenar sus edificios actuales por año de construcción.",
-            "Cada huella toma el año de su unidad constructiva más antigua. Los edificios ya demolidos y las huellas sin fecha quedan fuera. La DGC cubre España excepto Navarra y el País Vasco.",
+            "El estudio elige la fuente según el municipio. Gipuzkoa aporta el año de construcción, Bizkaia el de finalización y la DGC el de la unidad más antigua. Se muestran las huellas actuales con fecha. Álava y Navarra están pendientes de integración.",
             "https://www.catastro.hacienda.gob.es/webinspire/index.html",
             RAIZ / "ejemplo/barcelona",
             edificios,

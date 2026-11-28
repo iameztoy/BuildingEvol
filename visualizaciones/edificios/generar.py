@@ -11,7 +11,8 @@ from collections.abc import Callable
 from atlas.exportacion import FPS, guardar_edicion, secuencia, validar_fps
 import numpy as np
 
-from .catalogo import CATALOGO, LICENCIA, adquirir, clave
+from .catalogo import adquirir, clave
+from .fuentes import DGC, GIPUZKOA, Fuente
 from .edificios import cargar
 from .mapa import COLORES, ETIQUETAS, H, W, Lamina, Plano, Vista, cifra, encuadrar
 
@@ -56,8 +57,8 @@ def periodo(vista: Vista, op: Opciones, edicion: str) -> tuple[int, int]:
     return inicio, fin
 
 
-def exportar_video(destino: Path, vista: Vista, nombre: str, edicion: str, inicio: int, fin: int, segundos: int, fps: int = FPS) -> None:
-    lamina = Lamina(vista, nombre, edicion, inicio, fin)
+def exportar_video(destino: Path, vista: Vista, nombre: str, edicion: str, inicio: int, fin: int, segundos: int, fps: int = FPS, origen: Fuente = DGC) -> None:
+    lamina = Lamina(vista, nombre, edicion, inicio, fin, origen)
     logging.info("Componiendo la portada y el vídeo vertical…")
     portada = lamina.componer(Plano(vista).avanzar(fin), fin, portada=True)
     plano = Plano(vista)
@@ -67,10 +68,11 @@ def exportar_video(destino: Path, vista: Vista, nombre: str, edicion: str, inici
 def generar(op: Opciones, salida: Path | None = None, cache: Path = Path(".atlas-cache"),
             directorio_base: Path = Path("salidas"), progreso: Callable[[str], None] = logging.info) -> Path:
     validar(op)
-    progreso("Localizando el municipio y obteniendo su descarga del Catastro…")
+    progreso("Localizando el municipio y obteniendo su inventario de edificios…")
     datos = adquirir(op.ciudad, cache)
-    nombre = datos.municipio.nombre.title()
-    if clave(op.ciudad) == clave(nombre) and not op.ciudad.isupper() and not op.ciudad.islower():
+    origen = datos.fuente
+    nombre = datos.municipio.nombre.title() if origen == DGC else datos.municipio.nombre
+    if origen == DGC and clave(op.ciudad) == clave(nombre) and not op.ciudad.isupper() and not op.ciudad.islower():
         nombre = op.ciudad.strip()
     progreso("Leyendo las huellas y comprobando los años de construcción…")
     inv = cargar(datos)
@@ -83,16 +85,17 @@ def generar(op: Opciones, salida: Path | None = None, cache: Path = Path(".atlas
     salida = salida or directorio_base / f"{clave(nombre)}-{datos.municipio.codigo}"
     def escribir(carpeta: Path) -> None:
         progreso("Dibujando los edificios y codificando el vídeo…")
-        exportar_video(carpeta, vista, nombre, datos.edicion, inicio, fin, op.segundos, fps=op.fps)
+        exportar_video(carpeta, vista, nombre, datos.edicion, inicio, fin, op.segundos, fps=op.fps, origen=origen)
         anual = {str(a): n for a, n in sorted(Counter(map(int, vista.anios)).items())}
         meta = {
             "nombre": nombre,
             "municipio": asdict(datos.municipio), "opciones": asdict(op),
-            "fuente": "Dirección General del Catastro, INSPIRE Buildings", "catalogo": CATALOGO,
-            "licencia": LICENCIA, "zip_url": datos.url, "zip_sha256": datos.sha256,
-            "edicion_atom": datos.edicion, "descarga_utc": datos.descargado, "capa": "Building",
-            "campo_temporal": "dateOfConstruction/DateOfEvent/beginning",
-            "interpretacion": "Huella de la edición actual, asignada al año de su unidad constructiva más antigua. Las demoliciones anteriores a la edición no están representadas.",
+            "fuente": origen.nombre, "credito": origen.credito, "catalogo": origen.catalogo,
+            "licencia": origen.licencia, "archivo_url": datos.url, "archivo_sha256": datos.sha256,
+            "edicion": datos.edicion, "descarga_utc": datos.descargado,
+            "capa": "GFA_DSET_BU" if origen == GIPUZKOA else "Building",
+            "campo_temporal": origen.campo,
+            "interpretacion": f"Huellas actuales. {origen.fecha}. Las demoliciones anteriores a la edición quedan fuera.",
             "crs": f"EPSG:{inv.epsg}", "bbox_m": vista.limites, "centro_lonlat": vista.centro_geo,
             "encuadre": "detalle" if vista.detalle else "municipio completo",
             "control_municipal": inv.control,
@@ -101,6 +104,8 @@ def generar(op: Opciones, salida: Path | None = None, cache: Path = Path(".atlas
             "desde": inicio, "hasta": fin, "segundos": op.segundos, "fps": op.fps, "pixeles": [W, H],
             "leyenda": dict(zip(ETIQUETAS, COLORES)),
         }
+        if origen != GIPUZKOA:
+            meta.update(zip_url=datos.url, zip_sha256=datos.sha256, edicion_atom=datos.edicion)
         (carpeta / "datos.json").write_text(json.dumps(meta, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
         ambito = "este encuadre de" if vista.detalle else "el municipio de"
         caption = (
@@ -108,12 +113,12 @@ def generar(op: Opciones, salida: Path | None = None, cache: Path = Path(".atlas
             f"En {ambito} {nombre}, {cifra(inicio_n)} de las huellas actuales tienen un año registrado "
             f"de {inicio} o anterior. Sigue el plano hasta {fin} y verás aparecer {cifra(acumulado)} en total. "
             "Cada color corresponde a una época.\n\n"
-            "La fecha es la de la unidad constructiva más antigua de cada edificio. El plano usa las huellas "
+            f"{origen.fecha}. El plano usa las huellas "
             "del inventario actual. Los edificios desaparecidos antes de esa edición quedan fuera, "
-            "y algunas fechas catastrales son aproximadas. "
+            "y algunas fechas del inventario son aproximadas. "
             f"Huellas sin año utilizable en la vista: {cifra(vista.sin_fecha)}.\n\n"
-            f"Elaboración: Atlas urbano. Fuente: Dirección General del Catastro, INSPIRE Edificios "
-            f"(edición {datos.edicion[:10]}).\n"
+            f"Elaboración de Atlas urbano con datos de {origen.credito} ({origen.producto}, {datos.edicion[:10]}).\n"
+            f"{origen.catalogo}\n"
         )
         (carpeta / "publicacion.txt").write_text(caption, encoding="utf-8")
     return guardar_edicion(salida, escribir)

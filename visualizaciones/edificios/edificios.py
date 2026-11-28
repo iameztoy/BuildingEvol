@@ -8,15 +8,18 @@ import tempfile
 import xml.etree.ElementTree as ET
 import zipfile
 from collections import Counter
+from contextlib import closing
 from dataclasses import dataclass
 from pathlib import Path
 
 import numpy as np
 import shapely
-from pyproj import CRS
+from pyproj import CRS, Transformer
 from shapely import Geometry, MultiPolygon, Polygon
 
-from .catalogo import Descarga
+from . import b5m
+from .catalogo import Descarga, capa_gml
+from .fuentes import BIZKAIA, GIPUZKOA
 
 GML = "{http://www.opengis.net/gml/3.2}"
 CACHE_VERSION = 1
@@ -55,6 +58,12 @@ def huella(elemento: ET.Element) -> tuple[Geometry, bool]:
     if not partes:
         raise ValueError("Geometría vacía o desconocida.")
     geom = partes[0] if len(partes) == 1 else MultiPolygon(partes)
+    return validar_superficie(geom)
+
+
+def validar_superficie(geom: Geometry) -> tuple[Geometry, bool]:
+    if geom.is_empty or geom.geom_type not in ("Polygon", "MultiPolygon"):
+        raise ValueError("La huella no tiene geometría poligonal.")
     reparada = not geom.is_valid
     if reparada:
         piezas = list(poligonos(shapely.make_valid(geom)))
@@ -64,25 +73,22 @@ def huella(elemento: ET.Element) -> tuple[Geometry, bool]:
     return geom, reparada
 
 
-def construir_cache(db: sqlite3.Connection, datos: Descarga) -> None:
-    db.executescript("""
-        CREATE TABLE edificios(id TEXT PRIMARY KEY, anio INTEGER, wkb BLOB NOT NULL);
-        CREATE TABLE incidencias(id TEXT, motivo TEXT);
-        CREATE TABLE metadatos(json TEXT NOT NULL);
-    """)
-    cuenta: Counter = Counter()
+def leer_gml(db: sqlite3.Connection, datos: Descarga, cuenta: Counter) -> int:
     sistemas: set[str] = set()
     ids: set[str] = set()
-    ultimo = int(datos.edicion[:4])
+    bizkaia = datos.fuente == BIZKAIA
+    # El GML de Bizkaia codifica EPSG:4258 en orden oficial latitud, longitud.
+    transformar = Transformer.from_crs(4258, 25830, always_xy=False) if bizkaia else None
+    campo = "/".join("{*}" + parte for parte in datos.fuente.campo.split("/"))
     with zipfile.ZipFile(datos.archivo) as z:
-        capas = [n for n in z.namelist() if n.lower().endswith(".building.gml")]
+        capas = [n for n in z.namelist() if capa_gml(n, datos.fuente)]
         if len(capas) != 1:
             raise ValueError("Se esperaba una única capa Building.")
         with z.open(capas[0]) as gml:
             eventos = ET.iterparse(gml, events=("start", "end"))
             _, raiz = next(eventos)
             for evento, nodo in eventos:
-                if evento != "end" or nodo.tag != f"{GML}featureMember":
+                if evento != "end" or nodo.tag not in (f"{GML}featureMember", "FeatureMember"):
                     continue
                 b = nodo.find("{*}Building")
                 if b is None:
@@ -100,29 +106,77 @@ def construir_cache(db: sqlite3.Connection, datos: Descarga) -> None:
                     if not refs:
                         raise ValueError(f"Falta el sistema de referencia en {ident}.")
                     sistemas.update(refs)
-                    fecha = b.findtext(".//{*}dateOfConstruction/{*}DateOfEvent/{*}beginning", "").strip()
-                    anio = int(fecha[:4]) if len(fecha) >= 4 and fecha[:4].isdigit() else 0
+                    fecha = b.findtext(".//" + campo, "")
                     try:
                         geom, reparada = huella(b)
+                        if transformar:
+                            geom = shapely.transform(geom, transformar.transform, interleaved=False)
+                            geom, reparada_proyectada = validar_superficie(geom)
+                            reparada |= reparada_proyectada
                     except (ValueError, shapely.errors.GEOSException) as exc:
                         cuenta["geometria_excluida"] += 1
                         db.execute("INSERT INTO incidencias VALUES (?,?)", (ident, str(exc)))
                     else:
-                        if not 1 <= anio <= ultimo:
-                            anio = None
-                            cuenta["sin_anio_utilizable"] += 1
-                            db.execute("INSERT INTO incidencias VALUES (?,?)", (ident, "sin_anio_utilizable"))
-                        if reparada:
-                            cuenta["geometria_reparada"] += 1
-                        db.execute("INSERT INTO edificios VALUES (?,?,?)", (ident, anio, geom.wkb))
+                        guardar_edificio(db, datos, cuenta, ident, fecha, geom, reparada)
                 raiz.clear()
     crs = {CRS.from_user_input(s).to_epsg() for s in sistemas}
     if len(crs) != 1 or None in crs:
         raise ValueError(f"CRS mixto o desconocido en el GML: {sistemas}")
     epsg = crs.pop()
+    if bizkaia:
+        if epsg != 4258:
+            raise ValueError(f"El GML de Bizkaia declara un CRS inesperado (EPSG:{epsg}).")
+        return 25830
     sistema = CRS.from_epsg(epsg)
     if not sistema.is_projected or any(ax.unit_name != "metre" for ax in sistema.axis_info[:2]):
         raise ValueError("La representación requiere un CRS proyectado en metros.")
+    return epsg
+
+
+def guardar_edificio(db: sqlite3.Connection, datos: Descarga, cuenta: Counter, ident: str,
+                     fecha: str | None, geom: Geometry, reparada: bool) -> None:
+    prefijo = (fecha or "").strip()[:4]
+    anio = int(prefijo) if len(prefijo) == 4 and prefijo.isdigit() else 0
+    if not 1 <= anio <= int(datos.edicion[:4]):
+        anio = None
+        cuenta["sin_anio_utilizable"] += 1
+        db.execute("INSERT INTO incidencias VALUES (?,?)", (ident, "sin_anio_utilizable"))
+    if reparada:
+        cuenta["geometria_reparada"] += 1
+    db.execute("INSERT INTO edificios VALUES (?,?,?)", (ident, anio, geom.wkb))
+
+
+def leer_b5m(db: sqlite3.Connection, datos: Descarga, cuenta: Counter) -> int:
+    with closing(b5m.abrir(datos.archivo)) as provincial:
+        codigo = b5m.codigo_municipal(provincial, datos.municipio.nombre)
+        for ident, blob, primero, ultimo, filas, formas in b5m.registros(provincial, codigo):
+            cuenta["registros"] += filas
+            cuenta["filas_adicionales_misma_huella"] += filas - 1
+            if not ident or formas > 1:
+                raise ValueError("B5M contiene un edificio sin código o con geometrías contradictorias.")
+            try:
+                geom, reparada = validar_superficie(b5m.geometria(blob))
+            except (ValueError, shapely.errors.GEOSException) as exc:
+                cuenta["geometria_excluida"] += 1
+                db.execute("INSERT INTO incidencias VALUES (?,?)", (ident, str(exc)))
+                continue
+            if primero != ultimo:
+                cuenta["anios_discrepantes"] += 1
+                db.execute("INSERT INTO incidencias VALUES (?,?)", (ident, "anios_discrepantes"))
+            fecha = primero if primero == ultimo else None
+            guardar_edificio(db, datos, cuenta, ident, fecha, geom, reparada)
+    return 25830
+
+
+def construir_cache(db: sqlite3.Connection, datos: Descarga) -> None:
+    db.executescript("""
+        CREATE TABLE edificios(id TEXT PRIMARY KEY, anio INTEGER, wkb BLOB NOT NULL);
+        CREATE TABLE incidencias(id TEXT, motivo TEXT);
+        CREATE TABLE metadatos(json TEXT NOT NULL);
+    """)
+    cuenta: Counter = Counter()
+    lector = leer_b5m if datos.fuente == GIPUZKOA else leer_gml
+    epsg = lector(db, datos, cuenta)
     db.execute("INSERT INTO metadatos VALUES (?)", (json.dumps({"epsg": epsg, "control_municipal": dict(cuenta)}),))
     db.commit()
 

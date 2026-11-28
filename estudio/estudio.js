@@ -16,6 +16,7 @@ async function consultar(url, opciones) {
 
 function mostrar(edicion, ejemplo) {
   viendoEjemplo = ejemplo;
+  el('fuente').href = edicion.fuente || activa.fuente;
   el('alternar').hidden = !ediciones.has(activa.id);
   el('alternar').textContent = ejemplo ? 'Volver a mi vídeo' : 'Ver el ejemplo de ' + activa.ejemplo.nombre;
   const v = el('video');
@@ -37,7 +38,7 @@ function seleccionar(id) {
   document.querySelectorAll('[name="visualizacion"]').forEach(r => r.checked = r.value === id);
   el('titulo').textContent = activa.titulo;
   el('descripcion').textContent = activa.descripcion;
-  el('metodo').textContent = activa.metodo; el('fuente').href = activa.fuente;
+  el('metodo').textContent = activa.metodo;
   for (const k of ['desde','hasta']) { el(k).min = activa.anioMin; el(k).value = ''; }
   const ultima = ediciones.get(id);
   mostrar(ultima || activa.ejemplo, !ultima);

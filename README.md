@@ -4,7 +4,7 @@ Estudio local para generar visualizaciones verticales a partir del nombre de un 
 
 | Aplicación | Qué muestra | Ejemplo |
 | --- | --- | --- |
-| Edificios | La aparición de las huellas actuales según el año de construcción recogido en el Catastro. | [Barcelona, 1850–2026](ejemplo/barcelona/timelapse.mp4) |
+| Edificios | La aparición de las huellas actuales según el año registrado por la fuente oficial del municipio. | [Barcelona, 1850–2026](ejemplo/barcelona/timelapse.mp4) |
 | Clima | Un calendario circular de anomalías mensuales de temperatura, con una curva de anomalías anuales. | [Sevilla, 1981–2025](ejemplo/clima/sevilla/timelapse.mp4) |
 
 ## Abrir y generar
@@ -19,7 +19,7 @@ La consulta a los proveedores requiere Internet. El vídeo predeterminado dura 1
 
 ## Qué representa cada pieza
 
-**Edificios** muestra el inventario actual de la Dirección General del Catastro, con el año de la unidad constructiva más antigua de cada entidad. Las demoliciones anteriores a la edición quedan fuera. La cobertura de esta fuente excluye País Vasco y Navarra. Si el nombre es ambiguo se puede introducir el código catastral indicado por el estudio. [Método y fuentes de Edificios](visualizaciones/edificios/README.md)
+**Edificios** ordena las huellas actuales por el año registrado en el inventario oficial de cada municipio. La búsqueda acepta «Donostia», «San Sebastian», «Bilbao», nombres de pueblos y códigos de cinco cifras (INE en Bizkaia y Gipuzkoa, catastral en la DGC). Las demoliciones anteriores a la edición quedan fuera. [Método y fuentes de Edificios](visualizaciones/edificios/README.md)
 
 **Clima** usa CartoCiudad para ubicar el municipio y NASA POWER para obtener la temperatura regional del aire a 2 m. Cada mes se compara con su media de 1991–2020 en la misma celda. Se usa el mismo producto MERRA-2 en toda la serie y únicamente años naturales completos desde 1981. El localizador admite nombres oficiales, «municipio, provincia» y códigos INE, también de los territorios forales. [Método y fuentes de Clima](visualizaciones/clima/README.md)
 
@@ -27,25 +27,25 @@ La consulta a los proveedores requiere Internet. El vídeo predeterminado dura 1
 
 La búsqueda trabaja por municipio, sin umbral de población. En Maderuelo (Segovia) se comprobó una exportación de Edificios con 287 huellas fechadas. Para una aldea, pedanía o barrio que pertenece a otro ayuntamiento, selecciona el municipio y acota la vista de Edificios con `--centro` y `--ancho-km`. El encuadre es rectangular. En Clima, la resolución del reanálisis se mantiene aunque el pueblo sea muy pequeño.
 
-**Clima** ya funciona en el País Vasco. Se verificó una exportación para Getaria. **Edificios** utiliza actualmente el catálogo estatal de la DGC. Se comprobó la viabilidad de incorporar otras fuentes con datos reales:
+En **Edificios**, escribe el municipio y pulsa **Generar vídeo**. Puedes añadir la provincia, por ejemplo «Getaria, Gipuzkoa» o «Ea, Bizkaia». La primera consulta a Gipuzkoa descarga un GeoPackage provincial de unos 81 MB. El estudio reutiliza el archivo para todos sus municipios mientras esté vigente.
 
-| Territorio | Qué se comprobó para Edificios |
+| Territorio | Fuente y cobertura de Edificios |
 | --- | --- |
-| Bizkaia | El [ATOM foral](https://apli.bizkaia.eus/apps/Danok/INSPIRE/buildings.xml) ofrece un ZIP por municipio. En el de Bilbao se contaron 13.739 entidades con polígono y 13.730 con año en `dateOfConstruction/end`. Los polígonos están en EPSG:4258. |
-| Gipuzkoa | La [Diputación](https://b5m.gipuzkoa.eus/web5000/es/conjuntos-datos/edificios-inspire) publica geometría y fecha de fin de construcción. En el GML provincial se identificaron 472 registros con polígono y año asociados al código catastral de Getaria. La [capa B5M de edificios](https://b5m.gipuzkoa.eus/web5000/es/conjuntos-datos/edificios) también documenta código de municipio, geometría y fecha. |
-| Álava | El [ATOM de GeoAraba](https://geo.araba.eus/atom/BU/Buildings.atom) ofrece un ZIP en EPSG:25830 con varios GML. La muestra contenía geometría y una fecha en `dateOfConstruction/anyPoint`. |
-| Navarra | El [servicio INSPIRE](https://geoportal.navarra.es/es/inspire) tiene descargas propias. Se comprobó una muestra GML con una huella y fechas en `dateOfConstruction/beginning` y `end`. |
+| Bizkaia | Descarga municipal de la Diputación. En la edición de noviembre de 2026 se comprobaron 13.730 huellas fechadas en Bilbao y 557 en Ea. [Catálogo INSPIRE de Bizkaia](https://apli.bizkaia.eus/apps/Danok/INSPIRE/buildings.xml) |
+| Gipuzkoa | Inventario B5M de la Diputación. En la edición de noviembre de 2026 se comprobaron 11.759 huellas fechadas en Donostia / San Sebastián, 471 en Getaria y 941 en Lasarte-Oria. [Edificios de B5M](https://b5m.gipuzkoa.eus/web5000/es/conjuntos-datos/edificios) |
+| Ámbito de la DGC | Descarga municipal de la Dirección General del Catastro. [Catálogo estatal](https://www.catastro.hacienda.gob.es/webinspire/index.html) |
+| Álava y Navarra | Pendientes de integración en Edificios. Ambos territorios publican servicios propios. [GeoAraba](https://geo.araba.eus/atom/BU/Buildings.atom) · [Geoportal de Navarra](https://geoportal.navarra.es/es/inspire) |
 
-Las comprobaciones se realizaron el 28 de noviembre de 2026. Para automatizar las fuentes forales de edificios hay que seleccionar el municipio, normalizar la geometría y los ejes, y conservar el significado del campo temporal y la atribución de cada proveedor. Los valores de cobertura dependen de la edición descargada.
+**Clima** cubre también los territorios forales mediante CartoCiudad y NASA POWER.
 
 ## Organización y ampliación
 
 | Ruta | Responsabilidad |
 | --- | --- |
-| `visualizaciones/edificios/` | Catálogo ATOM, lectura de huellas, encuadre, lámina y generador de edificios. |
+| `visualizaciones/edificios/` | Catálogos estatales y forales, lectura de huellas, encuadre, lámina y generador de edificios. |
 | `visualizaciones/clima/` | Localización, descarga de temperaturas, climatología, lámina radial y generador climático. |
 | `visualizaciones/registro.py` | Catálogo de aplicaciones. Cada ficha declara la etiqueta, la metodología, el ejemplo, los archivos y la función de generación. |
-| `atlas/` | Cliente HTTP, tipografía, codificación y publicación atómica de ediciones. Los antiguos módulos de edificios redirigen a su implementación actual. |
+| `atlas/` | Localización municipal compartida, cliente HTTP, tipografía, codificación y publicación atómica de ediciones. Los antiguos módulos de edificios redirigen a su implementación actual. |
 | `estudio/` y `estudio.py` | Interfaz única, tareas en segundo plano y servicio local de descargas. |
 | `ejemplo/`, `salidas/` y `.atlas-cache/` | Ejemplos incluidos, resultados personales y descargas de trabajo, respectivamente. |
 
@@ -55,6 +55,7 @@ Para añadir una visualización por ciudad, crea su carpeta bajo `visualizacione
 
 ```sh
 .venv/bin/python timelapse.py Valencia --fps 24
+.venv/bin/python timelapse.py "San Sebastián" --fps 30
 .venv/bin/python timelapse.py Barcelona --desde 1850 --centro 2.165 41.3898 --ancho-km 4.9
 .venv/bin/python -m visualizaciones.clima "Sevilla" --fps 60
 .venv/bin/python -m visualizaciones.clima "Mieres, Asturias" --desde 2000 --hasta 2020
