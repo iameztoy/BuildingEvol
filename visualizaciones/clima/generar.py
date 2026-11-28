@@ -8,9 +8,10 @@ from pathlib import Path
 from statistics import fmean
 
 from atlas.exportacion import FPS, TAM, guardar_edicion, secuencia, validar_fps
+from atlas.idiomas import MESES, traductor
 from atlas.red import clave
 from .datos import obtener
-from .lamina import LaminaClima, NOMBRES_MESES, grados
+from .lamina import LaminaClima, grados
 from .pulso import LaminaPulso
 
 ESTILO_INICIAL = "anillos"
@@ -36,19 +37,21 @@ def generar(
     segundos: int = 18,
     fps: int = FPS,
     estilo: str = ESTILO_INICIAL,
+    idioma: str = "es",
     progreso=logging.info,
 ) -> Path:
+    tr = traductor(idioma)
     validar_fps(fps)
     validar_estilo(estilo)
-    lugar, fuente, analisis = obtener(ciudad, cache, desde, hasta, progreso)
+    lugar, fuente, analisis = obtener(ciudad, cache, desde, hasta, lambda mensaje: progreso(tr(mensaje)))
     destino = salida or directorio_base / f"{clave(lugar.nombre)}-{lugar.ine}"
     serie = analisis["serie"]
     inicio, fin = analisis["desde"], analisis["hasta"]
     nombre = lugar.nombre
 
     def escribir(carpeta: Path) -> None:
-        progreso(f"Dibujando {ESTILOS[estilo]} y codificando el vídeo…")
-        lamina = LaminaPulso(nombre, analisis) if estilo == "pulso" else LaminaClima(nombre, analisis)
+        progreso(tr("Dibujando {estilo} y codificando el vídeo…").format(estilo=tr(ESTILOS[estilo])))
+        lamina = LaminaPulso(nombre, analisis, idioma) if estilo == "pulso" else LaminaClima(nombre, analisis, idioma)
         pasos = []
         for fila in serie:
             meses = len(fila["temperaturas_c"])
@@ -61,6 +64,7 @@ def generar(
         meta = {
             "nombre": nombre,
             "visualizacion": "clima",
+            "idioma": idioma,
             "estilo": estilo,
             "lugar": asdict(lugar),
             **analisis,
@@ -72,8 +76,8 @@ def generar(
             "respuesta_sha256": hashlib.sha256(fuente.contenido).hexdigest(),
             "resolucion_grados_lat_lon": [0.5, 0.625],
             "documentacion": [DOC_POWER, DOC_OMM],
-            "metodo": "Cada mes menos la media de ese mismo mes en los 30 años 1991–2020. La media anual pondera por días naturales. Su anomalía resta la media de las 30 medias anuales de referencia.",
-            "cobertura": "Celda de reanálisis consultada con el punto municipal de CartoCiudad. La serie llega hasta el último mes con valor publicado. Un mes en curso se identifica como tal. Los indicadores anuales requieren 12 meses cerrados y la referencia requiere 360.",
+            "metodo": tr("Cada mes menos la media de ese mismo mes en los 30 años 1991–2020. La media anual pondera por días naturales. Su anomalía resta la media de las 30 medias anuales de referencia."),
+            "cobertura": tr("Celda de reanálisis consultada con el punto municipal de CartoCiudad. La serie llega hasta el último mes con valor publicado. Un mes en curso se identifica como tal. Los indicadores anuales requieren 12 meses cerrados y la referencia requiere 360."),
             "escala_color_c": [-3, 3],
             "segundos": segundos,
             "fps": fps,
@@ -86,40 +90,34 @@ def generar(
                 r["media_anual_c"] for r in completos[:10]
             )
             meta["diferencia_ultimos_menos_primeros_10_anios_c"] = diferencia
-            comparacion = (
-                f"La diferencia entre las medias de {completos[-10]['anio']}–{completos[-1]['anio']} y {inicio}–{inicio + 9} "
-                f"fue de {grados(diferencia)}. "
-            )
+            comparacion = tr("La diferencia entre las medias de {ultimos} y {primeros} fue de {delta}.").format(
+                ultimos=f"{completos[-10]['anio']}–{completos[-1]['anio']}", primeros=f"{inicio}–{inicio + 9}",
+                delta=grados(diferencia, idioma=idioma)) + " "
         (carpeta / "fuente.json").write_bytes(fuente.contenido)
         (carpeta / "datos.json").write_text(
             json.dumps(meta, ensure_ascii=False, indent=2) + "\n", encoding="utf-8"
         )
-        mes = NOMBRES_MESES[analisis["hasta_mes"] - 1]
-        hasta_texto = f"{mes} de {fin}"
+        mes = MESES[idioma][analisis["hasta_mes"] - 1]
+        fecha = tr("{mes} de {anio}").format(mes=mes, anio=fin)
         if serie[-1]["media_anual_c"] is None:
-            cierre = (f"La anomalía de {hasta_texto} fue de {grados(serie[-1]['anomalias_c'][-1])} "
-                      f"respecto a la media de {mes} de 1991–2020.")
+            cierre = tr("La anomalía de {fecha} fue de {delta} respecto a la media de {mes} de 1991–2020.").format(
+                fecha=fecha, mes=mes, delta=grados(serie[-1]["anomalias_c"][-1], idioma=idioma))
             if analisis["mes_en_curso"]:
-                cierre += " El mes seguía en curso en la fecha de consulta."
+                cierre += " " + tr("El mes seguía en curso en la fecha de consulta.")
         else:
-            cierre = f"En {fin} la anomalía media anual fue de {grados(serie[-1]['anomalia_anual_c'])}."
+            cierre = tr("En {anio} la anomalía media anual fue de {delta}.").format(
+                anio=fin, delta=grados(serie[-1]["anomalia_anual_c"], idioma=idioma))
         if estilo == "pulso":
-            lectura = ("La línea oscura sigue la temperatura mes a mes. La línea discontinua muestra "
-                       "la media de cada mes de 1991–2020. En la matriz, cada columna es un año y "
-                       "cada fila es un mes, con enero arriba. Los tonos azules indican meses más fríos "
-                       "que su media y los corales, más cálidos.")
+            lectura = tr("La línea oscura sigue la temperatura mes a mes. La línea discontinua muestra la media de cada mes de 1991–2020. En la matriz, cada columna es un año y cada fila es un mes, con enero arriba. Los tonos azules indican meses más fríos que su media y los corales, más cálidos.")
         else:
-            lectura = ("Lee los anillos del centro hacia fuera. Enero está arriba. Cada sector compara "
-                       "un mes con su propia media de 1991–2020. El azul indica meses más fríos y el coral, más cálidos.")
-        caption = (
-            f"¿Cómo ha cambiado la temperatura en el entorno de {nombre}?\n\n"
-            f"De enero de {inicio} a {hasta_texto}. {lectura}\n\n"
-            f"{comparacion}{cierre}\n\n"
-            "Temperatura del aire a 2 metros estimada en una celda regional de 0,5° de latitud por 0,625° de longitud. "
-            "La ciudad localiza la consulta. La escala espacial limita el detalle dentro del municipio.\n\n"
-            "Fuente: NASA Langley Research Center, proyecto POWER, reanálisis MERRA-2. Localización: CartoCiudad (IGN). "
-            f"Elaboración: Atlas urbano.\n{DOC_POWER}\n"
-        )
+            lectura = tr("Lee los anillos del centro hacia fuera. Enero está arriba. Cada sector compara un mes con su propia media de 1991–2020. El azul indica meses más fríos y el coral, más cálidos.")
+        caption = "\n\n".join([
+            tr("¿Cómo ha cambiado la temperatura en el entorno de {nombre}?").format(nombre=nombre),
+            tr("De enero de {inicio} a {fecha}.").format(inicio=inicio, fecha=fecha) + " " + lectura,
+            comparacion + cierre,
+            tr("Temperatura del aire a 2 metros estimada en una celda regional de 0,5° de latitud por 0,625° de longitud. La ciudad localiza la consulta. La escala espacial limita el detalle dentro del municipio."),
+            tr("Fuente: NASA Langley Research Center, proyecto POWER, reanálisis MERRA-2. Localización: CartoCiudad (IGN). Elaboración: Atlas urbano."),
+        ]) + f"\n{DOC_POWER}\n"
         (carpeta / "publicacion.txt").write_text(caption, encoding="utf-8")
 
     return guardar_edicion(destino, escribir)

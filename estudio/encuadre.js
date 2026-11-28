@@ -3,22 +3,31 @@ function crearSelectorZona() {
   const id = nombre => document.getElementById(nombre);
   const dialogo = id('selector'), mapa = id('mapa-ventana'), usar = id('usar-zona');
   const inicio = {x: 0.5, y: 0.5, zoom: 1};
-  const numero = (v, digitos = 1) => v.toLocaleString('es-ES', {maximumFractionDigits: digitos, useGrouping:"always"});
+  const numero = (v, digitos = 1) => v.toLocaleString(locale(), {maximumFractionDigits: digitos, useGrouping:"always"});
   const distancia = m => m >= 1000 ? numero(m / 1000, 2) + ' km' : numero(m, 0) + ' m';
   const limitar = (v, min, max) => Math.max(min, Math.min(v, max));
   let ciudad, ref, seleccion, camara = inicio, detalle, calles, arrastre, temporizador;
   let carga, consultando = false, callejero = false, falloCalles = false;
   const enviar = (url, cuerpo) => consultar('/api/edificios/' + url, {
-    method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(cuerpo)
+    method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({...cuerpo, idioma})
   });
   const ancho = () => ref.limites[2] - ref.limites[0];
   const maxZoom = () => Math.max(1, ancho() / 50);
   const zona = vista => ({referencia: ref.referencia, ...vista});
 
   function resumen() {
-    id('zona-actual').textContent = seleccion ? distancia(ancho() / seleccion.zoom) + ' de ancho' : 'Municipio completo';
-    id('elegir-zona').textContent = seleccion ? 'Editar zona en el mapa' : 'Elegir zona en el mapa';
+    id('zona-actual').textContent = seleccion ? distancia(ancho() / seleccion.zoom) + ' ' + t('de ancho') : t('Municipio completo');
+    id('elegir-zona').textContent = seleccion ? t('Editar zona en el mapa') : t('Elegir zona en el mapa');
     id('quitar-zona').hidden = !seleccion;
+  }
+
+  function leyenda() {
+    id('mapa-leyenda').replaceChildren(...Object.entries(ref.leyenda).map(([epoca, color]) => {
+      const item = document.createElement('li');
+      item.style.setProperty('--periodo', color);
+      item.textContent = t(epoca);
+      return item;
+    }));
   }
 
   function situar(img, vista) {
@@ -33,12 +42,12 @@ function crearSelectorZona() {
     id('mapa-detalle').hidden = !detalle || camara.zoom === 1;
     if (calles) situar(id('mapa-calles'), calles);
     id('mapa-calles').hidden = !callejero || !calles;
-    id('mapa-credito').textContent = callejero && calles ? 'Callejero © Sistema Cartográfico Nacional · CC BY 4.0' : ref.credito;
+    id('mapa-credito').textContent = callejero && calles ? t('Callejero © Sistema Cartográfico Nacional · CC BY 4.0') : ref.credito;
     id('capa-calles').setAttribute('aria-pressed', String(callejero));
     id('mapa-leyenda').hidden = callejero && !!calles;
     id('capa-huellas').setAttribute('aria-pressed', String(!callejero));
     const metros = ancho() / camara.zoom;
-    id('mapa-medida').textContent = distancia(metros) + ' de ancho';
+    id('mapa-medida').textContent = distancia(metros) + ' ' + t('de ancho');
     let paso = 10 ** Math.floor(Math.log10(metros / 5));
     if (paso * 5 <= metros / 5) paso *= 5;
     else if (paso * 2 <= metros / 5) paso *= 2;
@@ -48,10 +57,10 @@ function crearSelectorZona() {
     id('mapa-menos').disabled = camara.zoom <= 1;
     const cantidad = camara.zoom === 1 ? ref.fechados : detalle?.camara === camara ? detalle.fechados : null;
     usar.disabled = !cantidad;
-    let estado = cantidad === null ? 'Actualizando huellas…' : cantidad === 0
-      ? 'Esta zona no contiene edificios fechados. Mueve el mapa o aléjate.'
-      : numero(cantidad, 0) + ' edificios con fecha en la edición actual.';
-    if (falloCalles) estado += ' El callejero no está disponible.';
+    let estado = cantidad === null ? t('Actualizando huellas…') : cantidad === 0
+      ? t('Esta zona no contiene edificios fechados. Mueve el mapa o aléjate.')
+      : numero(cantidad, 0) + ' ' + t('edificios con fecha en la edición actual.');
+    if (falloCalles) estado += ' ' + t('El callejero no está disponible.');
     id('mapa-estado').textContent = estado;
   }
 
@@ -134,7 +143,7 @@ function crearSelectorZona() {
     id('mapa-titulo').textContent = nombre;
     id('mapa-editor').hidden = true;
     id('reintentar-mapa').hidden = true;
-    id('mapa-carga').textContent = 'Cargando las huellas del municipio…';
+    id('mapa-carga').textContent = t('Cargando las huellas del municipio…');
     try {
       if (!ref || ciudad !== nombre) {
         if (!carga || carga.ciudad !== nombre) carga = {ciudad: nombre, promesa: enviar('referencia', {ciudad:nombre})};
@@ -143,12 +152,7 @@ function crearSelectorZona() {
         ciudad = nombre;
         ref = r;
         id('mapa-base').src = r.imagen;
-        id('mapa-leyenda').replaceChildren(...Object.entries(r.leyenda).map(([epoca, color]) => {
-          const item = document.createElement('li');
-          item.style.setProperty('--periodo', color);
-          item.textContent = epoca;
-          return item;
-        }));
+        leyenda();
       }
       id('mapa-titulo').textContent = ref.nombre;
       id('mapa-carga').textContent = '';
@@ -216,6 +220,7 @@ function crearSelectorZona() {
     if (id('ciudad').value.trim() !== ciudad) { ref = carga = seleccion = null; resumen(); }
   });
   return {
+    traducir() { resumen(); if (ref) leyenda(); },
     activar(edificios) { id('zona-form').hidden = !edificios; },
     valor() { return seleccion && ciudad === id('ciudad').value.trim() ? zona(seleccion) : null; }
   };

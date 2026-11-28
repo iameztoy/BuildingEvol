@@ -1,0 +1,8 @@
+When were the buildings you see in Barcelona today built?
+
+In this area of Barcelona, 1,103 present-day building footprints date to 1850 or earlier. By 2026, 25,145 footprints have appeared on the map. Each colour represents a construction period.
+
+Year of the oldest building unit. The map uses footprints from the current inventory. Buildings demolished before this edition are excluded and some dates are approximate. Footprints in view without a usable year: 77.
+
+Visualization by Urban Atlas using data from Dirección General del Catastro (INSPIRE BU, 2026-08-21).
+https://www.catastro.hacienda.gob.es/INSPIRE/buildings/ES.SDGC.BU.atom.xml

@@ -8,6 +8,7 @@ from dataclasses import asdict, dataclass
 from pathlib import Path
 from collections.abc import Callable
 
+from atlas.idiomas import traductor, validar_idioma
 from atlas.exportacion import FPS, guardar_edicion, secuencia, validar_fps
 import numpy as np
 
@@ -28,9 +29,11 @@ class Opciones:
     ancho_km: float | None = None
     fps: int = FPS
     acumulativo: bool = False
+    idioma: str = "es"
 
 
 def validar(op: Opciones) -> None:
+    validar_idioma(op.idioma)
     validar_fps(op.fps)
     if type(op.acumulativo) is not bool:
         raise ValueError("La opción del gráfico acumulado debe ser verdadera o falsa.")
@@ -61,9 +64,9 @@ def periodo(vista: Vista, op: Opciones, edicion: str) -> tuple[int, int]:
 
 
 def exportar_video(destino: Path, vista: Vista, nombre: str, edicion: str, inicio: int, fin: int, segundos: int, fps: int = FPS, origen: Fuente = DGC,
-                   acumulados: list[int] | None = None) -> None:
-    lamina = Lamina(vista, nombre, edicion, inicio, fin, origen, acumulados)
-    logging.info("Componiendo la portada y el vídeo vertical…")
+                   acumulados: list[int] | None = None, idioma: str = "es") -> None:
+    lamina = Lamina(vista, nombre, edicion, inicio, fin, origen, acumulados, idioma)
+    logging.info(traductor(idioma)("Componiendo la portada y el vídeo vertical…"))
     portada = lamina.componer(Plano(vista).avanzar(fin), fin, portada=True)
     plano = Plano(vista)
     secuencia(destino, portada, lambda anio: lamina.componer(plano.avanzar(anio), anio), inicio, fin, segundos, fps=fps)
@@ -73,69 +76,62 @@ def generar(op: Opciones, salida: Path | None = None, cache: Path = Path(".atlas
             directorio_base: Path = Path("salidas"), progreso: Callable[[str], None] = logging.info,
             preparado: tuple[Descarga, Inventario] | None = None) -> Path:
     validar(op)
-    progreso("Localizando el municipio y obteniendo su inventario de edificios…")
+    tr = traductor(op.idioma)
+    progreso(tr("Localizando el municipio y obteniendo su inventario de edificios…"))
     datos = preparado[0] if preparado else adquirir(op.ciudad, cache)
     origen = datos.fuente
     nombre = datos.municipio.nombre.title() if origen == DGC else datos.municipio.nombre
     if origen == DGC and clave(op.ciudad) == clave(nombre) and not op.ciudad.isupper() and not op.ciudad.islower():
         nombre = op.ciudad.strip()
-    progreso("Leyendo las huellas y comprobando los años de construcción…")
+    progreso(tr("Leyendo las huellas y comprobando los años de construcción…"))
     inv = preparado[1] if preparado else cargar(datos)
     vista = encuadrar(inv, op.centro, op.ancho_km)
     inicio, fin = periodo(vista, op, datos.edicion)
     totales = serie_acumulada(vista.anios, inicio, fin) if op.acumulativo else None
     acumulado = int(vista.anios.searchsorted(fin, side="right"))
     inicio_n = int(vista.anios.searchsorted(inicio, side="right"))
-    logging.info("%s: %s huellas fechadas hasta %d; %s sin año en el encuadre.",
-                 nombre, cifra(acumulado), fin, cifra(vista.sin_fecha))
+    logging.info(tr("%s: %s huellas fechadas hasta %d; %s sin año en el encuadre."),
+                 nombre, cifra(acumulado, op.idioma), fin, cifra(vista.sin_fecha, op.idioma))
     salida = salida or directorio_base / f"{clave(nombre)}-{datos.municipio.codigo}"
     def escribir(carpeta: Path) -> None:
-        progreso("Dibujando los edificios y codificando el vídeo…")
-        exportar_video(carpeta, vista, nombre, datos.edicion, inicio, fin, op.segundos, fps=op.fps, origen=origen, acumulados=totales)
+        progreso(tr("Dibujando los edificios y codificando el vídeo…"))
+        exportar_video(carpeta, vista, nombre, datos.edicion, inicio, fin, op.segundos, fps=op.fps, origen=origen, acumulados=totales, idioma=op.idioma)
         anual = {str(a): n for a, n in sorted(Counter(map(int, vista.anios)).items())}
         meta = {
-            "nombre": nombre,
+            "nombre": nombre, "idioma": op.idioma,
             "municipio": asdict(datos.municipio), "opciones": asdict(op),
             "fuente": origen.nombre, "credito": origen.credito, "catalogo": origen.catalogo,
             "licencia": origen.licencia, "archivo_url": datos.url, "archivo_sha256": datos.sha256,
             "edicion": datos.edicion, "descarga_utc": datos.descargado,
             "capa": "GFA_DSET_BU" if origen == GIPUZKOA else "Building",
             "campo_temporal": origen.campo,
-            "interpretacion": f"Huellas actuales. {origen.fecha}. Las demoliciones anteriores a la edición quedan fuera.",
+            "interpretacion": tr("Huellas actuales. {fecha}. Las demoliciones anteriores a la edición quedan fuera.").format(fecha=tr(origen.fecha)),
             "crs": f"EPSG:{inv.epsg}", "bbox_m": vista.limites, "centro_lonlat": vista.centro_geo,
-            "encuadre": "detalle" if vista.detalle else "municipio completo",
+            "encuadre": tr("detalle" if vista.detalle else "municipio completo"),
             "control_municipal": inv.control,
             "encuadre_fechados": len(vista.anios), "encuadre_sin_anio": vista.sin_fecha,
             "encuadre_por_anio": anual, "recuento_al_inicio": inicio_n, "recuento_al_final": acumulado,
             "desde": inicio, "hasta": fin, "segundos": op.segundos, "fps": op.fps, "pixeles": [W, H],
-            "leyenda": dict(zip(ETIQUETAS, COLORES)),
+            "leyenda": dict(zip(map(tr, ETIQUETAS), COLORES)),
         }
         nota_curva = ""
         if totales is not None:
             meta["acumulado_por_anio"] = dict(zip(range(inicio, fin + 1), totales))
             meta["recuento_anterior_al_periodo"] = int(vista.anios.searchsorted(inicio))
-            nota_curva = (
-                "La línea suma los edificios actuales fechados hasta cada año. En los tramos más planos "
-                "hay menos edificios con fecha de construcción en esos años. Cada edificio cuenta una vez, "
-                "sea cual sea su uso o su número de viviendas.\n\n"
-            )
+            nota_curva = tr("La línea suma los edificios actuales fechados hasta cada año. En los tramos más planos hay menos edificios con fecha de construcción en esos años. Cada edificio cuenta una vez, sea cual sea su uso o su número de viviendas.") + "\n\n"
             if anio_parcial(fin, datos.edicion):
-                nota_curva += f"El último año es parcial. La edición es del {datos.edicion[:10]}.\n\n"
+                nota_curva += tr("El último año es parcial. La edición es del {fecha}.").format(fecha=datos.edicion[:10]) + "\n\n"
         if origen != GIPUZKOA:
             meta.update(zip_url=datos.url, zip_sha256=datos.sha256, edicion_atom=datos.edicion)
         (carpeta / "datos.json").write_text(json.dumps(meta, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
-        ambito = "este encuadre de" if vista.detalle else "el municipio de"
-        caption = (
-            f"¿Cuándo se construyeron los edificios que hoy ves en {nombre}?\n\n"
-            f"En {ambito} {nombre}, {cifra(inicio_n)} de las huellas actuales tienen un año registrado "
-            f"de {inicio} o anterior. Sigue el plano hasta {fin} y verás aparecer {cifra(acumulado)} en total. "
-            "Cada color corresponde a una época.\n\n"
-            f"{nota_curva}{origen.fecha}. El plano usa las huellas "
-            "del inventario actual. Los edificios desaparecidos antes de esa edición quedan fuera, "
-            "y algunas fechas del inventario son aproximadas. "
-            f"Huellas sin año utilizable en la vista: {cifra(vista.sin_fecha)}.\n\n"
-            f"Elaboración de Atlas urbano con datos de {origen.credito} ({origen.producto}, {datos.edicion[:10]}).\n"
-            f"{origen.catalogo}\n"
-        )
+        ambito = tr("este encuadre de" if vista.detalle else "el municipio de")
+        introduccion = tr("¿Cuándo se construyeron los edificios que hoy ves en {nombre}?").format(nombre=nombre)
+        lectura = tr("En {ambito} {nombre}, {n} de las huellas actuales tienen un año registrado de {inicio} o anterior. Sigue el plano hasta {fin} y verás aparecer {total} en total. Cada color corresponde a una época.").format(
+            ambito=ambito, nombre=nombre, inicio=inicio, fin=fin,
+            n=cifra(inicio_n, op.idioma), total=cifra(acumulado, op.idioma))
+        cobertura = tr("El plano usa las huellas del inventario actual. Los edificios desaparecidos antes de esa edición quedan fuera, y algunas fechas del inventario son aproximadas. Huellas sin año utilizable en la vista: {n}.").format(n=cifra(vista.sin_fecha, op.idioma))
+        credito = tr("Elaboración de Atlas urbano con datos de {fuente} ({producto}, {fecha}).").format(
+            fuente=origen.credito, producto=origen.producto, fecha=datos.edicion[:10])
+        caption = f"{introduccion}\n\n{lectura}\n\n{nota_curva}{tr(origen.fecha)}. {cobertura}\n\n{credito}\n{origen.catalogo}\n"
         (carpeta / "publicacion.txt").write_text(caption, encoding="utf-8")
     return guardar_edicion(salida, escribir)

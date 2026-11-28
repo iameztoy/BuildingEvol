@@ -1,0 +1,10 @@
+How has the temperature around Sevilla changed?
+
+From January 1981 to October 2026. Read the rings from the centre outwards. January is at the top. Each sector compares a month with its own 1991–2020 average. Blue marks cooler months and coral marks warmer ones.
+
+The difference between the 2016–2025 and 1981–1990 averages was +0.95 °C. The October 2026 anomaly was +2.34 °C relative to the 1991–2020 average for October.
+
+Air temperature at 2 metres is estimated in a regional grid cell measuring 0.5° latitude by 0.625° longitude. The municipality locates the cell. This spatial resolution limits detail within the town or city.
+
+Data from NASA Langley Research Center’s POWER project and MERRA-2 reanalysis. Location from CartoCiudad (IGN). Visualization by Urban Atlas.
+https://power.larc.nasa.gov/docs/services/api/temporal/monthly/

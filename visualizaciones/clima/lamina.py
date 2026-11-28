@@ -3,13 +3,13 @@
 import math
 from PIL import Image, ImageDraw
 
+from atlas.idiomas import MESES as MESES_IDIOMA, decimal, traductor
 from atlas.estilo import fuente, rotulo, texto
 from atlas.exportacion import TAM
 
 FONDO, PANEL, REGLA = "#11272D", "#19343A", "#40565A"
 PAPEL, SECUNDARIO, CORAL = "#F5EEDD", "#B8C9C4", "#FFA184"
-NOMBRES_MESES = ("enero", "febrero", "marzo", "abril", "mayo", "junio", "julio", "agosto",
-                "septiembre", "octubre", "noviembre", "diciembre")
+NOMBRES_MESES = MESES_IDIOMA["es"]
 MESES = tuple(nombre[:3].upper() for nombre in NOMBRES_MESES)
 PALETA = ("#407CB3", "#65ACC5", "#A4D0D1", "#EFE7CF", "#F4BB86", "#EA876A", "#D65749")
 CX, CY, R0, R1 = 540, 845, 147, 397
@@ -22,32 +22,35 @@ def color(valor: float) -> tuple[int, int, int]:
     return tuple(round(u + (v - u) * (x - i)) for u, v in zip(a, b))
 
 
-def grados(valor: float, precision: int = 2) -> str:
+def grados(valor: float, precision: int = 2, idioma: str = "es") -> str:
     valor = round(valor, precision)
-    return f"{valor:+.{precision}f}".replace("-", "−").replace(".", ",") + " °C"
+    return decimal(valor, precision, idioma, signo=True) + " °C"
 
 
 class LaminaClima:
-    def __init__(self, nombre: str, analisis: dict):
+    def __init__(self, nombre: str, analisis: dict, idioma: str = "es"):
+        self.idioma = idioma
+        self.tr = tr = traductor(idioma)
+        self.meses = tuple(m[:3].upper() for m in MESES_IDIOMA[idioma])
         self.serie = analisis["serie"]
         self.fondo = Image.new("RGB", TAM, FONDO)
         d = ImageDraw.Draw(self.fondo)
         for i, tono in enumerate((PALETA[1], PALETA[3], PALETA[5])):
             d.arc((63 + i * 6, 92 + i * 6, 110 - i * 6, 139 - i * 6), -145, 145, fill=tono, width=4)
-        rotulo(d, 126, 126, "ATLAS URBANO", PAPEL, 26)
+        rotulo(d, 126, 126, tr("ATLAS URBANO"), PAPEL, 26)
         mes_fin = len(self.serie[-1]["anomalias_c"])
         fin = str(analisis["hasta"])
         if self.serie[-1]["media_anual_c"] is None:
-            fin = f"{MESES[mes_fin - 1]} {fin}"
+            fin = f"{self.meses[mes_fin - 1]} {fin}"
         if analisis.get("mes_en_curso"):
-            fin += " · mes en curso"
+            fin += " · " + tr("mes en curso")
         texto(d, (1012, 117), f"{analisis['desde']} — {fin}", "normal", 32, SECUNDARIO, "rm")
         d.line((67, 157, 1013, 157), fill=REGLA, width=2)
         tam = 139
         while fuente("titulo", tam).getlength(nombre) > 945 and tam > 14:
             tam -= 1
         texto(d, (64, 302), nombre, "titulo", tam, PAPEL, "ls")
-        texto(d, (68, 339), "El calendario de la temperatura", "cursiva", 58, CORAL)
+        texto(d, (68, 339), tr("El calendario de la temperatura"), "cursiva", 58, CORAL)
         # Renderizar una sola vez a doble resolución y descubrir los sectores en cada fotograma.
         alto = R1 * 2 + 4
         discos = Image.new("RGB", (alto * 2, alto * 2), FONDO)
@@ -71,18 +74,18 @@ class LaminaClima:
         p.ellipse((centro - 2 * R0, centro - 2 * R0, centro + 2 * R0, centro + 2 * R0), fill=FONDO)
         self.disco = discos.resize((alto, alto), Image.Resampling.LANCZOS)
         self.pos = (CX - alto // 2, CY - alto // 2)
-        for i, m in enumerate(MESES):
+        for i, m in enumerate(self.meses):
             ang = math.radians(-90 + 30 * i)
             punto = (CX + 446 * math.cos(ang), CY + 430 * math.sin(ang))
             texto(d, punto, m, "fuerte", 27, SECUNDARIO, "mm")
-        texto(d, (540, 1312), "Del centro al borde, un anillo por año", "normal", 33, PAPEL, "mm")
-        texto(d, (540, 1361), "Cada mes frente a su media de 1991–2020", "normal", 29, SECUNDARIO, "mm")
+        texto(d, (540, 1312), tr("Del centro al borde, un anillo por año"), "normal", 33, PAPEL, "mm")
+        texto(d, (540, 1361), tr("Cada mes frente a su media de 1991–2020"), "normal", 29, SECUNDARIO, "mm")
         for x in range(826):
             d.line((127 + x, 1402, 127 + x, 1419), fill=color(-3 + 6 * x / 825))
         for x, lab in ((127, "≤ −3 °C"), (540, "0 °C"), (952, "≥ +3 °C")):
             texto(d, (x, 1440), lab, "normal", 26, SECUNDARIO, "mt")
         d.line((67, 1501, 1013, 1501), fill=REGLA, width=2)
-        rotulo(d, 68, 1548, "ANOMALÍA MEDIA ANUAL", PAPEL, 24)
+        rotulo(d, 68, 1548, tr("ANOMALÍA MEDIA ANUAL"), PAPEL, 24)
         anuales = [r for r in self.serie if r["anomalia_anual_c"] is not None]
         self.num_anuales = len(anuales)
         if anuales:
@@ -95,10 +98,10 @@ class LaminaClima:
             if len(anuales) > 1:
                 texto(d, (990, 1733), str(anuales[-1]["anio"]), "normal", 26, SECUNDARIO, "rt")
         else:
-            texto(d, (540, 1650), "La media anual requiere los doce meses.", "normal", 34, SECUNDARIO, "mm")
+            texto(d, (540, 1650), tr("La media anual requiere los doce meses."), "normal", 34, SECUNDARIO, "mm")
         d.line((67, 1791, 1013, 1791), fill=REGLA, width=2)
         texto(d, (67, 1820), "NASA POWER · MERRA-2", "fuerte", 30, PAPEL)
-        texto(d, (67, 1871), "Aire a 2 m · Celda de 0,5° lat. × 0,625° lon.", "normal", 25, SECUNDARIO)
+        texto(d, (67, 1871), tr("Aire a 2 m · Celda de 0,5° lat. × 0,625° lon."), "normal", 25, SECUNDARIO)
 
     def altura(self, anomalia: float) -> float:
         return 1646 - 66 * anomalia / self.escala
@@ -124,8 +127,8 @@ class LaminaClima:
         texto(d, (CX, CY - 41), str(anio), "titulo", 96, PAPEL, "mm")
         anual = mes == 12 and fila["anomalia_anual_c"] is not None
         dato = fila["anomalia_anual_c"] if anual else fila["anomalias_c"][mes - 1]
-        texto(d, (CX, CY + 41), grados(dato), "numero", 49, color(dato), "mm")
-        etiqueta = "anomalía anual" if anual else f"{MESES[mes - 1]} · anomalía mensual"
+        texto(d, (CX, CY + 41), grados(dato, idioma=self.idioma), "numero", 49, color(dato), "mm")
+        etiqueta = self.tr("anomalía anual") if anual else f"{self.meses[mes - 1]} · {self.tr('anomalía mensual')}"
         texto(d, (CX, CY + 87), etiqueta, "normal", 21, SECUNDARIO, "mm")
         cerradas = self.serie[: i + 1] if anual else self.serie[:i]
         puntos = [

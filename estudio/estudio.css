@@ -32,6 +32,11 @@ header {
   color: var(--suave);
 }
 .marca { display: flex; align-items: center; gap: 18px; font-weight: 600; color: var(--tinta); font-size: 23px; }
+.submarca { margin: 0 auto 0 24px; }
+.idioma { display: flex; align-items: center; gap: 8px; }
+.idioma label { margin: 0; }
+.idioma select { font: inherit; color: var(--tinta); background: transparent; border: 1px solid var(--linea); border-radius: 4px; padding: 5px 8px; }
+@media (max-width: 640px) { .submarca { display: none; } }
 .manzana {
   width: 10px;
   height: 10px;

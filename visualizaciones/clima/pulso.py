@@ -6,7 +6,8 @@ from PIL import Image, ImageDraw
 
 from atlas.estilo import fuente, rotulo, texto
 from atlas.exportacion import TAM
-from .lamina import MESES, NOMBRES_MESES, color, grados
+from atlas.idiomas import MESES, decimal, traductor
+from .lamina import color, grados
 
 PAPEL, TINTA, GRIS = "#F7F3E9", "#233036", "#545E60"
 GUIA, HISTORIA = "#D6D1C5", "#C5C3B8"
@@ -42,7 +43,11 @@ def banda(d, p, q, ref_p, ref_q):
 
 
 class LaminaPulso:
-    def __init__(self, nombre: str, analisis: dict):
+    def __init__(self, nombre: str, analisis: dict, idioma: str = "es"):
+        self.idioma = idioma
+        self.tr = tr = traductor(idioma)
+        self.nombres_meses = MESES[idioma]
+        meses = [m[:3].upper() for m in self.nombres_meses]
         self.serie = analisis["serie"]
         self.en_curso = analisis["mes_en_curso"]
         normales = analisis["normales_mensuales_c"]
@@ -63,38 +68,38 @@ class LaminaPulso:
         d = ImageDraw.Draw(self.fondo)
         for i, tono in enumerate((AZUL, HISTORIA, CORAL)):
             d.line((73 + i * 9, 110, 73 + i * 9, 88 + i * 4), fill=tono, width=6)
-        rotulo(d, 118, 111, "ATLAS URBANO", TINTA, 23)
+        rotulo(d, 118, 111, tr("ATLAS URBANO"), TINTA, 23)
         ultimo = len(self.curvas[-1])
-        periodo = f"ENE {analisis['desde']}  —  {MESES[ultimo - 1]} {analisis['hasta']}"
+        periodo = f"{meses[0]} {analisis['desde']}  —  {meses[ultimo - 1]} {analisis['hasta']}"
         texto(d, (1007, 101), periodo, "numero", 32, GRIS, "rm")
         d.line((70, 139, 1008, 139), fill=TINTA, width=2)
         tam = 137
         while fuente("titulo", tam).getlength(nombre) > 940 and tam > 14:
             tam -= 1
         texto(d, (66, 268), nombre, "titulo", tam, TINTA, "ls")
-        texto(d, (71, 297), "El pulso de las estaciones", "cursiva", 58, CORAL)
+        texto(d, (71, 297), tr("El pulso de las estaciones"), "cursiva", 58, CORAL)
         d.line((70, 387, 1008, 387), fill=GUIA, width=2)
 
         for v in range(minimo, maximo + 1, paso):
             y = altura(v)
             d.line((X0, y, X1, y), fill=GUIA, width=2)
             texto(d, (120, y), f"{v}°", "numero", 30, GRIS, "rm")
-        for (x, _), mes in zip(self.normal, MESES):
+        for (x, _), mes in zip(self.normal, meses):
             texto(d, (x, Y1 + 22), mes, "fuerte", 23, GRIS, "mt")
 
         d.line((74, 1138, 120, 1138), fill=TINTA, width=6)
-        texto(d, (132, 1138), "Año mostrado", "normal", 28, TINTA, "lm")
+        texto(d, (132, 1138), tr("Año mostrado"), "normal", 28, TINTA, "lm")
         discontinua(d, [(349, 1138), (397, 1138)])
-        texto(d, (409, 1138), "Media 1991–2020", "normal", 28, GRIS, "lm")
+        texto(d, (409, 1138), tr("Media 1991–2020"), "normal", 28, GRIS, "lm")
         if len(self.serie) > 1:
             d.line((704, 1138, 752, 1138), fill=HISTORIA, width=3)
-            texto(d, (766, 1138), "Años anteriores", "normal", 28, GRIS, "lm")
+            texto(d, (766, 1138), tr("Años anteriores"), "normal", 28, GRIS, "lm")
 
         d.line((70, 1196, 1008, 1196), fill=GUIA, width=2)
-        texto(d, (68, 1226), "La memoria de cada mes", "titulo", 64, TINTA)
+        texto(d, (68, 1226), tr("La memoria de cada mes"), "titulo", 64, TINTA)
         for m in (1, 4, 7, 10, 12):
             y = MY0 + (m - 0.5) * (MY1 - MY0) / 12
-            texto(d, (122, y), MESES[m - 1], "fuerte", 23, GRIS, "rm")
+            texto(d, (122, y), meses[m - 1], "fuerte", 23, GRIS, "rm")
 
         n = len(self.serie)
         self.columnas = [round(MX0 + (MX1 - MX0) * j / n) for j in range(n + 1)]
@@ -122,7 +127,7 @@ class LaminaPulso:
         for i in marcas:
             x = (self.columnas[i] + self.columnas[i + 1]) / 2
             texto(d, (x, MY1 + 16), str(self.serie[i]["anio"]), "numero", 28, GRIS, "mt")
-        texto(d, (70, 1729), "Anomalía mensual", "fuerte", 29, TINTA, "lm")
+        texto(d, (70, 1729), tr("Anomalía mensual"), "fuerte", 29, TINTA, "lm")
         for x in range(443, 996):
             tono = color(-3 + 6 * (x - 443) / 552)
             d.line((x, 1715, x, 1734), fill=tono)
@@ -130,7 +135,7 @@ class LaminaPulso:
             texto(d, (x, 1746), lab, "normal", 25, GRIS, "mt" if x < 995 else "rt")
         d.line((70, 1810, 1008, 1810), fill=TINTA, width=2)
         texto(d, (71, 1845), "NASA POWER · MERRA-2", "fuerte", 29, TINTA, "lm")
-        texto(d, (1008, 1845), "Aire a 2 m · Celda de 0,5° × 0,625°", "normal", 25, GRIS, "rm")
+        texto(d, (1008, 1845), tr("Aire a 2 m · Celda de 0,5° × 0,625°"), "normal", 25, GRIS, "rm")
 
     def dibujar(self, anio: int, mes: int | None = None) -> Image.Image:
         i = anio - self.serie[0]["anio"]
@@ -138,23 +143,23 @@ class LaminaPulso:
         mes = len(fila["temperaturas_c"]) if mes is None else mes
         im = self.fondo.copy()
         d = ImageDraw.Draw(im)
-        fecha = NOMBRES_MESES[mes - 1].capitalize() + f" {anio}"
+        fecha = self.nombres_meses[mes - 1].capitalize() + f" {anio}"
         if self.en_curso and i == len(self.serie) - 1 and mes == len(self.curvas[i]):
-            fecha += " · en curso"
+            fecha += " · " + self.tr("en curso")
         dato = fila["temperaturas_c"][mes - 1]
         delta = fila["anomalias_c"][mes - 1]
         texto(d, (72, 456), fecha, "titulo", 63, TINTA, "lm")
-        texto(d, (74, 526), f"Media mensual   {dato:.2f} °C".replace(".", ","), "normal", 32, GRIS, "lm")
+        texto(d, (74, 526), f"{self.tr('Media mensual')}   {decimal(dato, 2, self.idioma)} °C", "normal", 32, GRIS, "lm")
         texto(
             d,
             (1006, 451),
-            grados(delta),
+            grados(delta, idioma=self.idioma),
             "numero",
             83,
             CORAL if delta > 0 else AZUL if delta < 0 else TINTA,
             "rm",
         )
-        texto(d, (1006, 526), "frente al mismo mes de 1991–2020", "normal", 29, GRIS, "rm")
+        texto(d, (1006, 526), self.tr("frente al mismo mes de 1991–2020"), "normal", 29, GRIS, "rm")
 
         for curva in self.curvas[:i]:
             d.line(curva, fill=HISTORIA, width=2)

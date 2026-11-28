@@ -7,6 +7,14 @@ Estudio local para generar visualizaciones verticales a partir del nombre de un 
 | Edificios | La aparición de las huellas actuales según el año registrado por la fuente oficial del municipio. | [Barcelona, 1850–2026](ejemplo/barcelona/timelapse.mp4) · [Bilbao con curva acumulada, 2006–2025](ejemplo/edificios/bilbao-acumulado/timelapse.mp4) |
 | Clima | Dos lecturas de la temperatura de Sevilla, de enero de 1981 a octubre de 2026. | [Calendario radial](ejemplo/clima/sevilla/timelapse.mp4) · [Pulso estacional](ejemplo/clima/sevilla-pulso/timelapse.mp4) |
 
+## Idioma de la edición
+
+El selector **Idioma** de la cabecera permite elegir **Castellano** o **English**. La elección se aplica al estudio, al MP4, a la portada, a las leyendas y al texto de publicación. Cambiarla conserva el municipio, el periodo, los fps y el encuadre actuales. El navegador recuerda la última edición de cada visualización, estilo e idioma. Las claves JSON y los nombres oficiales de lugares y fuentes se conservan para facilitar la reutilización de los datos.
+
+**English:** Open the studio and select **English** in the header. Choose **Buildings** or **Climate**, enter a municipality and select **Generate video**. [Open the studio in English](http://127.0.0.1:8765/?idioma=en)
+
+Ejemplos en inglés · [Barcelona](ejemplo/barcelona-en/timelapse.mp4) · [Bilbao con curva acumulada](ejemplo/edificios/bilbao-acumulado-en/timelapse.mp4) · [Calendario radial de Sevilla](ejemplo/clima/sevilla-en/timelapse.mp4) · [Pulso estacional de Sevilla](ejemplo/clima/sevilla-pulso-en/timelapse.mp4)
+
 ## Abrir y generar
 
 Descarga o clona el repositorio. En macOS haz doble clic en **Abrir Atlas.command**. El lanzador prepara las dependencias la primera vez, abre el navegador y reutiliza el estudio si ya está funcionando. Para iniciarlo desde la terminal ejecuta `python3 iniciar.py` dentro del proyecto. Requiere Python 3.11 o superior. En Windows se puede usar `py -3.11 iniciar.py`.
@@ -51,17 +59,17 @@ En **Edificios**, escribe el municipio y pulsa **Generar vídeo**. Puedes añadi
 | `estudio/` y `estudio.py` | Interfaz única, tareas en segundo plano y servicio local de descargas. |
 | `ejemplo/`, `salidas/` y `.atlas-cache/` | Ejemplos incluidos, resultados personales y descargas de trabajo, respectivamente. |
 
-Para añadir una visualización por ciudad, crea su carpeta bajo `visualizaciones/` y regístrala en `APLICACIONES`. La función registrada recibe ciudad, años opcionales y una función para informar del progreso, seguidos del argumento entero `fps`. Pásalo a `atlas.exportacion.secuencia(..., fps=fps)` y guárdalo en la ficha del vídeo. Usa un nombre de carpeta con letras minúsculas ASCII, dígitos, guiones o guiones bajos. Devuelve la ruta de una edición terminada con `timelapse.mp4`, `portada.jpg`, `publicacion.txt` y `datos.json`. La ficha de datos debe incluir `nombre`, `desde`, `hasta`, `segundos` y `fps`. La nueva ficha alimenta el selector, la vista previa y las descargas de la interfaz.
+Para añadir una visualización por ciudad, crea su carpeta bajo `visualizaciones/` y regístrala en `APLICACIONES`. La función registrada recibe ciudad, años opcionales, una función para informar del progreso, el entero `fps` y el argumento de palabra clave `idioma` (`es` o `en`). Usa el catálogo de traducciones de `atlas/` en las láminas y registra el idioma en la ficha. Coloca el ejemplo inglés junto al castellano, en una carpeta con el sufijo `-en`. Pásalo a `atlas.exportacion.secuencia(..., fps=fps)` y guárdalo en la ficha del vídeo. Usa un nombre de carpeta con letras minúsculas ASCII, dígitos, guiones o guiones bajos. Devuelve la ruta de una edición terminada con `timelapse.mp4`, `portada.jpg`, `publicacion.txt` y `datos.json`. La ficha de datos debe incluir `nombre`, `desde`, `hasta`, `segundos` y `fps`. La nueva ficha alimenta el selector, la vista previa y las descargas de la interfaz.
 
 ## Terminal y pruebas
 
 ```sh
-.venv/bin/python timelapse.py Valencia --fps 24
+.venv/bin/python timelapse.py Valencia --fps 24 --idioma en
 .venv/bin/python timelapse.py "San Sebastián" --fps 30
 .venv/bin/python timelapse.py Bilbao --desde 2006 --hasta 2025 --acumulativo
 .venv/bin/python timelapse.py Barcelona --desde 1850 --centro 2.165 41.3898 --ancho-km 4.9
 .venv/bin/python -m visualizaciones.clima "Sevilla" --fps 60
-.venv/bin/python -m visualizaciones.clima "Sevilla" --estilo pulso --fps 30
+.venv/bin/python -m visualizaciones.clima "Sevilla" --estilo pulso --fps 30 --language en
 .venv/bin/python -m visualizaciones.clima "Mieres, Asturias" --desde 2000 --hasta 2020
 .venv/bin/python -m unittest discover -s tests -v
 ```

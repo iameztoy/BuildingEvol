@@ -8,6 +8,7 @@ from dataclasses import dataclass
 import numpy as np
 import shapely
 from PIL import Image, ImageDraw
+from atlas.idiomas import traductor
 from atlas.estilo import fuente, rotulo, texto
 from pyproj import Transformer
 
@@ -23,8 +24,8 @@ ACENTO, REGLA = "#B4472B", "#C4C0B4"
 LIMITES = (1900, 1940, 1970, 2000)
 ETIQUETAS = ("Antes de 1900", "1900–1939", "1940–1969", "1970–1999", "Desde 2000")
 COLORES = ("#FFD592", "#F39975", "#CFACD6", "#90B6E4", "#68D8CC")
-def cifra(valor: int) -> str:
-    return f"{valor:,}".replace(",", ".")
+def cifra(valor: int, idioma: str = "es") -> str:
+    return f"{valor:,}" if idioma == "en" else f"{valor:,}".replace(",", ".")
 
 
 @dataclass
@@ -113,7 +114,7 @@ class Plano:
         return self.imagen.resize((W, MAP_H), Image.Resampling.LANCZOS)
 
 
-def localizador(d: ImageDraw.ImageDraw, vista: Vista) -> None:
+def localizador(d: ImageDraw.ImageDraw, vista: Vista, idioma: str = "es") -> None:
     """Miniatura de las huellas municipales con el recuadro del mapa principal."""
     bounds = shapely.bounds(vista.inventario.geometrias)
     xs, ys = (bounds[:, 0] + bounds[:, 2]) / 2, (bounds[:, 1] + bounds[:, 3]) / 2
@@ -129,25 +130,26 @@ def localizador(d: ImageDraw.ImageDraw, vista: Vista) -> None:
         izq, sup = pos(a, e)
         der, inf = pos(c, b)
         d.rectangle((max(861, izq), max(175, sup), min(1011, der), min(285, inf)), outline=ACENTO, width=2)
-    texto(d, (936, 304), "MUNICIPIO", "fuerte", 19, SUAVE, "mt")
+    texto(d, (936, 304), traductor(idioma)("MUNICIPIO"), "fuerte", 19, SUAVE, "mt")
 
 
-def base(vista: Vista, nombre: str, edicion: str, origen: Fuente = DGC, *, acumulativo: bool = False) -> Image.Image:
+def base(vista: Vista, nombre: str, edicion: str, origen: Fuente = DGC, *, acumulativo: bool = False, idioma: str = "es") -> Image.Image:
+    tr = traductor(idioma)
     img = Image.new("RGB", (W, H), PAPEL)
     d = ImageDraw.Draw(img)
     # Marca de la serie inspirada en una manzana con patio.
     for dx, dy in ((0, 0), (19, 0), (0, 19), (19, 19)):
         x, y = 67 + dx, 104 + dy
         d.polygon([(x+4,y),(x+14,y),(x+17,y+3),(x+17,y+14),(x+14,y+17),(x+3,y+17),(x,y+14),(x,y+4)], fill=ACENTO)
-    rotulo(d, 120, 131, "ATLAS URBANO", TINTA, 28)
-    texto(d, (1013, 115), "ESPAÑA", "fuerte", 25, SUAVE, "rt")
+    rotulo(d, 120, 131, tr("ATLAS URBANO"), TINTA, 28)
+    texto(d, (1013, 115), tr("ESPAÑA"), "fuerte", 25, SUAVE, "rt")
     d.line((67, 157, 1013, 157), fill=REGLA, width=2)
     tam = 152
     while fuente("titulo", tam).getlength(nombre) > 765 and tam > 24:
         tam -= 1
     texto(d, (62, 313), nombre, "titulo", tam, TINTA, "ls")
-    texto(d, (68, 343), "La edad de sus edificios", "cursiva", 53, ACENTO)
-    localizador(d, vista)
+    texto(d, (68, 343), tr("La edad de sus edificios"), "cursiva", 53, ACENTO)
+    localizador(d, vista, idioma)
     d.rectangle((0, MAP_Y, W, MAP_Y + MAP_H + 70), fill=OCEANO)
     y = MAP_Y + MAP_H + 35
     d.line((68, y-12, 68, y+11), fill=PAPEL, width=2)
@@ -162,18 +164,18 @@ def base(vista: Vista, nombre: str, edicion: str, origen: Fuente = DGC, *, acumu
     unidad = f"{dist/1000:g} km" if dist >= 1000 else f"{dist:g} m"
     texto(d, (151+ancho, y), unidad, "normal", 25, PAPEL, "lm")
     lon, lat = vista.centro_geo
-    coords = f"{abs(lat):.3f}° {'N' if lat >= 0 else 'S'}   {abs(lon):.3f}° {'E' if lon >= 0 else 'O'}"
-    texto(d, (1013, y), coords.replace(".", ","), "normal", 25, "#BCCBCD", "rm")
-    rotulo(d, 575, 1374 if acumulativo else 1397, "EDIFICIOS EN VISTA" if vista.detalle else "EDIFICIOS FECHADOS", tam=23)
-    rotulo(d, 67, 1696, "AÑO DE CONSTRUCCIÓN", tam=23)
+    coords = f"{abs(lat):.3f}° {'N' if lat >= 0 else 'S'}   {abs(lon):.3f}° {'E' if lon >= 0 else ('W' if idioma == 'en' else 'O')}"
+    texto(d, (1013, y), coords if idioma == "en" else coords.replace(".", ","), "normal", 25, "#BCCBCD", "rm")
+    rotulo(d, 575, 1374 if acumulativo else 1397, tr("EDIFICIOS EN VISTA" if vista.detalle else "EDIFICIOS FECHADOS"), tam=23)
+    rotulo(d, 67, 1696, tr("AÑO DE CONSTRUCCIÓN"), tam=23)
     for i, (etiqueta, color) in enumerate(zip(ETIQUETAS, COLORES)):
         x = 67 + i * 190
         d.rounded_rectangle((x, 1717, x+173, 1728), radius=3, fill=color, outline="#939A95", width=1)
-        texto(d, (x, 1743), etiqueta, "normal", 27)
+        texto(d, (x, 1743), tr(etiqueta), "normal", 27)
     d.line((67, 1802, 1013, 1802), fill=REGLA, width=2)
     texto(d, (67, 1825), origen.credito, "normal", 25, SUAVE)
     texto(d, (1013, 1825), f"{origen.producto} · {edicion[:7]}", "normal", 25, SUAVE, "rt")
-    texto(d, (67, 1865), f"Huellas actuales · {origen.fecha}", "normal", 22, SUAVE)
+    texto(d, (67, 1865), f"{tr('Huellas actuales')} · {tr(origen.fecha)}", "normal", 22, SUAVE)
     texto(d, (1013, 1865), f"EPSG:{vista.inventario.epsg}", "normal", 22, SUAVE, "rt")
     return img
 
@@ -198,11 +200,13 @@ def limites_acumulados(primero: int, ultimo: int) -> tuple[int, int]:
 
 class Lamina:
     def __init__(self, vista: Vista, nombre: str, edicion: str, inicio: int, fin: int, origen: Fuente = DGC,
-                 acumulados: list[int] | None = None):
+                 acumulados: list[int] | None = None, idioma: str = "es"):
+        self.idioma = idioma
+        self.tr = traductor(idioma)
         self.vista, self.inicio, self.fin = vista, inicio, fin
         self.acumulados = acumulados
         self.parcial = anio_parcial(fin, edicion)
-        self.fondo = base(vista, nombre, edicion, origen, acumulativo=acumulados is not None)
+        self.fondo = base(vista, nombre, edicion, origen, acumulativo=acumulados is not None, idioma=idioma)
         # Histograma del periodo, con un máximo de 95 columnas para su lectura en móvil.
         self.paso = max(1, math.ceil((fin - inicio + 1) / 95))
         bordes = sorted({*range(inicio, fin + 1, self.paso), *(a for a in LIMITES if inicio < a <= fin), fin + 1})
@@ -214,12 +218,12 @@ class Lamina:
         img.paste(mapa, (0, MAP_Y))
         d = ImageDraw.Draw(img)
         combinado = self.acumulados is not None
-        rotulo(d, 67, 1374 if combinado else 1397, "PERIODO" if portada else "HASTA EL AÑO", tam=23)
+        rotulo(d, 67, 1374 if combinado else 1397, self.tr("PERIODO" if portada else "HASTA EL AÑO"), tam=23)
         base_y = 1431 if combinado else 1512
         tam_anio = 68 if combinado else (86 if portada else 124)
         texto(d, (63, base_y), f"{self.inicio}–{self.fin}" if portada else str(anio),
               "titulo", tam_anio, ACENTO, "ls")
-        texto(d, (572, base_y), cifra(int(self.vista.anios.searchsorted(anio, side="right"))),
+        texto(d, (572, base_y), cifra(int(self.vista.anios.searchsorted(anio, side="right")), self.idioma),
               "numero", 73 if combinado else 103, TINTA, "ls")
         if combinado:
             self.graficos_combinados(d, anio)
@@ -248,7 +252,8 @@ class Lamina:
         d.line((x, 1540, x, 1609), fill=ACENTO, width=2)
         d.polygon(((x-4,1538),(x+4,1538),(x,1544)), fill=ACENTO)
         texto(d, (67, 1621), str(self.inicio), "normal", 24, SUAVE)
-        texto(d, (540, 1621), f"Edificios por {'año' if self.paso == 1 else f'periodo de {self.paso} años'}",
+        intervalo = self.tr("Edificios por año") if self.paso == 1 else self.tr("Edificios por periodo de {n} años").format(n=self.paso)
+        texto(d, (540, 1621), intervalo,
               "normal", 24, SUAVE, "mt")
         texto(d, (1013, 1621), str(self.fin), "normal", 24, SUAVE, "rt")
 
@@ -260,22 +265,22 @@ class Lamina:
         def x(i: int) -> float:
             return izquierda + (i + 0.5) * unidad
 
-        texto(d, (67, 1451), "Edificios", "fuerte", 28)
-        intervalo = "por año" if self.paso == 1 else f"en 1–{self.paso} años"
+        texto(d, (67, 1451), self.tr("Edificios"), "fuerte", 28)
+        intervalo = self.tr("por año") if self.paso == 1 else self.tr("en 1–{n} años").format(n=self.paso)
         texto(d, (67, 1482), intervalo, "normal", 24, SUAVE)
         techo, suelo = 1453, 1505
         max_barras = max(1, max(self.alturas))
         for valor, y in [(max_barras, techo), (0, suelo)]:
-            texto(d, (izquierda - 12, y), cifra(valor), "numero", 25, SUAVE, "rm")
+            texto(d, (izquierda - 12, y), cifra(valor, self.idioma), "numero", 25, SUAVE, "rm")
             d.line((izquierda, y, derecha, y), fill=REGLA, width=1)
         self.barras(d, anio, izquierda, derecha, techo, suelo)
 
         techo, suelo = 1535, 1633
         texto(d, (67, 1552), "Total", "fuerte", 28)
-        texto(d, (67, 1584), "acumulado", "normal", 25, SUAVE)
+        texto(d, (67, 1584), self.tr("acumulado"), "normal", 25, SUAVE)
         inferior, superior = limites_acumulados(totales[0], totales[-1])
         for valor, y in [(superior, techo), (inferior, suelo)]:
-            texto(d, (izquierda - 12, y), cifra(valor), "numero", 25, SUAVE, "rm")
+            texto(d, (izquierda - 12, y), cifra(valor, self.idioma), "numero", 25, SUAVE, "rm")
             d.line((izquierda, y, derecha, y), fill=REGLA, width=2)
         puntos = [(x(i), suelo - (v - inferior) * (suelo - techo) / (superior - inferior))
                   for i, v in enumerate(totales[:anio - self.inicio + 1])]
@@ -285,7 +290,7 @@ class Lamina:
         d.ellipse((cx-6, cy-6, cx+6, cy+6), fill=ACENTO)
 
         # Los puntos representan totales a fin de año, alineados con el centro de su barra anual.
-        rotulo_fin = f"{self.fin} parcial" if self.parcial else str(self.fin)
+        rotulo_fin = f"{self.fin} {self.tr('parcial')}" if self.parcial else str(self.fin)
         if self.inicio == self.fin:
             texto(d, (x(0), 1647), rotulo_fin, "normal", 25, SUAVE, "mt")
         else:

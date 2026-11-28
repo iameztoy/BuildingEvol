@@ -18,9 +18,9 @@ Progreso = Callable[[str], None]
 
 
 def edificios(ciudad: str, desde: int | None, hasta: int | None, progreso: Progreso, fps: int = FPS,
-              *, zona: Zona | None = None, acumulativo: bool = False) -> Path:
+              *, zona: Zona | None = None, acumulativo: bool = False, idioma: str = "es") -> Path:
     return render_edificios(
-        Opciones(ciudad, desde, hasta, fps=fps, acumulativo=acumulativo, centro=zona.centro if zona else None,
+        Opciones(ciudad, desde, hasta, fps=fps, acumulativo=acumulativo, idioma=idioma, centro=zona.centro if zona else None,
                  ancho_km=zona.ancho_km if zona else None),
         preparado=(zona.datos, inventario(zona.datos)) if zona else None,
         cache=CACHE,
@@ -30,10 +30,10 @@ def edificios(ciudad: str, desde: int | None, hasta: int | None, progreso: Progr
 
 
 def clima(ciudad: str, desde: int | None, hasta: int | None, progreso: Progreso, fps: int = FPS,
-          *, estilo: str = ESTILO_INICIAL) -> Path:
+          *, estilo: str = ESTILO_INICIAL, idioma: str = "es") -> Path:
     return render_clima(
         ciudad, desde, hasta, cache=CACHE / "clima", directorio_base=SALIDAS / "clima",
-        progreso=progreso, fps=fps, estilo=estilo
+        progreso=progreso, fps=fps, estilo=estilo, idioma=idioma
     )
 
 
@@ -57,7 +57,7 @@ class Aplicacion:
         for estilo in self.estilos:
             if estilo != ESTILO_INICIAL:
                 rutas[f"ejemplo-{estilo}"] = self.ejemplo.with_name(f"{self.ejemplo.name}-{estilo}")
-        return rutas
+        return rutas | {alias + "-en": ruta.with_name(ruta.name + "-en") for alias, ruta in rutas.items()}
 
     def edicion(self, carpeta: Path, es_ejemplo: bool = False) -> dict:
         meta = json.loads((carpeta / "datos.json").read_text(encoding="utf-8"))
@@ -67,6 +67,7 @@ class Aplicacion:
         alias = next(k for k, ruta in self.ejemplos.items() if ruta == carpeta) if es_ejemplo else carpeta.name
         return {
             "carpeta": alias,
+            "idioma": meta.get("idioma", "es"),
             "estilo": meta.get("estilo", ESTILO_INICIAL) if self.estilos else None,
             "nombre": nombre,
             "desde": meta["desde"],
@@ -83,7 +84,13 @@ class Aplicacion:
         }
 
     def ficha(self) -> dict:
-        ejemplos = [self.edicion(ruta, True) for ruta in self.ejemplos.values()]
+        rutas = self.ejemplos
+        ejemplos = []
+        for alias, ruta in rutas.items():
+            if not alias.endswith("-en"):
+                ejemplo = self.edicion(ruta, True)
+                ejemplo["en"] = self.edicion(rutas[alias + "-en"], True)
+                ejemplos.append(ejemplo)
         return {
             "id": self.id,
             "etiqueta": self.etiqueta,

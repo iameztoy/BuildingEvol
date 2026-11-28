@@ -19,6 +19,7 @@ from urllib.parse import unquote, urlsplit
 import requests
 
 from atlas.exportacion import FPS, FPS_MIN, FPS_MAX, validar_fps
+from atlas.idiomas import INGLES, mensaje_error, traductor, validar_idioma
 from visualizaciones.clima.generar import validar_estilo
 from visualizaciones.edificios.generar import Opciones, generar
 from visualizaciones.edificios.mapa import COLORES, ETIQUETAS
@@ -46,13 +47,15 @@ def zona_solicitada(ciudad: str, seleccion: dict) -> Zona:
 
 
 def ejecutar_trabajo(ident: str, app: Aplicacion, ciudad: str, fechas: list, fps: int,
-                     zona: Zona | None = None, acumulativo: bool = False, estilo: str | None = None) -> None:
+                     zona: Zona | None = None, acumulativo: bool = False, estilo: str | None = None,
+                     idioma: str = "es") -> None:
     def actualizar(**campos):
         with ESTADO:
             TRABAJOS[ident].update(campos)
 
     try:
         opciones = {"zona": zona} if zona else {}
+        opciones["idioma"] = idioma
         if acumulativo:
             opciones["acumulativo"] = True
         if estilo is not None:
@@ -61,7 +64,7 @@ def ejecutar_trabajo(ident: str, app: Aplicacion, ciudad: str, fechas: list, fps
         actualizar(estado="listo", resultado=app.edicion(ruta))
     except Exception as exc:
         logging.exception("No se ha podido terminar la edición de %s", app.id)
-        actualizar(estado="error", mensaje=str(exc) or "La generación se ha interrumpido.")
+        actualizar(estado="error", mensaje=mensaje_error(str(exc) or "La generación se ha interrumpido.", idioma))
     finally:
         OCUPADO.release()
 
@@ -92,13 +95,14 @@ class Estudio(BaseHTTPRequestHandler):
             self.send_error(415)
             return
         delegado = False
+        idioma = "en" if self.headers.get("Accept-Language", "").startswith("en") else "es"
         cerrojo = MAPA_OCUPADO if es_mapa else OCUPADO
         adquirido = False
         if self.path != "/api/trabajos":
             adquirido = cerrojo.acquire(timeout=60 if es_mapa else 0)
             if not adquirido:
                 mensaje = "El mapa está cargando otra vista. Vuelve a intentarlo." if es_mapa else "Ya hay una exportación en curso en este estudio."
-                self.respuesta_json(409, {"error": mensaje})
+                self.respuesta_json(409, {"error": mensaje_error(mensaje, idioma)})
                 return
         try:
             longitud = int(self.headers.get("Content-Length", "0"))
@@ -107,6 +111,7 @@ class Estudio(BaseHTTPRequestHandler):
             valores = json.loads(self.rfile.read(longitud))
             if not isinstance(valores, dict) or not isinstance(valores.get("ciudad"), str):
                 raise ValueError("Escribe un municipio.")
+            idioma = validar_idioma(valores.get("idioma", "es"))
             fps = validar_fps(valores.get("fps", FPS))
             ciudad = valores["ciudad"].strip()
             if len(ciudad) > 100:
@@ -167,16 +172,16 @@ class Estudio(BaseHTTPRequestHandler):
                                 TRABAJOS.popitem(last=False)
                             TRABAJOS[ident] = {
                                 "id": ident, "visualizacion": app_id, "ciudad": ciudad,
-                                "estado": "activo", "mensaje": "Preparando la consulta…",
+                                "estado": "activo", "mensaje": traductor(idioma)("Preparando la consulta…"),
                             }
                 if existe:
                     self.respuesta_json(202, {"id": ident})
                     return
                 if not adquirido:
-                    self.respuesta_json(409, {"error": "Ya hay una exportación en curso en este estudio."})
+                    self.respuesta_json(409, {"error": traductor(idioma)("Ya hay una exportación en curso en este estudio.")})
                     return
                 hilo = threading.Thread(
-                    target=ejecutar_trabajo, args=(ident, APLICACIONES[app_id], ciudad, fechas, fps, zona, acumulativo, estilo), daemon=True
+                    target=ejecutar_trabajo, args=(ident, APLICACIONES[app_id], ciudad, fechas, fps, zona, acumulativo, estilo, idioma), daemon=True
                 )
                 try:
                     hilo.start()
@@ -187,7 +192,7 @@ class Estudio(BaseHTTPRequestHandler):
                 delegado = True
                 self.respuesta_json(202, {"id": ident})
                 return
-            opciones_edificios = Opciones(ciudad, *fechas, fps=fps, acumulativo=acumulativo, centro=zona.centro if zona else None,
+            opciones_edificios = Opciones(ciudad, *fechas, fps=fps, idioma=idioma, acumulativo=acumulativo, centro=zona.centro if zona else None,
                                          ancho_km=zona.ancho_km if zona else None)
             destino = generar(opciones_edificios, cache=CACHE, directorio_base=SALIDAS,
                               preparado=(zona.datos, inventario(zona.datos)) if zona else None)
@@ -203,7 +208,7 @@ class Estudio(BaseHTTPRequestHandler):
                 },
             )
         except ValueError as exc:
-            self.respuesta_json(400, {"error": str(exc)})
+            self.respuesta_json(400, {"error": mensaje_error(str(exc), idioma)})
         except (
             requests.RequestException,
             OSError,
@@ -213,7 +218,7 @@ class Estudio(BaseHTTPRequestHandler):
             zipfile.BadZipFile,
         ) as exc:
             logging.exception("Exportación interrumpida")
-            self.respuesta_json(502, {"error": f"No se ha podido completar la exportación. {exc}"})
+            self.respuesta_json(502, {"error": traductor(idioma)("No se ha podido completar la exportación.") + " " + mensaje_error(str(exc), idioma)})
         finally:
             if adquirido and not delegado:
                 cerrojo.release()
@@ -225,6 +230,7 @@ class Estudio(BaseHTTPRequestHandler):
                 200,
                 {
                     "estudio": "atlas-visualizaciones",
+                    "ingles": INGLES,
                     "fps": {"inicial": FPS, "min": FPS_MIN, "max": FPS_MAX},
                     "aplicaciones": [app.ficha() for app in APLICACIONES.values()],
                 },
