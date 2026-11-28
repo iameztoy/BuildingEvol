@@ -233,7 +233,7 @@ body:has(#selector[open]) { overflow: hidden; }
 #editor-camara button { width:auto; margin:0; padding:8px 12px; }
 .botones-camara { display:flex; justify-content:center; gap:8px; flex-wrap:wrap; }
 .botones-camara button { background:#37525b; }
-.botones-camara [aria-pressed=true], #guardar-camara { background:var(--acento); }
+.botones-camara [aria-pressed=true], #guardar-camara, #guardar-final { background:var(--acento); }
 #editor-camara p { font-size:15px; margin:10px 0; }
 
 #paleta-form { margin:16px 0; }

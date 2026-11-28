@@ -56,6 +56,7 @@ body:not(.explorador) .solo-explorador {
 #mapa:active {
   cursor: grabbing;
 }
+.reencuadre-local .datos, .reencuadre-local .serie { visibility: hidden; }
 .gradiente {
   pointer-events: none;
   background: linear-gradient(
@@ -4571,7 +4572,23 @@ async function iniciar() {
     }
   };
   const municipio = cfg.mapaMunicipal;
-  const horizonte = Math.max(cfg.ancho * 25, municipio ? Math.abs(municipio.este) + Math.abs(municipio.norte) + municipio.ancho : 0);
+  const baseFinal = municipio || cfg.mapaCenital;
+  const aspectoSalida = cfg.aspectoSalida || frame.clientWidth / frame.clientHeight;
+  let anclaFinal = cfg.camara.encuadre_final || null, editandoFinal = false;
+  // Misma composición métrica que EncuadreFinal.limites, también en un explorador de otro tamaño.
+  function componerFinal(ancla) {
+    if (!ancla) return baseFinal;
+    const {x, y} = ancla;
+    const alto = municipio
+      ? Math.max(baseFinal.alto / (2 * Math.min(y, 1-y)), baseFinal.ancho / (aspectoSalida * 2 * Math.min(x, 1-x)))
+      : Math.max(baseFinal.alto, baseFinal.ancho / aspectoSalida);
+    const ancho = alto * aspectoSalida;
+    return {ancho, alto, este: (baseFinal.este || 0) + (.5-x)*ancho, norte: (baseFinal.norte || 0) + (y-.5)*alto};
+  }
+  let mapaFinal = componerFinal(anclaFinal);
+  const extension = baseFinal ? Math.max(baseFinal.ancho, baseFinal.alto * aspectoSalida, baseFinal.ancho / aspectoSalida, baseFinal.alto) : 0;
+  const radioFinal = anclaFinal || editor ? 1.5 * extension : (municipio?.ancho || 0);
+  const horizonte = Math.max(cfg.ancho * 25, Math.abs(baseFinal?.este || 0) + Math.abs(baseFinal?.norte || 0) + radioFinal);
   const ground = new T.Mesh(relieve ? relieve.geometria(Math.max(horizonte, cfg.terreno.ancho)) : new T.PlaneGeometry(horizonte * 2, horizonte * 2), groundMat);
   ground.rotation.x = -Math.PI / 2;
   ground.position.y = -Math.max(0.04, cfg.ancho * 0.000035);
@@ -4837,14 +4854,29 @@ async function iniciar() {
     const giroAlNorte = ((540 - p.azimut) % 360) - 180;
     return {
       azimut: p.azimut + giroAlNorte * k, elevacion: p.elevacion + (90 - p.elevacion) * k,
-      este: p.este * (1 - k) + (municipio?.este || 0) * pan / cfg.ancho,
-      norte: p.norte * (1 - k) + (municipio?.norte || 0) * pan / cfg.ancho,
+      este: p.este * (1 - k) + (mapaFinal.este || 0) * (municipio ? pan : k) / cfg.ancho,
+      norte: p.norte * (1 - k) + (mapaFinal.norte || 0) * (municipio ? pan : k) / cfg.ancho,
       aumento: p.aumento, cenital: k, municipal: m,
     };
   }
   function tiempoPelicula(segundos, duracionRecorrido) {
     if (segundos <= duracionRecorrido || !segundosCierre) return Math.min(1, segundos / duracionRecorrido);
     return 1 + Math.min(1, (segundos - duracionRecorrido) / segundosCierre);
+  }
+  function actualizarZoomFinal(aspect) {
+    if (segundosCierre) zoomCenital = zoomParaMapa(aspect, municipio ? cfg.mapaCenital : mapaFinal);
+    if (municipio) zoomMunicipal = zoomParaMapa(aspect, mapaFinal);
+  }
+  function encuadrarFinal(ancla) {
+    anclaFinal = ancla;
+    mapaFinal = componerFinal(ancla);
+    actualizarZoomFinal(frame.clientWidth / frame.clientHeight);
+    film(2);
+  }
+  function desplazarFinal(dx, dy) {
+    const {x, y} = anclaFinal || {x: .5, y: .5};
+    encuadrarFinal({x: clamp(x + dx, .25, .75), y: clamp(y + dy, .25, .75)});
+    parent.postMessage('atlas-final-movido', location.origin === 'null' ? '*' : location.origin);
   }
   function resize() {
     const w = frame.clientWidth,
@@ -4866,8 +4898,7 @@ async function iniciar() {
       curva.height = Math.max(1, Math.round(curva.clientHeight * pr));
       el('rango-curva').textContent = cfg.ejeAcumulado.map((n) => fmt.format(n)).join(' – ');
     }
-    if (segundosCierre) zoomCenital = zoomParaMapa(w / h, cfg.mapaCenital);
-    if (municipio) zoomMunicipal = zoomParaMapa(w / h, municipio);
+    actualizarZoomFinal(w / h);
     chart();
     render();
   }
@@ -4922,7 +4953,7 @@ async function iniciar() {
   };
   let herramienta = 'girar';
   canvas.onpointerdown = (e) => {
-    explorar();
+    if (!editandoFinal) explorar();
     canvas.setPointerCapture(e.pointerId);
     drag = [e.clientX, e.clientY];
   };
@@ -4931,6 +4962,10 @@ async function iniciar() {
     const dx = e.clientX - drag[0],
       dy = e.clientY - drag[1];
     drag = [e.clientX, e.clientY];
+    if (editandoFinal) {
+      desplazarFinal(dx / frame.clientWidth, dy / frame.clientHeight);
+      return;
+    }
     if (e.shiftKey || (editor && herramienta === 'mover')) {
       const m = cfg.ancho / (zoom * frame.clientWidth);
       east += (-dx * Math.cos(yaw) - dy * Math.sin(yaw)) * m;
@@ -4952,16 +4987,20 @@ async function iniciar() {
     'wheel',
     (e) => {
       e.preventDefault();
-      scale(Math.exp(-e.deltaY * 0.0015));
+      if (!editandoFinal) scale(Math.exp(-e.deltaY * 0.0015));
     },
     { passive: false },
   );
   canvas.onkeydown = (e) => {
     if (!['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown'].includes(e.key)) return;
     e.preventDefault();
-    explorar();
     const dx = Number(e.key === 'ArrowRight') - Number(e.key === 'ArrowLeft');
     const dy = Number(e.key === 'ArrowUp') - Number(e.key === 'ArrowDown');
+    if (editandoFinal) {
+      desplazarFinal(dx * .01, -dy * .01);
+      return;
+    }
+    explorar();
     if (editor && herramienta === 'mover') {
       const paso = (cfg.ancho * 0.035) / zoom;
       east = clamp(east + paso * (dx * Math.cos(yaw) - dy * Math.sin(yaw)), -cfg.ancho, cfg.ancho);
@@ -5014,6 +5053,12 @@ async function iniciar() {
   if (editor) {
     window.editorCamara = {
       duracionEnsayo: 3.2 + segundosCierre,
+      editarFinal(ancla) {
+        editandoFinal = true;
+        document.body.classList.toggle('reencuadre-local', !municipio);
+        encuadrarFinal(ancla);
+      },
+      leerFinal: () => anclaFinal,
       leer: posicion,
       situar(p) {
         situar(p || poseRecorrido(0));

@@ -63,7 +63,7 @@ function crearSelectorZona() {
     let estado = cantidad === null ? t('Actualizando huellas…') : cantidad === 0
       ? t('Esta zona no contiene edificios fechados. Mueve el mapa o aléjate.')
       : numero(cantidad, 0) + ' ' + t('edificios con fecha en la edición actual.');
-    if (final) estado = t('Plano cenital final') + ' · ' + distancia(final.ancho) + ' ' + t('de ancho')
+    if (final) estado = t('Plano cenital automático') + ' · ' + distancia(final.ancho) + ' ' + t('de ancho')
       + ' · ' + numero(final.fechados, 0) + ' ' + t('edificios con fecha en la edición actual.');
     if (municipal) estado = t('Municipio completo') + ' · ' + numero(ref.fechados, 0) + ' ' + t('edificios con fecha en la edición actual.');
     if (falloCalles) estado += ' ' + t('El callejero no está disponible.');

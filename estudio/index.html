@@ -51,6 +51,8 @@
           <small id="ayuda-municipal">Pausa de 0,5 s entre planos. Al activarlo, el contador y los gráficos abarcan todo el municipio desde el primer año.</small></div>
         <div class="zona-acciones"><button type="button" id="editar-camara">Elegir vista inicial en 3D</button>
           <button type="button" id="quitar-camara" hidden>Restablecer inicio automático</button></div>
+        <div id="opcion-encuadre-final" class="zona-acciones" hidden><button type="button" id="editar-final">Elegir encuadre final</button>
+          <button type="button" id="quitar-final" hidden>Restablecer cierre automático</button></div>
       </fieldset>
       <div class="frecuencia"><label for="fps">Fotogramas por segundo (fps)</label>
         <input type="number" id="fps" step="1" required list="frecuencias">
@@ -121,11 +123,17 @@
   <p role="status" id="camara-estado"></p>
   <div id="camara-controles" hidden>
     <div id="marco-camara"><iframe id="camara-previa" title="Vista previa del encuadre 3D"></iframe></div>
-    <div class="botones-camara"><button type="button" id="girar-camara" aria-pressed="true">Girar e inclinar</button>
+    <div id="acciones-inicio"><div class="botones-camara"><button type="button" id="girar-camara" aria-pressed="true">Girar e inclinar</button>
       <button type="button" id="mover-camara" aria-pressed="false">Mover el centro</button>
       <button type="button" id="acercar-camara" aria-label="Acercar">+</button><button type="button" id="alejar-camara" aria-label="Alejar">−</button></div>
     <p>Arrastra la escena o usa las flechas sobre el mapa. La vista elegida será el primer encuadre del vídeo.</p>
-    <div class="botones-camara"><button type="button" id="ensayar">Probar movimiento</button><button type="button" id="ver-cenital" hidden>Ver plano final</button><button type="button" id="guardar-camara">Usar esta vista inicial</button></div>
+    <div class="botones-camara"><button type="button" id="ensayar">Probar movimiento</button><button type="button" id="ver-cenital" hidden>Ver plano final</button><button type="button" id="guardar-camara">Usar esta vista inicial</button></div></div>
+    <div id="acciones-final" hidden>
+      <p>Arrastra el mapa hasta colocar la ciudad donde la quieras ver. Para afinar, usa las flechas con el mapa enfocado.</p>
+      <p id="alcance-final"></p>
+      <div class="botones-camara"><button type="button" id="centrar-final">Volver al centro automático</button>
+        <button type="button" id="guardar-final">Usar este encuadre final</button></div>
+    </div>
   </div>
 </dialog>
 <dialog id="editor-plano" aria-labelledby="titulo-plano">

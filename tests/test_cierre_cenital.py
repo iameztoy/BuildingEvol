@@ -10,6 +10,7 @@ from playwright.sync_api import sync_playwright
 from pyproj import Transformer
 from shapely import box
 
+from atlas.camara import EncuadreFinal, leer_camara
 from visualizaciones.edificios.catalogo import Descarga, Municipio
 from visualizaciones.edificios.edificios import Inventario
 from visualizaciones.edificios.fuentes import DGC
@@ -24,6 +25,35 @@ from visualizaciones.edificios3d.visor import guardar_visor
 
 
 class CierreCenital(unittest.TestCase):
+    def test_encuadre_manual_selecciona_el_nuevo_censo_a_la_misma_escala(self):
+        centro = (-2.93, 43.26)
+        x, y = Transformer.from_crs(4326, 25830, always_xy=True).transform(*centro)
+        inv = Inventario(np.array(["oeste", "centro", "este"]), np.array([1900, 1920, 2000]),
+                         np.array([box(x+i, y, x+i+2, y+2) for i in (-130, 0, 100)]), 25830, {})
+        datos = Descarga(Municipio("12345", "Prueba", "", ""), "", "2025", Path("."), "", "")
+        op = Opciones("Prueba", 1900, 2025, centro=centro, ancho_km=.1, orientacion="horizontal", mapa_base="clasico")
+        with patch("visualizaciones.edificios3d.generar.leer_volumenes", return_value=Volumenes()):
+            auto = preparar(op, Path("."), preparado=(datos, inv), camara=Camara(cierre_cenital=True))
+            ancla = EncuadreFinal(.65, .5)
+            manual = preparar(op, Path("."), preparado=(datos, inv), camara=Camara(cierre_cenital=True, encuadre_final=ancla))
+        self.assertEqual(list(auto.vista.ids), ["centro", "este"])
+        self.assertEqual(list(manual.vista.ids), ["oeste", "centro"])
+        self.assertEqual(auto.seleccion.limites, manual.seleccion.limites)
+        self.assertEqual(set(manual.escena.anios), {1900, 1920, 2000})
+        np.testing.assert_allclose(manual.vista.limites, ancla.limites(auto.vista.limites, 16/9, False))
+        self.assertAlmostEqual(manual.vista.limites[2]-manual.vista.limites[0], auto.vista.limites[2]-auto.vista.limites[0])
+
+    def test_validacion_encuadre_final(self):
+        for valor in ({}, {"x": True, "y": .5}, {"x": .5, "y": float("nan")}, {"x": .2, "y": .7}):
+            with self.subTest(valor=valor), self.assertRaises(ValueError):
+                leer_camara({"cierre_cenital": True, "encuadre_final": valor})
+        ancla = {"encuadre_final": {"x": .75, "y": .25}}
+        with self.assertRaises(ValueError):
+            leer_camara(ancla)
+        with self.assertRaises(ValueError):
+            leer_camara({"cierre_cenital": True, **ancla}, plana=True)
+        self.assertIsNone(leer_camara({}).encuadre_final)
+
     def test_recuento_del_barrio_se_ajusta_al_formato_del_fotograma(self):
         centro = (-2.93, 43.26)
         cx, cy = Transformer.from_crs(4326, 25830, always_xy=True).transform(*centro)

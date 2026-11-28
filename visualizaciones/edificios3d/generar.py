@@ -7,7 +7,7 @@ from dataclasses import asdict, dataclass, replace
 from pathlib import Path
 
 from atlas.paletas import obtener_paleta
-from atlas.camara import AMPLIACION_CENITAL, PAUSA_MUNICIPAL, SEGUNDOS_CENITAL, ZOOM_MUNICIPAL
+from atlas.camara import AMPLIACION_CENITAL, EncuadreFinal, PAUSA_MUNICIPAL, SEGUNDOS_CENITAL, ZOOM_MUNICIPAL
 from atlas.formato import dimensiones
 from atlas.exportacion import ObservadorVideo, guardar_edicion, pasos_animados, secuencia
 from atlas.idiomas import traductor
@@ -24,6 +24,8 @@ from visualizaciones.edificios.mapa import (
     ETIQUETAS,
     Vista,
     encuadrar,
+    encuadrar_limites,
+    limites_del_plano,
     serie_acumulada,
 )
 from .alturas import METODOS, METROS_PLANTA, leer_volumenes
@@ -45,6 +47,16 @@ def vista_cenital(inv: Inventario, centro: tuple[float, float] | None, ancho_km:
     return encuadrar(inv, centro, ancho_final, aspecto=aspecto, permitir_vacia=permitir_vacia)
 
 
+def cierre_local(inv, op, final, *, permitir_vacia=False):
+    w, h = dimensiones(op.orientacion)
+    base = (vista_cenital(inv, op.centro, op.ancho_km, orientacion=op.orientacion, permitir_vacia=permitir_vacia or final is not None)
+            if op.ancho_km else encuadrar(inv, None, None, aspecto=w/h))
+    if final is None:
+        return base, base.limites
+    rect = final.limites(base.limites, w/h, False)
+    return encuadrar_limites(inv, rect, huellas_completas=True, permitir_vacia=permitir_vacia), base.limites
+
+
 @dataclass
 class Preparacion:
     datos: Descarga
@@ -60,8 +72,10 @@ class Preparacion:
     terreno: Terreno | None
     limite_municipal: dict | None
     tono_terreno: str
+    base_cierre: tuple | None
 
     def visor(self, carpeta, op, camara):
+        ancho, alto = dimensiones(op.orientacion)
         guardar_visor(
             carpeta,
             self.escena,
@@ -79,11 +93,13 @@ class Preparacion:
             terreno=self.terreno,
             tono_terreno=self.tono_terreno,
             seleccion=self.seleccion,
+            base_cierre=self.base_cierre,
+            aspecto_salida=ancho / alto,
         )
 
 
 def preparar(op, cache, progreso=logging.info, preparado=None, *, camara: Camara = Camara(), con_terreno: bool = False,
-             tono_terreno: str = TONO_INICIAL):
+             tono_terreno: str = TONO_INICIAL, editar_final: bool = False):
     validar(op)
     validar_tono(tono_terreno)
     tr = traductor(op.idioma)
@@ -96,22 +112,31 @@ def preparar(op, cache, progreso=logging.info, preparado=None, *, camara: Camara
     vista = seleccion
     limite_municipal = None
     radio = 0
+    w, h = dimensiones(op.orientacion)
+    base_cierre = None
     if camara.cierre_municipal:
         seleccion, vista, limite_municipal = vistas_municipales(datos, seleccion, cache)
-        x0, y0, x1, y1 = seleccion.limites
-        cx, cy = (x0+x1)/2, (y0+y1)/2
-        a, b, c, d = vista.limites
-        w, h = dimensiones(op.orientacion)
-        alto_visible = max(d-b, (c-a) * h/w)
-        radio = 1.25 * max(abs((a+c)/2-cx) + alto_visible*w/h/2,
-                           abs((b+d)/2-cy) + alto_visible/2)
+        base_cierre = vista.limites
     elif camara.cierre_cenital:
-        if op.ancho_km:
-            vista = vista_cenital(inv, op.centro, op.ancho_km, orientacion=op.orientacion)
-        else:
-            w, h = dimensiones(op.orientacion)
-            vista = encuadrar(inv, None, None, aspecto=w/h)
-    inicio, fin = periodo(vista, op, datos.edicion)
+        vista, base_cierre = cierre_local(inv, op, camara.encuadre_final, permitir_vacia=editar_final)
+    x0, y0, x1, y1 = seleccion.limites
+    cx, cy = (x0+x1)/2, (y0+y1)/2
+    radio_final = 0
+    if base_cierre:
+        rect = limites_del_plano(base_cierre, (w, h))
+        if camara.encuadre_final:
+            rect = camara.encuadre_final.limites(base_cierre, w/h, camara.cierre_municipal)
+        # Incluir en la previsualización el terreno y las huellas que se pueden revelar al arrastrar.
+        marcos = [rect]
+        if editar_final:
+            marcos.extend(EncuadreFinal(x, y).limites(base_cierre, w/h, camara.cierre_municipal)
+                          for x in (.25, .75) for y in (.25, .75))
+        radio_final = max(max(cx-a, c-cx, cy-b, d-cy) for a, b, c, d in marcos)
+        if camara.cierre_municipal or camara.encuadre_final or editar_final:
+            radio = 1.25 * radio_final
+    # Durante el arrastre el último año disponible puede pertenecer a otra parte del mapa.
+    censo_periodo = encuadrar(inv, None, None) if editar_final and not camara.cierre_municipal else vista
+    inicio, fin = periodo(censo_periodo, op, datos.edicion)
     if op.mapa_base != "clasico":
         progreso(tr("Cargando la hidrografía del encuadre…"))
     vista.fondo = cargar_fondo(seleccion, op.mapa_base, cache, perspectiva=True, radio_minimo=radio)
@@ -127,6 +152,13 @@ def preparar(op, cache, progreso=logging.info, preparado=None, *, camara: Camara
     if camara.cierre_municipal:
         # Todas las huellas municipales, expresadas respecto al centro de la cámara inicial.
         entorno = replace(vista, limites=seleccion.limites)
+    elif (camara.encuadre_final or editar_final) and camara.cierre_cenital:
+        if op.ancho_km:
+            ancho = max(margen * op.ancho_km, 2*radio_final/1000)
+            entorno = encuadrar(inv, seleccion.centro_geo, ancho, aspecto=1, huellas_completas=True)
+        else:
+            entorno = encuadrar(inv, None, None)
+        entorno = replace(entorno, limites=seleccion.limites)
     else:
         entorno = (encuadrar(inv, op.centro, margen * op.ancho_km, huellas_completas=camara.cierre_cenital)
                    if op.ancho_km else vista)
@@ -135,6 +167,8 @@ def preparar(op, cache, progreso=logging.info, preparado=None, *, camara: Camara
         for i, g, a in zip(entorno.ids, entorno.geometria, entorno.anios)
         if a <= fin
     }
+    if not huellas:
+        raise ValueError("No hay edificios fechados antes del final solicitado.")
     volumenes = leer_volumenes(datos, huellas, inv.epsg)
     con_altura = len(ids.intersection(volumenes.alturas))
     nombre = (
@@ -159,6 +193,7 @@ def preparar(op, cache, progreso=logging.info, preparado=None, *, camara: Camara
         terreno,
         limite_municipal,
         tono_terreno,
+        base_cierre,
     )
 
 
@@ -292,6 +327,9 @@ def generar(
         if camara.cierre_cenital:
             meta["proyeccion_cierre"] = "ortografica"
             meta["composicion_cierre"] = "fotograma_completo"
+            tam = dimensiones(op.orientacion)
+            meta["bbox_camara_final_m"] = (camara.encuadre_final.limites(prep.base_cierre, tam[0]/tam[1], camara.cierre_municipal)
+                                           if camara.encuadre_final else limites_del_plano(prep.base_cierre, tam))
         if camara.cierre_municipal:
             meta.update(ambito_recuento="municipio_completo", limite_municipal=prep.limite_municipal,
                         segundos_cierre_cenital=SEGUNDOS_CENITAL, pausa_entre_cierres_s=PAUSA_MUNICIPAL,

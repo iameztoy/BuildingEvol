@@ -7,22 +7,26 @@ function crearEditorCamara() {
     claveGuardada,
     version = 0,
     animacion,
-    origenEnsayo;
+    origenEnsayo, editandoFinal = false, consultaRecuento, temporizadorRecuento, referenciaFinal;
+  const finales = new Map();
   const movimientos = {edificios:'fija', edificios3d:'recorrido'};
   let modulo;
   function clave() {
     return JSON.stringify([id('ciudad').value.trim(), selectorZona.valor(), id('orientacion').value]);
   }
   function valor() {
+    const cenital = id('cierre-cenital').checked, municipal = cenital && id('cierre-municipal').checked;
     return {
       zoom: id('zoom-camara').value,
       barrido: id('barrido').value,
       trayectoria: id('trayectoria').value,
-      cierre_cenital: id('cierre-cenital').checked,
-      cierre_municipal: id('cierre-cenital').checked && id('cierre-municipal').checked,
+      cierre_cenital: cenital,
+      cierre_municipal: municipal,
+      ...(activa?.id === 'edificios3d' && cenital && {encuadre_final: finales.get(claveFinal()) || null}),
       inicio: activa?.id === 'edificios' ? editorPlano.inicio() : claveGuardada === clave() ? guardada : null,
     };
   }
+  function claveFinal() { return JSON.stringify([clave(), id('cierre-municipal').checked]); }
   function actualizar() {
     if (!activa || activa.id === 'clima') return;
     const plano = activa.id === 'edificios', movimientosUI = id('trayectoria');
@@ -40,6 +44,9 @@ function crearEditorCamara() {
     id('opcion-terreno').hidden = plano;
     id('opcion-tono-terreno').hidden = plano || !id('terreno').checked;
     id('ver-cenital').hidden = plano || !c.cierre_cenital;
+    id('opcion-encuadre-final').hidden = plano || !c.cierre_cenital;
+    id('quitar-final').hidden = !c.encuadre_final;
+    id('editar-final').textContent = t(c.encuadre_final ? 'Editar encuadre final' : 'Elegir encuadre final');
     id('grupo-zoom').hidden = c.trayectoria === 'fija';
     id('grupo-barrido').hidden = c.trayectoria !== 'recorrido';
     id('editar-camara').textContent = t(
@@ -62,10 +69,54 @@ function crearEditorCamara() {
     id('girar-camara').setAttribute('aria-pressed', String(modo === 'girar'));
     id('mover-camara').setAttribute('aria-pressed', String(modo === 'mover'));
   }
-  id('editar-camara').onclick = async () => {
+  function solicitarVista(extra) {
+    const anio = (k) => (id(k).value === '' ? null : Number(id(k).value));
+    return consultar('/api/edificios3d/previsualizar', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        ciudad: id('ciudad').value.trim(), zona: selectorZona.valor(), idioma,
+        desde: anio('desde'), hasta: anio('hasta'), orientacion: id('orientacion').value,
+        paleta: paletaActual, mapaBase: baseActual(), terreno: id('terreno').checked,
+        ...(id('terreno').checked ? {tonoTerreno: id('tono-terreno').value} : {}),
+        acumulativo: id('acumulativo').checked, camara: valor(), ...extra,
+      }),
+    });
+  }
+  function contarFinal(ancla) {
+    const clave = JSON.stringify(ancla);
+    if (consultaRecuento?.clave !== clave) {
+      consultaRecuento = {clave, resultado: solicitarVista({soloRecuentoFinal: true, referenciaFinal, camara: {...valor(), encuadre_final: ancla}})};
+    }
+    return consultaRecuento.resultado;
+  }
+  function actualizarRecuento() {
+    clearTimeout(temporizadorRecuento);
+    if (valor().cierre_municipal) return;
+    const token = version, ancla = visor().leerFinal();
+    id('camara-estado').textContent = t('Comprobando los edificios del encuadre…');
+    temporizadorRecuento = setTimeout(async () => {
+      const vigente = () => version === token && visor()?.leerFinal() === ancla;
+      try {
+        const {fechados, hasta} = await contarFinal(ancla);
+        if (vigente()) id('camara-estado').textContent = new Intl.NumberFormat(locale()).format(fechados)
+          + ' ' + t('edificios en el plano final hasta') + ' ' + hasta;
+      } catch (error) {
+        if (vigente()) { id('camara-estado').textContent = error.message; consultaRecuento = null; }
+      }
+    }, 240);
+  }
+  async function abrir(final) {
     if (!id('ciudad').reportValidity()) return;
     if (activa.id === 'edificios') { await editorPlano.abrir(); return; }
     const token = ++version;
+    editandoFinal = final;
+    consultaRecuento = null;
+    id('camara-titulo').textContent = t(final ? 'Encuadre del último plano' : 'Vista inicial de la cámara');
+    id('acciones-inicio').hidden = final;
+    id('acciones-final').hidden = !final;
+    id('alcance-final').textContent = t(valor().cierre_municipal
+      ? 'El primer alejamiento se mantiene. El último plano se amplía si hace falta para incluir todo el municipio.'
+      : 'El contador y los gráficos se recalculan para el encuadre que guardes.');
     id('camara-controles').hidden = true;
     id('camara-estado').textContent = t('Preparando la vista 3D del municipio…');
     id('marco-camara').style.setProperty(
@@ -74,26 +125,9 @@ function crearEditorCamara() {
     );
     dialogo.showModal();
     try {
-      const anio = (k) => (id(k).value === '' ? null : Number(id(k).value));
-      const data = await consultar('/api/edificios3d/previsualizar', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          ciudad: id('ciudad').value.trim(),
-          zona: selectorZona.valor(),
-          idioma,
-          desde: anio('desde'),
-          hasta: anio('hasta'),
-          orientacion: id('orientacion').value,
-          paleta: paletaActual,
-          mapaBase: baseActual(),
-          terreno: id('terreno').checked,
-          ...(id('terreno').checked ? {tonoTerreno: id('tono-terreno').value} : {}),
-          acumulativo: id('acumulativo').checked,
-          camara: valor(),
-        }),
-      });
+      const data = await solicitarVista({editarFinal: final});
       if (token !== version) return;
+      referenciaFinal = data.referenciaFinal;
       // El iframe necesita sus dimensiones definitivas para componer la escena.
       id('camara-controles').hidden = false;
       id('camara-controles').inert = true;
@@ -101,7 +135,9 @@ function crearEditorCamara() {
     } catch (e) {
       if (token === version) id('camara-estado').textContent = e.message;
     }
-  };
+  }
+  id('editar-camara').onclick = () => abrir(false);
+  id('editar-final').onclick = () => abrir(true);
   window.addEventListener('message', (e) => {
     if (!dialogo.open || e.source !== marco.contentWindow) return;
     if (e.data === 'atlas-camara-error') {
@@ -110,7 +146,12 @@ function crearEditorCamara() {
     } else if (e.data === 'atlas-camara-lista' && visor()) {
       id('camara-estado').textContent = '';
       id('camara-controles').inert = false;
-      herramienta('girar');
+      if (editandoFinal) {
+        visor().editarFinal(valor().encuadre_final);
+        actualizarRecuento();
+      } else herramienta('girar');
+    } else if (e.data === 'atlas-final-movido' && editandoFinal && visor()) {
+      actualizarRecuento();
     }
   });
   id('girar-camara').onclick = () => herramienta('girar');
@@ -161,8 +202,32 @@ function crearEditorCamara() {
     actualizar();
   };
   id('cerrar-camara').onclick = () => dialogo.close();
+  id('centrar-final').onclick = () => { visor().editarFinal(null); actualizarRecuento(); };
+  id('quitar-final').onclick = () => { finales.delete(claveFinal()); actualizar(); };
+  id('guardar-final').onclick = async () => {
+    const token = version, camara = valor(), ancla = visor().leerFinal();
+    if (!camara.cierre_municipal) {
+      clearTimeout(temporizadorRecuento);
+      id('camara-controles').inert = true;
+      id('camara-estado').textContent = t('Comprobando los edificios del encuadre…');
+      try {
+        await contarFinal(ancla);
+      } catch (error) {
+        if (token === version) { id('camara-estado').textContent = error.message; consultaRecuento = null; }
+        return;
+      } finally {
+        if (token === version) id('camara-controles').inert = false;
+      }
+    }
+    if (token !== version) return;
+    if (ancla) finales.set(claveFinal(), ancla);
+    else finales.delete(claveFinal());
+    actualizar();
+    dialogo.close();
+  };
   dialogo.addEventListener('close', () => {
     ++version;
+    clearTimeout(temporizadorRecuento);
     detener();
     marco.removeAttribute('srcdoc');
   });

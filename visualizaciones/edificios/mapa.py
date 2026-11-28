@@ -59,21 +59,28 @@ def encuadrar(inv: Inventario, centro: tuple[float, float] | None, ancho_km: flo
     span = ancho_km * 1000 if ancho_km else max(bounds[2] - bounds[0], (bounds[3] - bounds[1]) * aspecto, 10) * 1.05
     alto = span / aspecto
     rect = (cx - span / 2, cy - alto / 2, cx + span / 2, cy + alto / 2)
+    return encuadrar_limites(inv, rect, detalle=bool(centro or ancho_km),
+                             permitir_vacia=permitir_vacia, huellas_completas=huellas_completas)
+
+
+def encuadrar_limites(inv, rect, *, detalle=True, permitir_vacia=False, huellas_completas=False):
+    """Selecciona las huellas por superficie en el rectángulo del CRS del inventario."""
     caja = shapely.box(*rect)
     candidatas = shapely.intersects(inv.geometrias, caja)
     originales = inv.geometrias[candidatas]
     recortadas = originales
-    if ancho_km or centro:
+    if detalle:
         recortadas = shapely.intersection(recortadas, caja)
     con_area = shapely.area(recortadas) > 0
     anios = inv.anios[candidatas][con_area]
     fechadas = anios > 0
     if not permitir_vacia and not np.any(fechadas):
         raise ValueError("No hay edificios fechados en el encuadre.")
-    lonlat = Transformer.from_crs(inv.epsg, 4326, always_xy=True).transform(cx, cy)
+    a, b, c, d = rect
+    lonlat = Transformer.from_crs(inv.epsg, 4326, always_xy=True).transform((a+c)/2, (b+d)/2)
     geometrias = originales if huellas_completas else recortadas
     return Vista(inv, geometrias[con_area][fechadas], anios[fechadas], rect, lonlat,
-                 bool(centro or ancho_km), int((~fechadas).sum()), inv.ids[candidatas][con_area][fechadas])
+                 detalle, int((~fechadas).sum()), inv.ids[candidatas][con_area][fechadas])
 
 
 def escala_legible(max_metros: float) -> float:

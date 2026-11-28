@@ -29,12 +29,13 @@ from atlas.idiomas import INGLES, mensaje_error, traductor, validar_idioma
 from visualizaciones.clima.generar import validar_estilo
 from visualizaciones.clima.paletas import PALETAS_TERMICAS, PREDETERMINADA as TERMICA_INICIAL, obtener_paleta_termica
 from visualizaciones.edificios.cartografia import BASE_INICIAL, BASES, CREDITO, cargar_fondo, validar_base
-from visualizaciones.edificios.generar import Opciones, generar
+from visualizaciones.edificios.catalogo import adquirir
+from visualizaciones.edificios.generar import Opciones, generar, periodo
 from visualizaciones.edificios.superpuesto import DISENO_INICIAL, validar_diseno
 from visualizaciones.edificios.mapa import ETIQUETAS, MAP_H, W, cargar_fondo_plano, limites_del_plano
 from visualizaciones.edificios.municipal import vistas_municipales, rectangulo_relativo
 from visualizaciones.edificios.referencia import Referencia, Zona, inventario, miniatura, preparar, vista_zona
-from visualizaciones.edificios3d.generar import preparar as preparar_3d, reeditar, vista_cenital
+from visualizaciones.edificios3d.generar import cierre_local, preparar as preparar_3d, reeditar, vista_cenital
 from visualizaciones.edificios3d.visor import TONO_INICIAL, validar_tono
 from visualizaciones.registro import APLICACIONES, CACHE, RAIZ, SALIDAS, Aplicacion
 
@@ -46,6 +47,15 @@ REFERENCIAS: OrderedDict[str, Referencia] = OrderedDict()
 MAPA_OCUPADO = threading.Lock()
 TRABAJOS = OrderedDict()
 ESTADO = threading.Lock()
+
+
+def guardar_referencia(ref):
+    ident = secrets.token_hex(12)
+    with ESTADO:
+        if len(REFERENCIAS) >= 16:
+            REFERENCIAS.popitem(last=False)
+        REFERENCIAS[ident] = ref
+    return ident
 
 
 def zona_solicitada(ciudad: str, seleccion: dict) -> Zona:
@@ -211,11 +221,7 @@ class Estudio(BaseHTTPRequestHandler):
                 ref, vista = preparar(ciudad, CACHE)
                 vista.fondo = cargar_fondo(vista, mapa_base, CACHE)
                 resultado = miniatura(vista, colores)
-                ident = secrets.token_hex(12)
-                with ESTADO:
-                    if len(REFERENCIAS) >= 16:
-                        REFERENCIAS.popitem(last=False)
-                    REFERENCIAS[ident] = ref
+                ident = guardar_referencia(ref)
                 self.respuesta_json(200, {**resultado, "referencia": ident, "epsg": ref.epsg,
                                           "nombre": ref.datos.municipio.nombre, "credito": ref.datos.fuente.credito})
                 return
@@ -242,12 +248,31 @@ class Estudio(BaseHTTPRequestHandler):
                 camara = leer_camara(valores.get("camara", {}))
                 op = Opciones(ciudad, *fechas, idioma=idioma, orientacion=orientacion, paleta=paleta, mapa_base=mapa_base, acumulativo=acumulativo,
                               centro=zona.centro if zona else None, ancho_km=zona.ancho_km if zona else None)
+                if valores.get("soloRecuentoFinal") is True and camara.cierre_cenital and not camara.cierre_municipal:
+                    token = valores.get("referenciaFinal")
+                    with ESTADO:
+                        ref = REFERENCIAS.get(token) if isinstance(token, str) else None
+                    if zona:
+                        datos = zona.datos
+                    elif ref and ref.consulta == ciudad:
+                        datos = ref.datos
+                    else:
+                        datos = adquirir(ciudad, CACHE)
+                    vista, _ = cierre_local(inventario(datos), op, camara.encuadre_final)
+                    _, fin = periodo(vista, op, datos.edicion)
+                    self.respuesta_json(200, {"fechados": int(vista.anios.searchsorted(fin, side="right")), "hasta": fin})
+                    return
                 prep = preparar_3d(op, CACHE, preparado=(zona.datos, inventario(zona.datos)) if zona else None,
-                                   camara=camara, con_terreno=terreno, tono_terreno=tono or TONO_INICIAL)
+                                   camara=camara, con_terreno=terreno, tono_terreno=tono or TONO_INICIAL,
+                                   editar_final=valores.get("editarFinal") is True and camara.cierre_cenital)
                 with TemporaryDirectory() as temporal:
                     carpeta = Path(temporal)
                     prep.visor(carpeta, op, camara)
-                    self.respuesta_json(200, {"html": (carpeta / "escena.html").read_text(encoding="utf-8")})
+                    resultado = {"html": (carpeta / "escena.html").read_text(encoding="utf-8")}
+                    if valores.get("editarFinal") is True and not zona and not camara.cierre_municipal:
+                        resultado["referenciaFinal"] = guardar_referencia(Referencia(ciudad, prep.datos, prep.seleccion.limites,
+                                                                                     prep.vista.inventario.epsg))
+                    self.respuesta_json(200, resultado)
                 return
             if self.path == "/api/trabajos":
                 app_id = valores.get("visualizacion")

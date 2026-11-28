@@ -1,6 +1,6 @@
 """Opciones de cámara para las exportaciones urbanas."""
 
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 
 ZOOMS = ("acercar", "alejar", "fijo")
 BARRIDOS = ("oeste-este", "este-oeste", "fijo")
@@ -35,6 +35,29 @@ class Posicion:
 
 
 @dataclass(frozen=True)
+class EncuadreFinal:
+    """Posición del centro de referencia en el fotograma, desde arriba a la izquierda."""
+
+    x: float
+    y: float
+
+    def __post_init__(self):
+        if not all(type(v) in (float, int) and 0.25 <= v <= 0.75 for v in (self.x, self.y)):
+            raise ValueError("El centro del plano final debe quedar entre el 25 % y el 75 % de cada eje.")
+
+    def limites(self, base, aspecto, municipal):
+        a, b, c, d = base
+        alto = max(d-b, (c-a)/aspecto)
+        if municipal:
+            # Conservar el término y las huellas completas al desplazar su centro.
+            alto = max((d-b)/(2*min(self.y, 1-self.y)), (c-a)/(aspecto*2*min(self.x, 1-self.x)))
+        ancho = alto * aspecto
+        izquierda = (a+c)/2 - self.x*ancho
+        arriba = (b+d)/2 + self.y*alto
+        return izquierda, arriba-alto, izquierda+ancho, arriba
+
+
+@dataclass(frozen=True)
 class Camara:
     zoom: str = "acercar"
     barrido: str = "oeste-este"
@@ -42,6 +65,7 @@ class Camara:
     inicio: Posicion | None = None
     cierre_cenital: bool = False
     cierre_municipal: bool = False
+    encuadre_final: EncuadreFinal | None = field(default=None, kw_only=True)
 
     @property
     def segundos_cierre(self) -> int:
@@ -50,6 +74,8 @@ class Camara:
         return SEGUNDOS_CENITAL if self.cierre_cenital else 0
 
     def __post_init__(self):
+        if self.encuadre_final is not None and (not self.cierre_cenital or not isinstance(self.encuadre_final, EncuadreFinal)):
+            raise ValueError("El encuadre final requiere un cierre cenital en 3D.")
         if type(self.cierre_cenital) is not bool:
             raise ValueError("La opción de cierre cenital debe ser verdadera o falsa.")
         if type(self.cierre_municipal) is not bool or (self.cierre_municipal and not self.cierre_cenital):
@@ -83,6 +109,8 @@ class CamaraPlana(Camara):
 
     def __post_init__(self):
         super().__post_init__()
+        if self.encuadre_final is not None:
+            raise ValueError("El encuadre final requiere un cierre cenital en 3D.")
         if self.trayectoria not in ("recorrido", "fija"):
             raise ValueError("Las órbitas están disponibles en Edificios 3D.")
 
@@ -116,9 +144,15 @@ def leer_camara(valores, *, plana=False):
         "inicio",
         "cierre_cenital",
         "cierre_municipal",
+        "encuadre_final",
     }:
         raise ValueError("Elige un zoom y un desplazamiento válidos para la cámara.")
     campos = dict(valores)
+    if campos.get("encuadre_final") is not None:
+        final = campos["encuadre_final"]
+        if not isinstance(final, dict) or set(final) != {"x", "y"}:
+            raise ValueError("Elige una posición válida para el plano final.")
+        campos["encuadre_final"] = EncuadreFinal(**final)
     if campos.get("inicio") is not None:
         pos = campos["inicio"]
         claves = {"x", "y", "aumento"} if plana else {

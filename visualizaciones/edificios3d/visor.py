@@ -50,6 +50,7 @@ def guardar_visor(
     acumulativo=False,
     paleta: Paleta = ATLAS,
     *, terreno: Terreno | None = None, seleccion=None, tono_terreno: str = TONO_INICIAL,
+    base_cierre=None, aspecto_salida=None,
 ):
     # Las coordenadas ya están en metros locales; el formato es little-endian.
     paquete = np.asarray(escena.vertices, dtype="<f4")
@@ -100,12 +101,14 @@ def guardar_visor(
         "etiquetas": list(map(tr, ETIQUETAS)),
     }
     if camara.cierre_cenital:
-        x0, y0, x1, y1 = vista.limites
+        x0, y0, x1, y1 = base_cierre or vista.limites
         config["mapaCenital"] = {"ancho": x1 - x0, "alto": y1 - y0}
+        config["aspectoSalida"] = aspecto_salida
+        if seleccion:
+            config["detalle"] = seleccion.detalle
+            config["centro"] = seleccion.centro_geo
     if camara.cierre_municipal:
         a, b, c, d = seleccion.limites
-        config["detalle"] = seleccion.detalle
-        config["centro"] = seleccion.centro_geo
         config["mapaMunicipal"] = {
             **config["mapaCenital"], "este": (x0+x1-a-c)/2, "norte": (y0+y1-b-d)/2,
             "primerCierre": SEGUNDOS_CENITAL, "pausa": PAUSA_MUNICIPAL, "movimiento": ZOOM_MUNICIPAL,

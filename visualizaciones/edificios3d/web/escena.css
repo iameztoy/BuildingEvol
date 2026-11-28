@@ -52,6 +52,7 @@ body:not(.explorador) .solo-explorador {
 #mapa:active {
   cursor: grabbing;
 }
+.reencuadre-local .datos, .reencuadre-local .serie { visibility: hidden; }
 .gradiente {
   pointer-events: none;
   background: linear-gradient(

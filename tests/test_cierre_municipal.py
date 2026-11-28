@@ -2,6 +2,7 @@
 
 import json
 import unittest
+from dataclasses import replace
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from unittest.mock import patch
@@ -11,7 +12,7 @@ from playwright.sync_api import sync_playwright
 from pyproj import Transformer
 from shapely import box
 
-from atlas.camara import Camara, CamaraPlana, leer_camara
+from atlas.camara import Camara, CamaraPlana, EncuadreFinal, leer_camara
 from visualizaciones.edificios.catalogo import Descarga, Municipio
 from visualizaciones.edificios.edificios import Inventario
 from visualizaciones.edificios.generar import Opciones, generar
@@ -106,6 +107,48 @@ class DobleCierre(unittest.TestCase):
                 with self.assertRaises(ValueError):
                     leer_camara({"cierre_municipal": v}, plana=plano)
         self.assertEqual(self.camara.segundos_cierre, 8)
+
+    @unittest.skipUnless(chrome_local(), "Chromium necesario para verificar el encuadre WebGL")
+    def test_solo_el_ultimo_plano_cambia_y_conserva_el_municipio(self):
+        ancla = EncuadreFinal(.60, .55)
+        with TemporaryDirectory() as tmp, sync_playwright() as pw:
+            raiz = Path(tmp)
+            browser = pw.chromium.launch(executable_path=chrome_local(), chromium_sandbox=True,
+                                         args=["--enable-unsafe-swiftshader"])
+            for formato, w, h in (("horizontal", 640, 360), ("vertical", 360, 640)):
+                op = replace(self.op, orientacion=formato)
+                muestras = []
+                for final in (None, ancla):
+                    camara = replace(self.camara, encuadre_final=final)
+                    p = preparar(op, raiz, preparado=self.fuente, camara=camara)
+                    p.visor(raiz, op, camara)
+                    pag = browser.new_page(viewport={"width": w, "height": h}, offline=True)
+                    pag.goto((raiz / "escena.html").as_uri() + "#export")
+                    pag.wait_for_function("() => !!window.atlasFilm")
+                    muestras.append(pag.evaluate("""() => {
+                      const proto = AtlasThree.PerspectiveCamera.prototype, update = proto.updateProjectionMatrix;
+                      let cam;
+                      proto.updateProjectionMatrix = function() { update.call(this); cam = this; };
+                      return [0, 1, 1.5, 1.5625, 2].map(t => {
+                        atlasFilm(t);
+                        const {este, norte, ancho, alto} = cfg.mapaMunicipal;
+                        const pantalla = (x,y) => {
+                          const p = cam.position.clone().set(x,0,-y).project(cam);
+                          return [(p.x+1)/2,(1-p.y)/2];
+                        };
+                        return {cam: [...cam.position.toArray(), ...cam.projectionMatrix.elements],
+                          centro: pantalla(este,norte), esquinas: [pantalla(este-ancho/2,norte-alto/2),pantalla(este+ancho/2,norte+alto/2)],
+                          cuenta: document.querySelector('#cantidad').textContent};
+                      });
+                    }"""))
+                    pag.close()
+                auto, manual = muestras
+                self.assertEqual(auto[:-1], manual[:-1])
+                self.assertEqual(auto[-1]["cuenta"], manual[-1]["cuenta"])
+                np.testing.assert_allclose(manual[-1]["centro"], [ancla.x, ancla.y], atol=1e-6)
+                esquinas = np.array(manual[-1]["esquinas"])
+                self.assertTrue(np.all((esquinas >= -1e-6) & (esquinas <= 1+1e-6)))
+            browser.close()
 
     def test_municipio_sin_limite_oficial_y_sin_barrio_elegido(self):
         datos, inv = self.fuente
