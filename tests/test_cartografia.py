@@ -149,7 +149,7 @@ class Cartografia(unittest.TestCase):
             html.write_text(
                 html.read_text().replace(
                     "</head>",
-                    "<style>main>:not(#mapa){visibility:hidden}</style></head>",
+                    "<style>main{visibility:hidden}#mapa{visibility:visible}</style></head>",
                 )
             )
             with capturar(html, str, (640, 480)) as cuadro:

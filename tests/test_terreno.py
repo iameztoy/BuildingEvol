@@ -161,7 +161,7 @@ class Relieve(unittest.TestCase):
                 archivo.write_text(
                     archivo.read_text().replace(
                         "</head>",
-                        "<style>main>:not(#mapa){visibility:hidden}</style></head>",
+                        "<style>main{visibility:hidden}#mapa{visibility:visible}</style></head>",
                     )
                 )
                 with capturar(archivo, str, (640, 480)) as dibujar:

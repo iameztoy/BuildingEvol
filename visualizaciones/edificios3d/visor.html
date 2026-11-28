@@ -5,19 +5,37 @@
 @ESTILO@
 </style></head><body>
 <main id="escena">
-<canvas id="mapa" tabindex="0" aria-label="@TITULO@ · 3D"></canvas>
+<div id="superficie">
+<canvas id="mapa" tabindex="0" aria-label="@TITULO@ · 3D" aria-describedby="ayuda-mapa"></canvas>
+<span id="ayuda-mapa" hidden data-t="Arrastra para girar. Mayús y arrastre para desplazar."></span>
 <div class="gradiente"></div>
-<header><div class="mast"><span class="marca"><i></i>@MARCA@</span><span>@ARQUITECTURA@</span></div>
-<h1>@NOMBRE@</h1><div id="alias">@ALIAS@</div><div class="localizacion" id="coord"></div></header>
 <div class="orientacion"><span>N</span><svg id="brujula" viewBox="0 0 30 32" aria-hidden="true"><path fill="#f6e4be" d="M15 1l7 24-7-5z"/><path fill="#8a9baf" d="M15 1L8 25l7-5z"/></svg></div>
+<div class="herramientas solo-explorador">
+  <button id="menos" data-aria="Alejar">−</button><button id="mas" data-aria="Acercar">+</button>
+  <button id="reset" data-t="Reiniciar vista"></button>
+  <button id="pantalla" hidden><svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="M6 2H2v4m8-4h4v4M2 10v4h4m8-4v4h-4"/></svg><span data-t="Pantalla completa"></span></button>
+</div></div>
+<div class="consola"><section id="ficha" aria-labelledby="lugar">
+<header><div class="mast"><span class="marca"><i></i>@MARCA@</span><span>@ARQUITECTURA@</span></div>
+<h1 id="lugar">@NOMBRE@</h1><div id="alias">@ALIAS@</div><div class="localizacion" id="coord"></div></header>
 <div class="lectura"><div class="datos"><div><div class="k" data-t="Año de construcción"></div><output id="fecha"></output></div>
 <div class="cifra"><div class="k" id="cuenta-etiqueta"></div><strong id="cantidad"></strong></div></div>
 <div class="serie"><div class="escala"><span id="unidad"></span><span id="maximo"></span></div><canvas id="hist"></canvas><div id="curva-panel" hidden><div class="escala"><span data-t="Total acumulado"></span><span id="rango-curva"></span></div><canvas id="curva"></canvas></div><div class="eje"><span id="ini"></span><span id="fin"></span></div></div>
 <div class="titulo-leyenda" data-t="AÑO DE CONSTRUCCIÓN"></div><div class="leyenda" id="leyenda"></div><div class="fuentes"><span>@METODO@</span><span>@CREDITO@ · @EDICION@</span></div></div>
 <small class="ambito">@AMBITO@</small>
-</main>
-<section class="controles"><button id="play" data-t="Reproducir"></button><label><span data-t="Año de construcción"></span><input type="range" id="anio"></label><button id="menos" data-aria="Alejar">−</button><button id="mas" data-aria="Acercar">+</button><button id="reset" data-t="Reiniciar vista"></button><small data-t="Arrastra para girar. Mayús y arrastre para desplazar."></small></section>
+</section>
+<section class="controles">
+  <button id="play" data-t="Reproducir"></button>
+  <input type="range" id="anio" data-aria="Año de construcción"><output id="anio-control" for="anio"></output>
+  <select id="vista-datos" data-aria="Vista de los datos" aria-controls="ficha">
+    <option value="flotante" data-t="Panel flotante" selected></option>
+    <option value="separado" data-t="Panel separado"></option>
+    <option value="mapa" data-t="Solo mapa"></option>
+  </select>
+</section></div>
+<p id="aviso-pantalla" role="status" hidden></p>
 <p id="error" role="alert" hidden></p>
+</main>
 <script type="application/octet-stream" id="malla">@MALLA@</script><script>@THREE@</script><script>const cfg=@CONFIG@;
 @MOTOR@
 </script><script type="text/plain" id="licencias">@LICENCIAS@</script></body></html>

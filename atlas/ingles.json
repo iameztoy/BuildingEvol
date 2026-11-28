@@ -1,4 +1,11 @@
 {
+  "Vista de los datos": "Data panel layout",
+  "Panel flotante": "Floating panel",
+  "Panel separado": "Separate panel",
+  "Solo mapa": "Map only",
+  "Pantalla completa": "Full screen",
+  "Salir de pantalla completa": "Exit full screen",
+  "El navegador no ha permitido cambiar a pantalla completa.": "The browser could not switch full-screen mode.",
   "Diseño de los gráficos": "Chart layout",
   "Superpuestos al mapa": "Charts over the map",
   "Lámina clásica": "Classic print layout",

@@ -5,6 +5,7 @@ const tr = (text) => cfg.textos[text] || text;
 const editor = document.body.hasAttribute('data-editor');
 const capture = location.hash === '#export' || editor;
 document.body.classList.toggle('captura', capture);
+document.body.classList.toggle('explorador', !capture);
 document.querySelectorAll('[data-t]').forEach((e) => (e.textContent = tr(e.dataset.t)));
 document.querySelectorAll('[data-aria]').forEach((e) => e.setAttribute('aria-label', tr(e.dataset.aria)));
 const fmt = new Intl.NumberFormat(cfg.idioma === 'en' ? 'en-GB' : 'de-DE');
@@ -41,7 +42,7 @@ async function leerPaquete(encoded) {
 }
 async function iniciar() {
   const canvas = el('mapa'),
-    frame = el('escena');
+    frame = el('superficie');
   const renderer = new T.WebGLRenderer({
     canvas,
     antialias: true,
@@ -261,7 +262,7 @@ async function iniciar() {
     const credito = document.createElement('div');
     credito.className = 'hidrografia';
     credito.textContent = cfg.terreno.etiqueta + ' · Mapzen Terrain Tiles';
-    frame.querySelector('.lectura').append(credito);
+    el('escena').querySelector('.lectura').append(credito);
   }
   const [lon, lat] = cfg.centro;
   const coord = (v, p, n) => Math.abs(v).toFixed(3) + '° ' + (v < 0 ? n : p);
@@ -446,6 +447,7 @@ async function iniciar() {
       renderer.shadowMap.needsUpdate = true;
     }
     el('fecha').value = year;
+    if (!capture) el('anio-control').value = year;
     el('cantidad').textContent = fmt.format(totals[upperBound(years, year) - 1] || 0);
     if (previous !== year) chart();
   }
@@ -646,6 +648,40 @@ async function iniciar() {
   renderer.shadowMap.needsUpdate = true;
   situar(poseRecorrido(0));
   showYear(cfg.fin);
+  if (!capture) {
+    const escena = el('escena');
+    canvas.title = el('ayuda-mapa').textContent;
+    el('vista-datos').onchange = (event) => {
+      escena.dataset.vista = event.target.value;
+      el('ficha').hidden = event.target.value === 'mapa';
+      resize();
+    };
+    const boton = el('pantalla');
+    const entrar = escena.requestFullscreen || escena.webkitRequestFullscreen;
+    const salir = document.exitFullscreen || document.webkitExitFullscreen;
+    if (entrar && salir && (document.fullscreenEnabled ?? document.webkitFullscreenEnabled)) {
+      const activa = () => (document.fullscreenElement || document.webkitFullscreenElement) === escena;
+      function actualizarPantalla() {
+        const etiqueta = tr(activa() ? 'Salir de pantalla completa' : 'Pantalla completa');
+        boton.querySelector('span').textContent = boton.title = etiqueta;
+        boton.setAttribute('aria-pressed', String(activa()));
+        el('aviso-pantalla').hidden = true;
+      }
+      boton.onclick = async () => {
+        try {
+          if (activa()) await salir.call(document);
+          else await entrar.call(escena);
+        } catch {
+          el('aviso-pantalla').textContent = tr('El navegador no ha permitido cambiar a pantalla completa.');
+          el('aviso-pantalla').hidden = false;
+        }
+      };
+      document.addEventListener('fullscreenchange', actualizarPantalla);
+      document.addEventListener('webkitfullscreenchange', actualizarPantalla);
+      actualizarPantalla();
+      boton.hidden = false;
+    }
+  }
   resize();
   if (editor) {
     window.editorCamara = {

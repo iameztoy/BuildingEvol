@@ -61,7 +61,7 @@ class ColorDelVideo(unittest.TestCase):
             visor.write_text(
                 visor.read_text(encoding="utf-8").replace(
                     "</head>",
-                    "<style>main>:not(#mapa){visibility:hidden}</style></head>",
+                    "<style>main{visibility:hidden}#mapa{visibility:visible}</style></head>",
                 ),
                 encoding="utf-8",
             )
@@ -122,7 +122,7 @@ class ColorDelVideo(unittest.TestCase):
             visor.write_text(
                 visor.read_text().replace(
                     "</head>",
-                    "<style>main>:not(#mapa){visibility:hidden}</style></head>",
+                    "<style>main{visibility:hidden}#mapa{visibility:visible}</style></head>",
                 )
             )
             with (

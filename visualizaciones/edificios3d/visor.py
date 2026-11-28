@@ -144,6 +144,9 @@ def guardar_visor(
 
 def empaquetar(carpeta, config, malla, nombre, credito, edicion, tr, metodo):
     titulo, _, alias = nombre.partition("/")
+    interfaz = ("Vista de los datos", "Panel flotante", "Panel separado", "Solo mapa", "Pantalla completa",
+                "Salir de pantalla completa", "El navegador no ha permitido cambiar a pantalla completa.")
+    config = {**config, "textos": {**config["textos"], **{k: tr(k) for k in interfaz}}}
     tokens = {
         "LANG": config["idioma"],
         "NOMBRE": html.escape(titulo),

@@ -9,6 +9,7 @@ from unittest.mock import patch
 
 import numpy as np
 import shapely
+from playwright.sync_api import sync_playwright
 from pyproj import Transformer
 from shapely import Polygon, box
 
@@ -20,10 +21,50 @@ from visualizaciones.edificios3d.alturas import Volumenes, leer_volumenes
 from visualizaciones.edificios3d.camara import Camara, Posicion, leer_camara
 from visualizaciones.edificios3d.escena import crear
 from visualizaciones.edificios3d.generar import REVISION_COLOR
+from visualizaciones.edificios3d.lamina import chrome_local
 from visualizaciones.edificios3d.visor import WEB, guardar_visor
 
 
 class Edificios3D(unittest.TestCase):
+    @unittest.skipUnless(chrome_local(), "El explorador necesita Chrome o Chromium con WebGL")
+    def test_panel_separado_y_pantalla_completa_en_bilbao(self):
+        archivo = Path(__file__).resolve().parents[1] / "ejemplo/edificios3d/bilbao-cierre-municipal.html"
+        with sync_playwright() as pw:
+            navegador = pw.chromium.launch(executable_path=chrome_local(), chromium_sandbox=True,
+                                           args=["--enable-unsafe-swiftshader"])
+            pag = navegador.new_page(offline=True)
+            pag.goto(archivo.as_uri())
+            pag.wait_for_function("() => !!window.atlasFilm")
+            pag.evaluate("atlasFilm(.5)")
+            estado = pag.locator("#fecha, #cantidad").all_text_contents()
+            selector = pag.get_by_role("combobox", name="Vista de los datos")
+            for ancho, alto in ((1280, 720), (390, 844)):
+                with self.subTest(ancho=ancho):
+                    pag.set_viewport_size({"width": ancho, "height": alto})
+                    selector.select_option("flotante")
+                    self.assertEqual(pag.locator("#mapa").bounding_box(),
+                                     {"x": 0, "y": 0, "width": ancho, "height": alto})
+                    selector.select_option("separado")
+                    mapa = pag.locator("#mapa").bounding_box()
+                    panel = pag.locator(".consola").bounding_box()
+                    if ancho > alto:
+                        self.assertLessEqual(panel["x"] + panel["width"], mapa["x"])
+                    else:
+                        self.assertLessEqual(mapa["y"] + mapa["height"], panel["y"])
+                    selector.select_option("mapa")
+                    self.assertTrue(pag.locator("#ficha").is_hidden())
+                    self.assertEqual(pag.locator("#mapa").bounding_box()["width"], ancho)
+                    self.assertTrue(pag.locator("#play").is_visible())
+                    selector.select_option("flotante")
+                    self.assertEqual(pag.locator("#fecha, #cantidad").all_text_contents(), estado)
+            pag.get_by_role("button", name="Pantalla completa", exact=True).click()
+            pag.wait_for_function("document.fullscreenElement === document.getElementById('escena')")
+            pag.get_by_role("button", name="Salir de pantalla completa").click()
+            pag.wait_for_function("!document.fullscreenElement")
+            pag.evaluate("atlasFilm(2)")
+            self.assertEqual(pag.locator("#cantidad").text_content(), "13.720")
+            navegador.close()
+
     def test_union_por_identificador_y_plantas_positivas(self):
         with TemporaryDirectory() as tmp:
             for fuente, nombre, tipo, ids in [

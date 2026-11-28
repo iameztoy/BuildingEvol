@@ -19,8 +19,8 @@ body {
 }
 main {
   position: relative;
-  height: calc(100svh - 78px);
-  min-height: 360px;
+  height: 100vh;
+  height: 100dvh;
   overflow: hidden;
   isolation: isolate;
 }
@@ -28,8 +28,14 @@ body.captura main {
   height: 100vh;
   min-height: 0;
 }
-body.captura .controles {
+body.captura .controles,
+body:not(.explorador) .solo-explorador {
   display: none;
+}
+#superficie {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
 }
 #mapa,
 .gradiente {
@@ -221,28 +227,6 @@ h1 {
   font-size: calc(20 * var(--u));
   color: #a8babe;
 }
-.controles {
-  display: flex;
-  min-height: 78px;
-  gap: 10px;
-  align-items: center;
-  justify-content: center;
-  flex-wrap: wrap;
-  padding: 10px 16px;
-  background: #0d1720;
-}
-.controles label {
-  display: flex;
-  align-items: center;
-  gap: 0.6em;
-}
-.controles input {
-  width: min(22vw, 280px);
-  accent-color: #eeb77d;
-}
-.controles small {
-  color: var(--muted);
-}
 button {
   background: #20303a;
   border: 1px solid #41535c;
@@ -282,22 +266,6 @@ button {
       linear-gradient(90deg, #0a141ed9, transparent 52%), linear-gradient(0deg, #0a141eaa, transparent 24%);
   }
 }
-@media (max-width: 640px) {
-  body:not(.captura) main {
-    height: calc(100svh - 120px);
-  }
-  .controles {
-    gap: 5px;
-  }
-  .controles small {
-    flex-basis: 100%;
-    text-align: center;
-  }
-  .controles label span {
-    display: none;
-  }
-}
-
 #curva-panel { margin-top:calc(8 * var(--u)); }
 #curva { width:100%; height:calc(72 * var(--u)); display:block; }
 .titulo-leyenda { font-size:calc(18 * var(--u)); letter-spacing:.08em; color:var(--muted); margin-bottom:.4em; }
@@ -311,3 +279,117 @@ button {
 .hidrografia { display:flex; align-items:center; gap:.45em; color:var(--muted); font-size:calc(18 * var(--u)); margin-top:.3em; }
 .hidrografia i { width:1.3em; height:.65em; border:1px solid #a3afb5; border-radius:2px; }
 .ambito { position:absolute; right:3.6%; bottom:.8%; font-size:clamp(9px, calc(18 * var(--u)), 20px); color:#b4bfc2; text-shadow:0 1px 3px #101a22; pointer-events:none; }
+
+/* El explorador comparte datos y cámara con la película, con su propia disposición adaptable. */
+.explorador main {
+  --margen: clamp(8px, 1.5vmin, 18px);
+  --ancho-panel: min(348px, calc(100vw - 2 * var(--margen)));
+  --cristal: rgba(15, 28, 37, .76);
+  --filete: 1px solid rgba(190, 214, 220, .28);
+  display: grid;
+  grid-template: minmax(0, 1fr) / minmax(0, 1fr);
+}
+.explorador #superficie {
+  position: relative;
+  inset: auto;
+  grid-area: 1 / 1;
+  min-width: 0;
+  min-height: 0;
+}
+.explorador .gradiente { display: none; }
+.explorador .consola {
+  --u: .54px;
+  grid-area: 1 / 1;
+  position: relative;
+  align-self: end;
+  justify-self: start;
+  width: var(--ancho-panel);
+  margin: var(--margen);
+  display: grid;
+  gap: 6px;
+}
+.explorador #ficha, .explorador .controles, .explorador .herramientas {
+  background: var(--cristal);
+  border: var(--filete);
+  border-radius: 10px;
+  box-shadow: 0 3px 16px #06101938;
+}
+.explorador #ficha {
+  padding: 13px 15px 11px;
+  max-height: min(65dvh, calc(100dvh - 76px));
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+}
+.explorador header, .explorador .lectura, .explorador .ambito {
+  position: static;
+  pointer-events: auto;
+}
+.explorador header { margin-bottom: 10px; }
+.explorador .mast { font-size: 10px; justify-content: space-between; gap: 6px; letter-spacing: .09em; }
+.explorador h1 { margin: 5px 0 0; font-size: 28px; overflow-wrap: anywhere; }
+.explorador #alias { font-size: 15px; }
+.explorador .localizacion { margin-top: 4px; font-size: 11px; }
+.explorador .lectura { max-width: none; padding: 0; border: 0; background: none; }
+.explorador .datos { align-items: start; }
+.explorador #fecha, .explorador #cantidad { font-size: 31px; line-height: 1.04; }
+.explorador .cifra { padding-bottom: 0; }
+.explorador .k, .explorador .escala, .explorador .eje { font-size: 12px; }
+.explorador .serie { margin: 8px 0; }
+.explorador #hist, .explorador #curva { height: 28px; }
+.explorador .titulo-leyenda, .explorador .leyenda span { font-size: 11px; }
+.explorador .leyenda { gap: 5px; }
+.explorador .leyenda span { white-space: normal; }
+.explorador .fuentes { flex-wrap: wrap; gap: 2px 10px; margin-top: 9px; }
+.explorador .fuentes, .explorador .hidrografia, .explorador .ambito { color: #c4d0d1; font-size: 11px; }
+.explorador .ambito { display: block; margin-top: 6px; }
+.explorador .controles, .explorador .herramientas { display: flex; align-items: center; gap: 5px; padding: 5px; }
+.explorador .controles { min-width: 0; }
+.explorador button, .explorador select {
+  min-height: 34px;
+  border: 1px solid #9ab3bd58;
+  background: #192b36aa;
+  border-radius: 6px;
+  color: var(--ink);
+  padding: 4px 8px;
+  font: 600 13px Atlas, system-ui, sans-serif;
+  cursor: pointer;
+}
+.explorador button:hover, .explorador select:hover { background: #38505c; }
+.explorador :focus-visible { outline: 2px solid #ffd49c; outline-offset: -2px; }
+.explorador #anio { flex: 1; min-width: 25px; width: 0; accent-color: #efbb85; }
+.explorador #anio-control { font: 16px AtlasN, sans-serif; }
+.explorador main:not([data-vista="mapa"]) #anio-control { display: none; }
+.explorador .herramientas { position: absolute; top: var(--margen); right: var(--margen); }
+.explorador .herramientas button { min-width: 34px; }
+.explorador #pantalla { display: inline-flex; align-items: center; gap: 7px; }
+.explorador .orientacion {
+  top: var(--margen); left: var(--margen); right: auto;
+  padding: 4px; border-radius: 6px; background: #0f1c259c;
+  font-size: 11px; color: #edf1ed;
+}
+.explorador .orientacion svg { width: 18px; height: 20px; }
+.explorador #aviso-pantalla {
+  position: absolute; right: var(--margen); top: 60px;
+  padding: 8px; background: #13242e; border-radius: 6px; font-size: 13px;
+}
+.explorador main[data-vista="separado"] {
+  grid-template-columns: calc(var(--ancho-panel) + 2 * var(--margen)) minmax(0, 1fr);
+}
+.explorador [data-vista="separado"] #superficie { grid-column: 2; }
+.explorador [data-vista="separado"] #ficha { max-height: calc(100dvh - 70px); }
+
+@media (max-width: 760px) {
+  .explorador main[data-vista="separado"] { grid-template: minmax(0, 1fr) auto / minmax(0, 1fr); }
+  .explorador [data-vista="separado"] #superficie { grid-area: 1 / 1; }
+  .explorador [data-vista="separado"] .consola {
+    grid-row: 2; width: auto; justify-self: stretch;
+  }
+  .explorador #ficha, .explorador [data-vista="separado"] #ficha { max-height: 36dvh; }
+}
+@media (max-width: 420px) {
+  .explorador #pantalla span { position: absolute; clip-path: inset(50%); }
+}
+@media (pointer: coarse) {
+  .explorador button, .explorador select { min-height: 42px; }
+}
