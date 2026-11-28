@@ -148,7 +148,7 @@ def base(vista: Vista, nombre: str, edicion: str, origen: Fuente = DGC, *, acumu
     while fuente("titulo", tam).getlength(nombre) > 765 and tam > 24:
         tam -= 1
     texto(d, (62, 313), nombre, "titulo", tam, TINTA, "ls")
-    texto(d, (68, 343), tr("La edad de sus edificios"), "cursiva", 53, ACENTO)
+    texto(d, (68, 343), tr("Edificios por año de construcción"), "cursiva", 53, ACENTO)
     localizador(d, vista, idioma)
     d.rectangle((0, MAP_Y, W, MAP_Y + MAP_H + 70), fill=OCEANO)
     y = MAP_Y + MAP_H + 35

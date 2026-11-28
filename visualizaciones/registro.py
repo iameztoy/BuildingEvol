@@ -111,7 +111,7 @@ APLICACIONES = {
         Aplicacion(
             "edificios",
             "Edificios",
-            "La edad de los edificios",
+            "Edificios por año de construcción",
             "Mira cómo aparece la trama de una ciudad al ordenar sus edificios actuales por año de construcción.",
             "El estudio elige la fuente según el municipio. Gipuzkoa aporta el año de construcción, Bizkaia el de finalización y la DGC el de la unidad más antigua. Se muestran las huellas actuales con fecha. Álava y Navarra están pendientes de integración.",
             "https://www.catastro.hacienda.gob.es/webinspire/index.html",

@@ -1,4 +1,4 @@
-# La edad de los edificios
+# Edificios por año de construcción
 
 Introduce un municipio en el estudio, por ejemplo «Bilbao», «Donostia», «San Sebastián», «Getaria» o «Maderuelo». También puedes ejecutar `python timelapse.py "Donostia" --fps 24` con el entorno del proyecto activado. El estudio consulta la edición vigente y conserva en caché el archivo original y las huellas procesadas por municipio y hash.
 
