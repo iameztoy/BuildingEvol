@@ -14,6 +14,7 @@ from atlas.exportacion import FPS, FPS_MIN, FPS_MAX, progreso_terminal
 
 from visualizaciones.edificios.cartografia import BASE_INICIAL, BASES
 from visualizaciones.edificios.generar import Opciones, generar
+from visualizaciones.edificios3d.visor import TONO_INICIAL, TONOS_TERRENO
 
 
 def main() -> int:
@@ -26,6 +27,8 @@ def main() -> int:
     p.add_argument("--fps", type=int, default=FPS, help=f"fotogramas por segundo ({FPS_MIN}–{FPS_MAX}, por defecto {FPS})")
     p.add_argument("--3d", dest="tres_d", action="store_true", help="genera el vídeo en perspectiva y el visor 3D")
     p.add_argument("--terreno", "--terrain", action="store_true", help="incorpora relieve mundial a la escena 3D")
+    p.add_argument("--tono-terreno", "--terrain-tone", choices=TONOS_TERRENO,
+                   help="activa el relieve 3D en grafito oscuro o mineral claro")
     p.add_argument("--cierre-cenital", "--cierre-general", "--overhead-ending", action="store_true",
                    help="añade cuatro segundos de alejamiento hasta la vista general del área")
     p.add_argument("--inicio-plano", nargs=3, type=float, metavar=("X", "Y", "AUMENTO"),
@@ -58,9 +61,10 @@ def main() -> int:
             camara = Camara(args.zoom_camara or "acercar", args.barrido or "oeste-este",
                             args.trayectoria or "recorrido", Posicion(*args.inicio_camara) if args.inicio_camara else None,
                             cierre_cenital=args.cierre_cenital or args.cierre_municipal, cierre_municipal=args.cierre_municipal)
-            salida = generar_3d(op, camara, args.salida, args.cache, al_avanzar=progreso_terminal(args.idioma), con_terreno=args.terreno)
+            salida = generar_3d(op, camara, args.salida, args.cache, al_avanzar=progreso_terminal(args.idioma),
+                                con_terreno=args.terreno or args.tono_terreno is not None, tono_terreno=args.tono_terreno or TONO_INICIAL)
         else:
-            if args.terreno:
+            if args.terreno or args.tono_terreno is not None:
                 p.error("--terreno / --terrain requiere --3d")
             from atlas.camara import CamaraPlana, InicioPlano
             if args.inicio_camara:

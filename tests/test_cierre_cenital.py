@@ -18,12 +18,23 @@ from visualizaciones.edificios.mapa import encuadrar
 from visualizaciones.edificios3d.alturas import Volumenes
 from visualizaciones.edificios3d.camara import Camara, Posicion
 from visualizaciones.edificios3d.escena import crear
-from visualizaciones.edificios3d.generar import preparar
+from visualizaciones.edificios3d.generar import preparar, vista_cenital
 from visualizaciones.edificios3d.lamina import chrome_local
 from visualizaciones.edificios3d.visor import guardar_visor
 
 
 class CierreCenital(unittest.TestCase):
+    def test_recuento_del_barrio_se_ajusta_al_formato_del_fotograma(self):
+        centro = (-2.93, 43.26)
+        cx, cy = Transformer.from_crs(4326, 25830, always_xy=True).transform(*centro)
+        huellas = [box(cx+x, cy+y, cx+x+2, cy+y+2) for x,y in ((0,0), (0,105), (98,0), (180,0))]
+        inv = Inventario(np.array(["centro", "norte", "este", "fuera"]), np.full(4, 2000), np.array(huellas), 25830, {})
+        for formato, aspecto, ids in (("vertical", 9/16, ["centro","norte"]), ("horizontal", 16/9, ["centro","este"])):
+            vista = vista_cenital(inv, centro, .1, orientacion=formato)
+            a,b,c,d = vista.limites
+            self.assertAlmostEqual((c-a)/(d-b), aspecto)
+            self.assertEqual(vista.ids.tolist(), ids)
+
     def test_area_final_y_huellas_enteras_con_dos_puntos_de_partida(self):
         centro = (-2.93, 43.26)
         cx, cy = Transformer.from_crs(4326, 25830, always_xy=True).transform(*centro)
@@ -76,7 +87,8 @@ class CierreCenital(unittest.TestCase):
                     muestras = pagina.evaluate("""() => [1-1e-5, 1, 1+1e-5, 1.25, 1.5, 1.75, 2].map(t => {
                       atlasFilm(t);
                       const c = window.camaraPrueba;
-                      return {pos: c.position.toArray(), ori: c.quaternion.toArray(),
+                      return {sinRecorte:getComputedStyle(document.querySelector('#mapa')).clipPath === 'none',
+                              pos: c.position.toArray(), ori: c.quaternion.toArray(),
                               anio: document.querySelector('#fecha').value, n: document.querySelector('#cantidad').textContent};
                     })""")
                     for otra in (muestras[0], muestras[2]):
@@ -86,30 +98,18 @@ class CierreCenital(unittest.TestCase):
                     alturas = [m["pos"][1] for m in muestras[2:]]
                     self.assertTrue(all(a < b for a, b in zip(alturas, alturas[1:])))
                     np.testing.assert_allclose(np.array(muestras[-1]["pos"])[[0, 2]], [0, 0], atol=1e-8)
-                    esquinas_visibles = pagina.evaluate("""() => {
-                      const c = window.camaraPrueba, lectura = document.querySelector('.lectura').getBoundingClientRect();
-                      const arriba = document.querySelector('header').getBoundingClientRect().bottom;
-                      return [-1, 1].every(x => [-1, 1].every(z => {
-                        const p = c.position.clone().set(x * cfg.ancho / 2, 17, z * cfg.altoEncuadre / 2).project(c);
-                        const u = (p.x + 1) * innerWidth / 2, v = (1 - p.y) * innerHeight / 2;
-                        return u > 0 && u < innerWidth && v > arriba && v < innerHeight &&
-                               (u > lectura.right || v < lectura.top);
-                      }));
+                    # Centrado en el fotograma entero; la dimensión limitante llega al borde.
+                    esquinas = pagina.evaluate("""() => {
+                      const c = window.camaraPrueba;
+                      return [0,17].flatMap(altura => [-1,1].flatMap(x => [-1,1].map(n => {
+                        const p=c.position.clone().set(x*cfg.mapaCenital.ancho/2, altura, -n*cfg.mapaCenital.alto/2).project(c);
+                        return [p.x,p.y];
+                      })));
                     }""")
-                    self.assertTrue(esquinas_visibles)
-                    # Cada vértice geográfico del área estadística cae en el borde real
-                    # del mapa, también en las azoteas. Lo exterior queda fuera de imagen.
-                    error = pagina.evaluate(r"""() => {
-                      const c = window.camaraPrueba, w = innerWidth, h = innerHeight;
-                      const [t, r=t, b=t, l=r] = document.querySelector('#mapa').style.clipPath
-                        .match(/[-.\d]+%/g).map(v => parseFloat(v) / 100);
-                      return Math.max(...[-1,1].flatMap(x => [-1,1].flatMap(norte => [0,17].map(altura => {
-                        const p = c.position.clone().set(x * cfg.mapaCenital.ancho/2, altura,
-                                                       -norte * cfg.mapaCenital.alto/2).project(c);
-                        return Math.max(Math.abs(w*((1+p.x)/2 - (x > 0 ? 1-r : l))),
-                                        Math.abs(h*((1-p.y)/2 - (norte > 0 ? t : 1-b))));
-                      }))));
-                    }""")
-                    self.assertLess(error, .02)
+                    puntos = np.array(esquinas)
+                    np.testing.assert_allclose(puntos[0:4], puntos[4:], atol=1e-6)
+                    np.testing.assert_allclose(puntos.mean(axis=0), [0,0], atol=1e-6)
+                    self.assertAlmostEqual(np.abs(puntos).max(), 1, places=5)
+                    self.assertTrue(all(m["sinRecorte"] for m in muestras))
                     pagina.close()
             navegador.close()

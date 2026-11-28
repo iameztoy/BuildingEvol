@@ -143,15 +143,17 @@ class DobleCierre(unittest.TestCase):
                   return [0,4,4.25,4.5,4.51,6,8].map(s=>{
                     atlasFilm(1+s/8);
                     const mapa=s===8?cfg.mapaMunicipal:cfg.mapaCenital;
-                    const [t,r,b,l]=document.querySelector('#mapa').style.clipPath.match(/[-.\\d]+%/g)?.map(parseFloat) || [];
+                    const centro=cam.position.clone().set(mapa.este||0,17,-(mapa.norte||0)).project(cam);
                     const corner=cam.position.clone().set((mapa.este||0)+mapa.ancho/2,17,-(mapa.norte||0)-mapa.alto/2).project(cam);
                     return {pos:cam.position.toArray(), matrix:cam.projectionMatrix.toArray(),
-                      error:Math.max(Math.abs((1+corner.x)/2-(1-r/100)),Math.abs((1-corner.y)/2-t/100)),
+                      sinRecorte:getComputedStyle(document.querySelector('#mapa')).clipPath === 'none',
+                      error:Math.max(Math.abs(centro.x),Math.abs(centro.y),Math.abs(Math.max(corner.x,corner.y)-1)),
                       n:document.querySelector('#cantidad').textContent};
                   });
                 }""")
                 for i in (2, 3):
                     self.assertEqual(muestras[1], muestras[i])
+                self.assertTrue(all(m["sinRecorte"] for m in muestras))
                 self.assertLess(muestras[1]["error"], 1e-5)
                 self.assertLess(muestras[-1]["error"], 1e-5)
                 self.assertGreater(muestras[-1]["pos"][1], muestras[5]["pos"][1])

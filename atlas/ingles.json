@@ -1,4 +1,8 @@
 {
+  "Tono del terreno": "Terrain tone",
+  "Grafito oscuro": "Dark graphite",
+  "Mineral claro": "Light mineral",
+  "Elige un tono de terreno válido.": "Choose a valid terrain tone.",
   "Segundo alejamiento al municipio completo (+4 s)": "Then zoom out to the whole municipality (+4 s)",
   "Pausa de 0,5 s entre planos. Al activarlo, el contador y los gráficos abarcan todo el municipio desde el primer año.": "The camera pauses for 0.5 s between views. When enabled, the count and charts cover the whole municipality from the first year.",
   "Edificios del municipio": "Buildings in the municipality",

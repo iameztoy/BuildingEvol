@@ -34,6 +34,7 @@ from visualizaciones.edificios.mapa import ETIQUETAS
 from visualizaciones.edificios.municipal import vistas_municipales, rectangulo_relativo
 from visualizaciones.edificios.referencia import Referencia, Zona, inventario, miniatura, preparar, vista_zona
 from visualizaciones.edificios3d.generar import preparar as preparar_3d, reeditar, vista_cenital
+from visualizaciones.edificios3d.visor import TONO_INICIAL, validar_tono
 from visualizaciones.registro import APLICACIONES, CACHE, RAIZ, SALIDAS, Aplicacion
 
 PUBLICABLES = {"timelapse.mp4", "portada.jpg", "datos.json", "publicacion.txt"}
@@ -60,7 +61,7 @@ def ejecutar_trabajo(ident: str, app: Aplicacion, ciudad: str, fechas: list, fps
                      zona: Zona | None = None, acumulativo: bool = False, estilo: str | None = None,
                      idioma: str = "es", camara: Camara | None = None, orientacion: str = "vertical",
                      anterior: Path | None = None, paleta: str | None = None, mapa_base: str | None = None,
-                     con_terreno: bool = False) -> None:
+                     con_terreno: bool = False, tono_terreno: str | None = None) -> None:
     def actualizar(**campos):
         with ESTADO:
             trabajo = TRABAJOS[ident]
@@ -87,6 +88,7 @@ def ejecutar_trabajo(ident: str, app: Aplicacion, ciudad: str, fechas: list, fps
             opciones["camara"] = camara
         if con_terreno:
             opciones["con_terreno"] = True
+            opciones["tono_terreno"] = tono_terreno or TONO_INICIAL
         if acumulativo:
             opciones["acumulativo"] = True
         if estilo is not None:
@@ -94,7 +96,8 @@ def ejecutar_trabajo(ident: str, app: Aplicacion, ciudad: str, fechas: list, fps
         def progreso(mensaje):
             actualizar(mensaje=mensaje)
         if anterior is not None:
-            ruta = reeditar(anterior, CACHE, progreso, paleta=paleta, mapa_base=mapa_base, al_avanzar=al_avanzar)
+            ruta = reeditar(anterior, CACHE, progreso, paleta=paleta, mapa_base=mapa_base,
+                            tono_terreno=tono_terreno, al_avanzar=al_avanzar)
         else:
             ruta = app.ejecutar(ciudad, *fechas, progreso, fps, al_avanzar=al_avanzar, **opciones)
         actualizar(estado="listo", fase="listo", restanteSegundos=None, resultado=app.edicion(ruta))
@@ -159,6 +162,7 @@ class Estudio(BaseHTTPRequestHandler):
                 colores = obtener_paleta(paleta)
             mapa_base = validar_base(valores.get("mapaBase", BASE_INICIAL))
             terreno = valores.get("terreno", False)
+            tono = validar_tono(valores["tonoTerreno"]) if "tonoTerreno" in valores else None
             if type(terreno) is not bool or (terreno and self.path != "/api/edificios3d/previsualizar"
                                              and not (self.path == "/api/trabajos" and valores.get("visualizacion") == "edificios3d")):
                 raise ValueError("La opción de relieve está disponible en Edificios 3D.")
@@ -214,7 +218,7 @@ class Estudio(BaseHTTPRequestHandler):
                 vista.fondo = cargar_fondo(vista, mapa_base, CACHE)
                 resultado = miniatura(vista, colores)
                 if valores.get("cenital") is True:
-                    final = vista_cenital(vista.inventario, zona.centro, zona.ancho_km, permitir_vacia=True)
+                    final = vista_cenital(vista.inventario, zona.centro, zona.ancho_km, orientacion=orientacion, permitir_vacia=True)
                     resultado["cenital"] = {"ancho": final.limites[2]-final.limites[0], "fechados": len(final.ids)}
                 self.respuesta_json(200, resultado)
                 return
@@ -227,7 +231,8 @@ class Estudio(BaseHTTPRequestHandler):
                 camara = leer_camara(valores.get("camara", {}))
                 op = Opciones(ciudad, *fechas, idioma=idioma, orientacion=orientacion, paleta=paleta, mapa_base=mapa_base, acumulativo=acumulativo,
                               centro=zona.centro if zona else None, ancho_km=zona.ancho_km if zona else None)
-                prep = preparar_3d(op, CACHE, preparado=(zona.datos, inventario(zona.datos)) if zona else None, camara=camara, con_terreno=terreno)
+                prep = preparar_3d(op, CACHE, preparado=(zona.datos, inventario(zona.datos)) if zona else None,
+                                   camara=camara, con_terreno=terreno, tono_terreno=tono or TONO_INICIAL)
                 with TemporaryDirectory() as temporal:
                     carpeta = Path(temporal)
                     prep.visor(carpeta, op, camara)
@@ -284,7 +289,7 @@ class Estudio(BaseHTTPRequestHandler):
                     self.respuesta_json(409, {"error": traductor(idioma)("Ya hay una exportación en curso en este estudio.")})
                     return
                 hilo = threading.Thread(
-                    target=ejecutar_trabajo, args=(ident, APLICACIONES[app_id], ciudad, fechas, fps, zona, acumulativo, estilo, idioma, camara, orientacion, anterior, valores.get("paleta"), valores.get("mapaBase"), terreno), daemon=True
+                    target=ejecutar_trabajo, args=(ident, APLICACIONES[app_id], ciudad, fechas, fps, zona, acumulativo, estilo, idioma, camara, orientacion, anterior, valores.get("paleta"), valores.get("mapaBase"), terreno, tono), daemon=True
                 )
                 try:
                     hilo.start()

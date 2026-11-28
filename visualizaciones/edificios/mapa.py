@@ -50,13 +50,14 @@ class Vista:
 
 
 def encuadrar(inv: Inventario, centro: tuple[float, float] | None, ancho_km: float | None,
-              *, permitir_vacia: bool = False, huellas_completas: bool = False) -> Vista:
+              *, permitir_vacia: bool = False, huellas_completas: bool = False,
+              aspecto: float = W / MAP_H) -> Vista:
     bounds = shapely.total_bounds(inv.geometrias)
     cx, cy = (bounds[0] + bounds[2]) / 2, (bounds[1] + bounds[3]) / 2
     if centro:
         cx, cy = Transformer.from_crs(4326, inv.epsg, always_xy=True).transform(*centro)
-    span = ancho_km * 1000 if ancho_km else max(bounds[2] - bounds[0], (bounds[3] - bounds[1]) * W / MAP_H, 10) * 1.05
-    alto = span * MAP_H / W
+    span = ancho_km * 1000 if ancho_km else max(bounds[2] - bounds[0], (bounds[3] - bounds[1]) * aspecto, 10) * 1.05
+    alto = span / aspecto
     rect = (cx - span / 2, cy - alto / 2, cx + span / 2, cy + alto / 2)
     caja = shapely.box(*rect)
     candidatas = shapely.intersects(inv.geometrias, caja)

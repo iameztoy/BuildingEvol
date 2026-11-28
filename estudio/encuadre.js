@@ -105,7 +105,7 @@ function crearSelectorZona() {
     const vista = camara, anterior = ref;
     consultando = true;
     try {
-      const r = await enviar('vista', {ciudad, zona: zona(vista), cenital: conCierre()});
+      const r = await enviar('vista', {ciudad, zona: zona(vista), cenital: conCierre(), orientacion: id('orientacion').value});
       if (dialogo.open && ref === anterior && camara === vista) {
         id('mapa-detalle').src = r.imagen;
         detalle = {camara: vista, fechados: r.fechados, cenital: r.cenital};

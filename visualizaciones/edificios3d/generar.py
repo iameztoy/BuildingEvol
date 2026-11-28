@@ -20,6 +20,7 @@ from visualizaciones.edificios.fuentes import DGC, GIPUZKOA
 from visualizaciones.edificios.generar import Opciones, periodo, validar
 from visualizaciones.edificios.municipal import vistas_municipales
 from visualizaciones.edificios.mapa import (
+    MAP_H, W,
     ETIQUETAS,
     Vista,
     encuadrar,
@@ -29,16 +30,19 @@ from .alturas import METODOS, METROS_PLANTA, leer_volumenes
 from .camara import Camara, leer_camara
 from .escena import Escena, crear
 from .lamina import capturar
-from .visor import guardar_visor
+from .visor import TONO_INICIAL, guardar_visor, validar_tono
 
 # La ficha conserva esta clave para reconocer también las ediciones anteriores.
 REVISION_COLOR = 4
 
 
 def vista_cenital(inv: Inventario, centro: tuple[float, float] | None, ancho_km: float,
-                 *, permitir_vacia: bool = False) -> Vista:
+                 *, orientacion: str = "vertical", permitir_vacia: bool = False) -> Vista:
     """Área común de la selección en el estudio, el mapa de cierre y las series."""
-    return encuadrar(inv, centro, AMPLIACION_CENITAL * ancho_km, permitir_vacia=permitir_vacia)
+    ancho, alto = dimensiones(orientacion)
+    aspecto = ancho / alto
+    ancho_final = AMPLIACION_CENITAL * ancho_km * max(1, aspecto * MAP_H / W)
+    return encuadrar(inv, centro, ancho_final, aspecto=aspecto, permitir_vacia=permitir_vacia)
 
 
 @dataclass
@@ -55,6 +59,7 @@ class Preparacion:
     seleccion: Vista
     terreno: Terreno | None
     limite_municipal: dict | None
+    tono_terreno: str
 
     def visor(self, carpeta, op, camara):
         guardar_visor(
@@ -72,12 +77,15 @@ class Preparacion:
             op.acumulativo,
             obtener_paleta(op.paleta),
             terreno=self.terreno,
+            tono_terreno=self.tono_terreno,
             seleccion=self.seleccion,
         )
 
 
-def preparar(op, cache, progreso=logging.info, preparado=None, *, camara: Camara = Camara(), con_terreno: bool = False):
+def preparar(op, cache, progreso=logging.info, preparado=None, *, camara: Camara = Camara(), con_terreno: bool = False,
+             tono_terreno: str = TONO_INICIAL):
     validar(op)
+    validar_tono(tono_terreno)
     tr = traductor(op.idioma)
     progreso(tr("Localizando el municipio y obteniendo su inventario de edificios…"))
     datos, inv = preparado if preparado else (adquirir(op.ciudad, cache), None)
@@ -93,9 +101,16 @@ def preparar(op, cache, progreso=logging.info, preparado=None, *, camara: Camara
         x0, y0, x1, y1 = seleccion.limites
         cx, cy = (x0+x1)/2, (y0+y1)/2
         a, b, c, d = vista.limites
-        radio = 1.25 * max(cx-a, c-cx, cy-b, d-cy)
-    elif camara.cierre_cenital and op.ancho_km:
-        vista = vista_cenital(inv, op.centro, op.ancho_km)
+        w, h = dimensiones(op.orientacion)
+        alto_visible = max(d-b, (c-a) * h/w)
+        radio = 1.25 * max(abs((a+c)/2-cx) + alto_visible*w/h/2,
+                           abs((b+d)/2-cy) + alto_visible/2)
+    elif camara.cierre_cenital:
+        if op.ancho_km:
+            vista = vista_cenital(inv, op.centro, op.ancho_km, orientacion=op.orientacion)
+        else:
+            w, h = dimensiones(op.orientacion)
+            vista = encuadrar(inv, None, None, aspecto=w/h)
     inicio, fin = periodo(vista, op, datos.edicion)
     if op.mapa_base != "clasico":
         progreso(tr("Cargando la hidrografía del encuadre…"))
@@ -143,6 +158,7 @@ def preparar(op, cache, progreso=logging.info, preparado=None, *, camara: Camara
         seleccion,
         terreno,
         limite_municipal,
+        tono_terreno,
     )
 
 
@@ -154,9 +170,9 @@ def generar(
     directorio_base: Path = Path("salidas/edificios3d"),
     progreso=logging.info,
     preparado=None,
-    *, al_avanzar: ObservadorVideo | None = None, con_terreno: bool = False,
+    *, al_avanzar: ObservadorVideo | None = None, con_terreno: bool = False, tono_terreno: str = TONO_INICIAL,
 ) -> Path:
-    prep = preparar(op, cache, progreso, preparado, camara=camara, con_terreno=con_terreno)
+    prep = preparar(op, cache, progreso, preparado, camara=camara, con_terreno=con_terreno, tono_terreno=tono_terreno)
     datos, vista, nombre, inicio, fin = (
         prep.datos,
         prep.vista,
@@ -275,12 +291,13 @@ def generar(
         }
         if camara.cierre_cenital:
             meta["proyeccion_cierre"] = "ortografica"
+            meta["composicion_cierre"] = "fotograma_completo"
         if camara.cierre_municipal:
             meta.update(ambito_recuento="municipio_completo", limite_municipal=prep.limite_municipal,
                         segundos_cierre_cenital=SEGUNDOS_CENITAL, pausa_entre_cierres_s=PAUSA_MUNICIPAL,
                         segundos_zoom_municipal=ZOOM_MUNICIPAL)
         if prep.terreno is not None:
-            meta["terreno"] = prep.terreno.ficha()
+            meta["terreno"] = {**prep.terreno.ficha(), "tono": tono_terreno}
         if op.acumulativo:
             meta["acumulado_por_anio"] = dict(
                 zip(range(inicio, fin + 1), serie_acumulada(vista.anios, inicio, fin))
@@ -306,6 +323,7 @@ def generar(
 
 
 def reeditar(carpeta: Path, cache: Path, progreso=logging.info, *, paleta: str | None = None, mapa_base: str | None = None,
+             tono_terreno: str | None = None,
              al_avanzar: ObservadorVideo | None = None) -> Path:
     """Genera una copia con el estilo actual y los parámetros guardados del vídeo."""
     meta = json.loads((carpeta / "datos.json").read_text(encoding="utf-8"))
@@ -319,4 +337,6 @@ def reeditar(carpeta: Path, cache: Path, progreso=logging.info, *, paleta: str |
         cache=cache,
         directorio_base=carpeta.parent,
         progreso=progreso, al_avanzar=al_avanzar, con_terreno=bool(meta.get("terreno")),
+        tono_terreno=tono_terreno or (meta.get("terreno") or {}).get("tono") or
+                     ("mineral" if meta.get("mapa_base") == "mineral" else TONO_INICIAL),
     )

@@ -25,6 +25,14 @@ from visualizaciones.edificios.mapa import (
 )
 
 WEB = Path(__file__).with_name("web")
+TONO_INICIAL = "grafito"
+TONOS_TERRENO = {"grafito": "#292D31", "mineral": "#8F998F"}
+
+
+def validar_tono(tono: str) -> str:
+    if not isinstance(tono, str) or tono not in TONOS_TERRENO:
+        raise ValueError("Elige un tono de terreno válido.")
+    return tono
 
 
 def guardar_visor(
@@ -41,7 +49,7 @@ def guardar_visor(
     camara,
     acumulativo=False,
     paleta: Paleta = ATLAS,
-    *, terreno: Terreno | None = None, seleccion=None,
+    *, terreno: Terreno | None = None, seleccion=None, tono_terreno: str = TONO_INICIAL,
 ):
     # Las coordenadas ya están en metros locales; el formato es little-endian.
     paquete = np.asarray(escena.vertices, dtype="<f4")
@@ -107,6 +115,8 @@ def guardar_visor(
     if terreno is not None:
         config["terreno"] = terreno.visor()
         config["terreno"]["etiqueta"] = tr("Relieve del terreno")
+        config["terreno"]["tierra"] = TONOS_TERRENO[validar_tono(tono_terreno)]
+        config["terreno"]["tono"] = tono_terreno
     if vista.fondo:
         tierra, agua = colores_base(vista.fondo.estilo, "#28353B")
         config["baseMapa"] = {

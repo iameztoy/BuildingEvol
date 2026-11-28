@@ -38,6 +38,7 @@ function crearEditorCamara() {
     id('ayuda-cenital').hidden = plano || !c.cierre_cenital || c.cierre_municipal;
     id('opcion-municipal').hidden = !c.cierre_cenital;
     id('opcion-terreno').hidden = plano;
+    id('opcion-tono-terreno').hidden = plano || !id('terreno').checked;
     id('ver-cenital').hidden = plano || !c.cierre_cenital;
     id('grupo-zoom').hidden = c.trayectoria === 'fija';
     id('grupo-barrido').hidden = c.trayectoria !== 'recorrido';
@@ -87,6 +88,7 @@ function crearEditorCamara() {
           paleta: paletaActual,
           mapaBase: baseActual(),
           terreno: id('terreno').checked,
+          ...(id('terreno').checked ? {tonoTerreno: id('tono-terreno').value} : {}),
           acumulativo: id('acumulativo').checked,
           camara: valor(),
         }),
@@ -171,6 +173,7 @@ function crearEditorCamara() {
   id('orientacion').addEventListener('change', actualizar);
   id('cierre-cenital').addEventListener('change', actualizar);
   id('cierre-municipal').addEventListener('change', actualizar);
+  id('terreno').addEventListener('change', actualizar);
   id('ciudad').addEventListener('input', actualizar);
   id('selector').addEventListener('close', actualizar);
   id('quitar-zona').addEventListener('click', actualizar);

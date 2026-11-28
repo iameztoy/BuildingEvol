@@ -54,7 +54,8 @@ async function iniciar() {
   renderer.shadowMap.autoUpdate = false;
   const scene = new T.Scene();
   scene.background = new T.Color(0x16232b);
-  scene.fog = new T.FogExp2(0x33434b, 0.16 / cfg.ancho);
+  const grafito = cfg.terreno?.tono === 'grafito';
+  scene.fog = new T.FogExp2(grafito ? 0x20262b : 0x33434b, 0.16 / cfg.ancho);
   const camera = new T.PerspectiveCamera(40, 1, 0.1, 1);
   const packet = el('malla'),
     encoded = packet.textContent.trim();
@@ -193,7 +194,7 @@ async function iniciar() {
   // Texturas locales con el norte arriba, compartidas por la cámara, el visor y el MP4.
   const mascaras = baseMapa ? await Promise.all(baseMapa.capas.map(c => new T.TextureLoader().loadAsync(c.imagen))) : [];
   const groundMat = new T.MeshStandardMaterial({
-    color: baseMapa ? baseMapa.tierra : 0x28353b,
+    color: cfg.terreno?.tierra ?? baseMapa?.tierra ?? 0x28353b,
     roughness: 1,
     polygonOffset: true,
     polygonOffsetFactor: 1,
@@ -291,8 +292,8 @@ async function iniciar() {
     drag;
   const segundosCierre = cfg.segundosCenital || 0;
   const anchoVisible = cfg.ancho * (cfg.detalle ? 0.8 : 1.21);
-  let espacioCenital, avanceCenital = 0, pausa = null, libre = false;
-  let espacioMunicipal, avanceMunicipal = 0;
+  let zoomCenital, avanceCenital = 0, pausa = null, libre = false;
+  let zoomMunicipal, avanceMunicipal = 0;
   function reset() {
     situar(poseRecorrido(0));
   }
@@ -381,24 +382,15 @@ async function iniciar() {
   function distanciaBase(aspect) {
     return anchoVisible / (2 * Math.tan(radians(20)) * Math.min(aspect, 1.6));
   }
-  function medirEspacioCenital(w, h, mapa) {
-    const panel = frame.querySelector('.lectura'), cabecera = frame.querySelector('header');
-    const apaisado = matchMedia('(min-aspect-ratio: 5/4)').matches;
-    const izq = apaisado ? Math.min(0.6, (panel.offsetLeft + panel.offsetWidth) / w + 0.025) : 0.05;
-    const der = 0.95;
-    const arriba = Math.min(0.48, (cabecera.offsetTop + cabecera.offsetHeight) / h + 0.035);
-    const abajo = apaisado ? 0.94 : Math.max(arriba + 0.12, panel.offsetTop / h - 0.025);
-    const aspect = w / h;
-    const campo = Math.max(mapa.ancho / (aspect * (der - izq)), mapa.alto / (abajo - arriba));
-    const ancho = mapa.ancho / (campo * aspect), alto = mapa.alto / campo;
-    const x = (izq + der) / 2, y = (arriba + abajo) / 2;
-    return {x, y, margenes: [y - alto/2, 1 - x - ancho/2, 1 - y - alto/2, x - ancho/2],
-            zoom: distanciaBase(aspect) * 2 * Math.tan(radians(20)) / campo};
+  function zoomParaMapa(aspect, mapa) {
+    // Aprovechar toda la anchura o toda la altura sin deformar la geografía.
+    const altoVisible = Math.max(mapa.ancho / aspect, mapa.alto);
+    return distanciaBase(aspect) * 2 * Math.tan(radians(20)) / altoVisible;
   }
   function aumentoActual() {
-    if (!espacioCenital || libre) return zoom;
-    const final = espacioCenital.zoom, partida = Math.max(zoom, 1.25 * final);
-    if (avanceMunicipal) return final * Math.pow(espacioMunicipal.zoom / final, avanceMunicipal);
+    if (!zoomCenital || libre) return zoom;
+    const final = zoomCenital, partida = Math.max(zoom, 1.25 * final);
+    if (avanceMunicipal) return final * Math.pow(zoomMunicipal / final, avanceMunicipal);
     return partida * Math.pow(final / partida, avanceCenital);
   }
   const ortografica = camera.projectionMatrix.clone();
@@ -425,24 +417,18 @@ async function iniciar() {
     camera.position.set(east + dx, altura, -north + dz);
     // Conservar el rumbo también a 90°, donde lookAt pierde la referencia horizontal.
     camera.rotation.set(-inclinacion, yaw, 0, 'YXZ');
-    const offsetX = avanceCenital ? (0.5 - espacioCenital.x) * avanceCenital : 0;
-    const offsetY = 0.035 + (avanceCenital ? (0.465 - espacioCenital.y) * avanceCenital : 0);
-    camera.setViewOffset(w, h, w * offsetX, h * offsetY, w, h);
+    const offsetY = 0.035 * (1 - k);
+    camera.setViewOffset(w, h, 0, h * offsetY, w, h);
     camera.updateProjectionMatrix();
     if (k > 0) {
       // En el último plano la cubierta y su huella ocupan el mismo lugar en pantalla.
       // Las dos proyecciones comparten la escala en el plano de enfoque (distancia d).
       const alto = d * Math.tan(radians(20)), ancho = alto * aspect;
-      const cx = 2 * ancho * offsetX, cy = -2 * alto * offsetY;
-      ortografica.makeOrthographic(cx - ancho, cx + ancho, cy + alto, cy - alto, camera.near, camera.far);
+      const cy = -2 * alto * offsetY;
+      ortografica.makeOrthographic(-ancho, ancho, cy + alto, cy - alto, camera.near, camera.far);
       const elementos = camera.projectionMatrix.elements;
       for (let i = 0; i < 16; i++) elementos[i] = (1 - k) * elementos[i] + k * d * ortografica.elements[i];
       camera.projectionMatrixInverse.copy(camera.projectionMatrix).invert();
-      // El mapa ocupa el hueco libre entre el título y los gráficos. Sus bordes
-      // coinciden exactamente con el rectángulo geográfico que alimenta la serie.
-      canvas.style.clipPath = 'inset(' + espacioCenital.margenes.map(m => (100*k*m) + '%').join(' ') + ')';
-    } else if (canvas.style.clipPath) {
-      canvas.style.clipPath = '';
     }
     renderer.render(scene, camera);
     el('brujula').style.transform =
@@ -550,8 +536,8 @@ async function iniciar() {
       curva.height = Math.max(1, Math.round(curva.clientHeight * pr));
       el('rango-curva').textContent = cfg.ejeAcumulado.map((n) => fmt.format(n)).join(' – ');
     }
-    if (segundosCierre) espacioCenital = medirEspacioCenital(w, h, cfg.mapaCenital);
-    if (municipio) espacioMunicipal = medirEspacioCenital(w, h, municipio);
+    if (segundosCierre) zoomCenital = zoomParaMapa(w / h, cfg.mapaCenital);
+    if (municipio) zoomMunicipal = zoomParaMapa(w / h, municipio);
     chart();
     render();
   }
@@ -585,7 +571,7 @@ async function iniciar() {
   };
   function explorar() {
     stop();
-    if (!editor && espacioCenital && !libre) {
+    if (!editor && zoomCenital && !libre) {
       zoom = aumentoActual();
       avanceCenital = 0;
       avanceMunicipal = 0;

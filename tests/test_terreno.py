@@ -15,14 +15,14 @@ from shapely import box
 from atlas.camara import Camara, Posicion
 from atlas.idiomas import traductor
 from atlas.terreno import Terreno, cargar_terreno, decodificar, leer_tesela
-from visualizaciones.edificios.cartografia import Mascara, nivelar_mar, teselas
+from visualizaciones.edificios.cartografia import Fondo, Mascara, nivelar_mar, teselas
 from visualizaciones.edificios.catalogo import Descarga, Municipio
 from visualizaciones.edificios.edificios import Inventario
 from visualizaciones.edificios.fuentes import DGC
 from visualizaciones.edificios.mapa import encuadrar
 from visualizaciones.edificios3d.alturas import Volumenes
 from visualizaciones.edificios3d.escena import crear
-from visualizaciones.edificios3d.lamina import chrome_local
+from visualizaciones.edificios3d.lamina import capturar, chrome_local
 from visualizaciones.edificios3d.visor import guardar_visor
 
 
@@ -122,6 +122,57 @@ class Relieve(unittest.TestCase):
         huella = box(x - 45, y - 15, x + 46, y + 49)
         trozos = list(self.terreno.facetas(huella))
         self.assertAlmostEqual(sum(t.area for t in trozos), huella.area)
+
+    @unittest.skipUnless(chrome_local(), "La prueba del material usa Chromium")
+    def test_tonos_de_tierra_respetan_el_agua_en_el_render(self):
+        # Agua en la mitad oeste, tierra en la mitad este. El suelo cubre incluso las esquinas.
+        agua = Image.new("L", (256, 256))
+        agua.paste(255, (0, 0, 128, 256))
+        self.vista.fondo = Fondo(
+            "oscuro",
+            "prueba",
+            [Mascara(agua, (0, 0, ancho, ancho), 12, []) for ancho in (300, 2400)],
+        )
+        self.terreno.cotas.fill(0)
+        camara = Camara(cierre_cenital=True)
+        with tempfile.TemporaryDirectory() as tmp:
+            carpeta = Path(tmp)
+            datos = Descarga(
+                Municipio("12345", "Valle", "", ""), "", "2025", carpeta, "", "", DGC
+            )
+            cuadros = []
+            for tono in ("grafito", "mineral"):
+                guardar_visor(
+                    carpeta,
+                    self.escena,
+                    self.vista,
+                    "Valle",
+                    datos,
+                    1800,
+                    1890,
+                    "es",
+                    str,
+                    "",
+                    camara,
+                    terreno=self.terreno,
+                    tono_terreno=tono,
+                )
+                archivo = carpeta / "escena.html"
+                archivo.write_text(
+                    archivo.read_text().replace(
+                        "</head>",
+                        "<style>main>:not(#mapa){visibility:hidden}</style></head>",
+                    )
+                )
+                with capturar(archivo, str, (640, 480)) as dibujar:
+                    cuadros.append(np.asarray(dibujar(2), dtype=float))
+        oscuro, claro = cuadros
+        for y in (15, 235, 450):
+            mar = np.s_[y : y + 10, 12:32]
+            ladera = np.s_[y : y + 10, 608:628]
+            self.assertLess(np.abs(oscuro[mar] - claro[mar]).mean(), 9)
+            self.assertGreater(oscuro[ladera].mean() - oscuro[mar].mean(), 10)
+            self.assertGreater(claro[ladera].mean() - oscuro[ladera].mean(), 45)
 
     def test_cubierta_horizontal_fachadas_y_huella_adaptada(self):
         triangulos = self.escena.vertices

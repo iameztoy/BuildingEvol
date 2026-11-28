@@ -111,7 +111,7 @@ function archivoEdicion(edicion, nombre) {
 
 function mostrar(edicion, ejemplo) {
   viendoEjemplo = ejemplo;
-  const cierreAnterior = edicion.cierreCenital && !edicion.anchoCenitalKm && !edicion.cierreMunicipal;
+  const cierreAnterior = edicion.cierreCenital && !edicion.cierrePantallaCompleta;
   el('reeditar-color').hidden = ejemplo || activa.id !== 'edificios3d' ||
     (!cierreAnterior && edicion.revisionColor === activa.ejemplo.revisionColor);
   const url = new URL(location.href);
@@ -146,7 +146,8 @@ function mostrar(edicion, ejemplo) {
   if (edicion.acumulativo) el('periodo').textContent += ' · ' + t('Con curva acumulada');
   if (edicion.cierreCenital) el('periodo').textContent += ' · ' + t(activa.id === 'edificios' ? 'Cierre con vista general' : 'Cierre cenital');
   if (activa.id !== 'clima') el('periodo').textContent += ' · ' + t(mapasBase[edicion.mapaBase || 'clasico']);
-  if (edicion.terreno) el('periodo').textContent += ' · ' + t('Relieve del terreno');
+  if (edicion.terreno) el('periodo').textContent += ' · ' + t('Relieve del terreno') +
+    (edicion.tonoTerreno ? ' · ' + t(edicion.tonoTerreno === 'grafito' ? 'Grafito oscuro' : 'Mineral claro') : '');
   const grupo = grupoPaleta();
   // Las primeras ediciones de Clima también ofrecían las paletas urbanas.
   const publicada = grupo.opciones.get(edicion.paleta || grupo.inicial) || urbanas.opciones.get(edicion.paleta);
@@ -292,7 +293,10 @@ async function producir(pendiente) {
           zona:activa.id === 'clima' ? null : selectorZona.valor()};
         if (activa.id !== 'clima') solicitud.mapaBase = baseActual();
         if (activa.id !== 'clima') solicitud.camara = editorCamara.valor();
-        if (activa.id === 'edificios3d') solicitud.terreno = el('terreno').checked;
+        if (activa.id === 'edificios3d') {
+          solicitud.terreno = el('terreno').checked;
+          if (solicitud.terreno) solicitud.tonoTerreno = el('tono-terreno').value;
+        }
         pendiente = {app:activa.id, ciudad, estilo, idioma, solicitud, clave:crypto.randomUUID().replaceAll('-', '')};
       }
       sessionStorage.setItem('atlas-trabajo', JSON.stringify(pendiente));
@@ -332,6 +336,7 @@ el('reeditar-color').addEventListener('click', () => {
   if (ocupado || viendoEjemplo || activa.id !== 'edificios3d') return;
   const anterior = ediciones.get(claveEdicion(activa));
   const solicitud = {visualizacion:activa.id, ciudad:anterior.nombre, idioma, paleta:paletaActual, mapaBase:baseActual(), reeditar:anterior.carpeta};
+  if (anterior.terreno && el('terreno').checked) solicitud.tonoTerreno = el('tono-terreno').value;
   producir({app:activa.id, ciudad:anterior.nombre, idioma, solicitud, clave:crypto.randomUUID().replaceAll('-', '')});
 });
 
@@ -349,6 +354,8 @@ async function restaurar(app, estilo, lengua) {
         const meta = await r.json();
         edicion.revisionColor = meta.revision_color;
         edicion.terreno = !!meta.terreno;
+        edicion.tonoTerreno = meta.terreno?.tono;
+        edicion.cierrePantallaCompleta = meta.composicion_cierre === 'fotograma_completo';
         edicion.cierreCenital = !!meta.camara?.cierre_cenital;
         edicion.cierreMunicipal = !!meta.camara?.cierre_municipal;
         edicion.anchoCenitalKm = meta.ambito_recuento === 'vista_cenital_final' ? (meta.bbox_m[2] - meta.bbox_m[0]) / 1000 : null;
