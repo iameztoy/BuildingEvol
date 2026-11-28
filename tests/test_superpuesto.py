@@ -27,13 +27,20 @@ class GraficosSuperpuestos(unittest.TestCase):
             with self.subTest(orientacion=orientacion):
                 capa = Superposicion(self.vista, "Bilbao", "2001-08-01", 2000, 2001, DGC,
                                      acumulados, idioma, ATLAS, orientacion)
-                x, y, _, _ = capa.panel
-                pos = x + 6, y + 75
+                x, y = capa.izq, capa.datos_y + capa.px(158)
+                pos = x + 6, y
                 def muestra(fondo):
                     mapa = Image.new("RGB", dimensiones(orientacion), (fondo,) * 3)
-                    return capa.componer(mapa, 2001, metros_pixel=1).getpixel(pos)
+                    return capa.componer(mapa, 2001, metros_pixel=1)
                 negro, blanco = muestra(0), muestra(255)
-                self.assertTrue(all(0 < b - n < 255 for n, b in zip(negro, blanco)))
+                self.assertTrue(all(0 < b - n < 255 for n, b in zip(negro.getpixel(pos), blanco.getpixel(pos))))
+                # El velo continúa a ambos lados de la lectura y no forma una tarjeta.
+                self.assertEqual(blanco.getpixel((x-8, y)), blanco.getpixel((x+8, y)))
+                tramo = [blanco.getpixel((x-8, fila))[0] for fila in range(capa.datos_y-8, y)]
+                self.assertLessEqual(max(abs(np.diff(tramo))), 2)
+                self.assertLess(tramo[-1], tramo[0])
+                if orientacion == "horizontal":
+                    self.assertGreater(blanco.getpixel((blanco.width-20, y))[0], blanco.getpixel(pos)[0])
                 with patch("visualizaciones.edificios.generar.secuencia") as video:
                     for opciones in ({}, {"diseno": "clasico"}):
                         exportar_video(Path("."), self.vista, "Bilbao", "2001-08-01", 2000, 2001, 5,

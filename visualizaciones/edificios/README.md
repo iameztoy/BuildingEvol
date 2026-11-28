@@ -12,7 +12,7 @@ Pulsa **Usar este encuadre** y después **Generar vídeo**. El centro geográfic
 
 ## Leer la curva acumulada
 
-**Diseño de los gráficos** permite elegir **Superpuestos al mapa** (predeterminado) o **Lámina clásica**. En el primero, el mapa ocupa todo el fotograma y continúa detrás del contador, las barras y la curva opcional. Las huellas que quedan fuera de un recorte aparecen atenuadas como referencia. Ambos diseños cuentan los mismos edificios para la misma selección y el mismo periodo. En la terminal usa `--diseno superpuesto` o `--diseno clasico`. La ficha registra el diseño en `diseno` y el ámbito del recuento en `bbox_m`.
+**Diseño de los gráficos** permite elegir **Superpuestos al mapa** (predeterminado) o **Lámina clásica**. En el primero, el mapa ocupa todo el fotograma. El contador, las barras, la curva opcional y la leyenda se leen sobre un degradado continuo que deja ver las huellas por debajo. En apaisado, los gráficos se agrupan en la esquina inferior izquierda. Las huellas que quedan fuera de un recorte aparecen atenuadas como referencia. Ambos diseños cuentan los mismos edificios para la misma selección y el mismo periodo. En la terminal usa `--diseno superpuesto` o `--diseno clasico`. La ficha registra el diseño en `diseno` y el ámbito del recuento en `bbox_m`.
 
 Activa **Incluir curva acumulada** para ver las barras y la línea en el mismo vídeo. También puedes añadir `--acumulativo` en la terminal. Las barras cuentan los edificios fechados en cada año o intervalo. La línea da el total de huellas actuales del encuadre fechadas hasta cada año inclusive. El primer punto incorpora los edificios anteriores al inicio. Un año sin incorporaciones deja un tramo horizontal.
 
