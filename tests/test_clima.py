@@ -10,6 +10,7 @@ from unittest.mock import patch
 
 import requests
 from PIL import Image, ImageColor, ImageDraw
+from atlas.paletas import PALETAS
 from visualizaciones.clima.datos import Fuente, analizar, obtener
 from visualizaciones.clima.lamina import CX, CY, FONDO, LaminaClima, color
 from visualizaciones.clima.generar import validar_estilo
@@ -115,6 +116,21 @@ class Climatologia(unittest.TestCase):
         self.assertEqual(color(-10), color(-3))
         self.assertEqual(color(9), color(3))
         self.assertNotEqual(color(-1), color(1))
+
+    def test_anomalias_y_leyendas_de_cada_paleta(self):
+        analisis = analizar(fuente_estacional(), 2024, 2024, FIN_2025)
+        for clave, paleta in PALETAS.items():
+            with self.subTest(paleta=clave):
+                for i, tono in enumerate(paleta.anomalias):
+                    self.assertEqual(color(i - 3, paleta), ImageColor.getrgb(tono))
+                radial = LaminaClima("Prueba", analisis, paleta=paleta).dibujar(2024)
+                pulso = LaminaPulso("Prueba", analisis, paleta=paleta).dibujar(2024)
+                for imagen, leyenda in ((radial, [(127, 1410), (952, 1410)]),
+                                        (pulso, [(443, 1720), (995, 1720)])):
+                    for xy, valor in zip(leyenda, [-3, 3]):
+                        self.assertEqual(imagen.getpixel(xy), color(valor, paleta))
+                self.assertEqual(radial.getpixel((CX - 275, CY)), color(0, paleta))
+                self.assertEqual(pulso.getpixel((500, 1370)), color(4, paleta))
 
     def test_pulso_respeta_mes_y_anio_visibles(self):
         d = fuente_estacional()

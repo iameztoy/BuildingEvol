@@ -10,9 +10,9 @@ from dataclasses import asdict
 
 import numpy as np
 
+from atlas.paletas import ATLAS, Paleta
 from atlas.estilo import FONT_DIR
 from visualizaciones.edificios.mapa import (
-    COLORES,
     ETIQUETAS,
     LIMITES,
     anio_parcial,
@@ -36,6 +36,7 @@ def guardar_visor(
     metodo,
     camara,
     acumulativo=False,
+    paleta: Paleta = ATLAS,
 ):
     # Las coordenadas ya están en metros locales; el formato es little-endian.
     paquete = np.asarray(escena.vertices, dtype="<f4")
@@ -77,7 +78,7 @@ def guardar_visor(
         "barrido": camara.barrido,
         "idioma": idioma,
         "textos": texto,
-        "colores": COLORES,
+        "colores": paleta.epocas,
         "limitesEpoca": LIMITES,
         "camara": asdict(camara),
         "etiquetas": list(map(tr, ETIQUETAS)),

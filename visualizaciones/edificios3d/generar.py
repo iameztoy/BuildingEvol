@@ -6,6 +6,7 @@ from collections import Counter
 from dataclasses import asdict, dataclass, replace
 from pathlib import Path
 
+from atlas.paletas import obtener_paleta
 from atlas.formato import dimensiones
 from atlas.exportacion import guardar_edicion, pasos_animados, secuencia
 from atlas.idiomas import traductor
@@ -15,7 +16,6 @@ from visualizaciones.edificios.edificios import cargar
 from visualizaciones.edificios.fuentes import DGC, GIPUZKOA
 from visualizaciones.edificios.generar import Opciones, periodo, validar
 from visualizaciones.edificios.mapa import (
-    COLORES,
     ETIQUETAS,
     Vista,
     encuadrar,
@@ -56,6 +56,7 @@ class Preparacion:
             METODOS[self.datos.fuente],
             camara,
             op.acumulativo,
+            obtener_paleta(op.paleta),
         )
 
 
@@ -207,7 +208,8 @@ def generar(
             "encuadre_por_anio": dict(sorted(Counter(map(int, vista.anios)).items())),
             "encuadre_sin_anio": vista.sin_fecha,
             "recuento_al_final": total,
-            "leyenda": dict(zip(map(tr, ETIQUETAS), COLORES)),
+            "paleta": op.paleta,
+            "leyenda": dict(zip(map(tr, ETIQUETAS), obtener_paleta(op.paleta).epocas)),
         }
         if op.acumulativo:
             meta["acumulado_por_anio"] = dict(
@@ -227,12 +229,12 @@ def generar(
     return guardar_edicion(salida, escribir)
 
 
-def reeditar(carpeta: Path, cache: Path, progreso=logging.info) -> Path:
+def reeditar(carpeta: Path, cache: Path, progreso=logging.info, *, paleta: str | None = None) -> Path:
     """Genera una copia con el estilo actual y los parámetros guardados del vídeo."""
     meta = json.loads((carpeta / "datos.json").read_text(encoding="utf-8"))
     op = Opciones(**meta["opciones"])
     # Un periodo que se eligió en automático ya tiene extremos concretos en el MP4.
-    op = replace(op, desde=meta["desde"], hasta=meta["hasta"])
+    op = replace(op, desde=meta["desde"], hasta=meta["hasta"], paleta=paleta or op.paleta)
     return generar(
         op,
         leer_camara(meta["camara"]),

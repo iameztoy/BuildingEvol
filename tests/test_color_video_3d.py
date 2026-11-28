@@ -11,11 +11,12 @@ import numpy as np
 from PIL import Image, ImageFilter
 from shapely import box
 
+from atlas.paletas import PALETAS
 from atlas.exportacion import secuencia
 from visualizaciones.edificios.catalogo import Descarga, Municipio
 from visualizaciones.edificios.edificios import Inventario
 from visualizaciones.edificios.fuentes import DGC
-from visualizaciones.edificios.mapa import COLORES, LIMITES, encuadrar
+from visualizaciones.edificios.mapa import LIMITES, encuadrar
 from visualizaciones.edificios3d.alturas import Volumenes
 from visualizaciones.edificios3d.camara import Camara, Posicion
 from visualizaciones.edificios3d.escena import crear
@@ -28,6 +29,11 @@ class ColorDelVideo(unittest.TestCase):
         chrome_local(), "La prueba WebGL necesita Chrome o Chromium local"
     )
     def test_huellas_cubiertas_y_fachadas_de_las_cinco_epocas(self):
+        for nombre, paleta in PALETAS.items():
+            with self.subTest(paleta=nombre):
+                self.comprobar_colores(paleta)
+
+    def comprobar_colores(self, paleta):
         # En cada época aparece primero una huella plana y luego un volumen aislado.
         anios = [1898, 1899, 1900, 1901, 1940, 1941, 1970, 1971, 2000, 2001]
         ids = np.array([str(a) for a in anios])
@@ -60,6 +66,7 @@ class ColorDelVideo(unittest.TestCase):
                 str,
                 "",
                 camara,
+                paleta=paleta,
             )
             visor = carpeta / "escena.html"
             # Sólo ocultamos las anotaciones para aislar cada superficie por diferencia temporal.
@@ -103,7 +110,7 @@ class ColorDelVideo(unittest.TestCase):
                         > 0
                     )
                     hsv = np.asarray(Image.fromarray(actual).convert("HSV"))[mascara]
-                    muestra = COLORES[bisect_right(LIMITES, anio)]
+                    muestra = paleta.epocas[bisect_right(LIMITES, anio)]
                     tono = (
                         Image.new("RGB", (1, 1), muestra)
                         .convert("HSV")

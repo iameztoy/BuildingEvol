@@ -6,6 +6,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 from atlas.exportacion import FPS
+from atlas.paletas import PREDETERMINADA
 from .clima.generar import ESTILO_INICIAL, ESTILOS, generar as render_clima
 from .edificios.generar import Opciones, generar as render_edificios
 from .edificios3d.camara import Camara
@@ -20,9 +21,9 @@ Progreso = Callable[[str], None]
 
 
 def edificios(ciudad: str, desde: int | None, hasta: int | None, progreso: Progreso, fps: int = FPS,
-              *, zona: Zona | None = None, acumulativo: bool = False, idioma: str = "es", orientacion: str = "vertical") -> Path:
+              *, zona: Zona | None = None, acumulativo: bool = False, idioma: str = "es", orientacion: str = "vertical", paleta: str = PREDETERMINADA) -> Path:
     return render_edificios(
-        Opciones(ciudad, desde, hasta, fps=fps, acumulativo=acumulativo, idioma=idioma, orientacion=orientacion, centro=zona.centro if zona else None,
+        Opciones(ciudad, desde, hasta, fps=fps, acumulativo=acumulativo, idioma=idioma, orientacion=orientacion, paleta=paleta, centro=zona.centro if zona else None,
                  ancho_km=zona.ancho_km if zona else None),
         preparado=(zona.datos, inventario(zona.datos)) if zona else None,
         cache=CACHE,
@@ -33,18 +34,18 @@ def edificios(ciudad: str, desde: int | None, hasta: int | None, progreso: Progr
 
 def edificios_3d(ciudad: str, desde: int | None, hasta: int | None, progreso: Progreso, fps: int = FPS,
                  *, zona: Zona | None = None, camara: Camara = Camara(), idioma: str = "es",
-                 orientacion: str = "vertical", acumulativo: bool = False) -> Path:
-    op = Opciones(ciudad, desde, hasta, fps=fps, idioma=idioma, orientacion=orientacion, acumulativo=acumulativo, centro=zona.centro if zona else None,
+                 orientacion: str = "vertical", acumulativo: bool = False, paleta: str = PREDETERMINADA) -> Path:
+    op = Opciones(ciudad, desde, hasta, fps=fps, idioma=idioma, orientacion=orientacion, paleta=paleta, acumulativo=acumulativo, centro=zona.centro if zona else None,
                   ancho_km=zona.ancho_km if zona else None)
     return render_3d(op, camara, cache=CACHE, directorio_base=SALIDAS / "edificios3d", progreso=progreso,
                      preparado=(zona.datos, inventario(zona.datos)) if zona else None)
 
 
 def clima(ciudad: str, desde: int | None, hasta: int | None, progreso: Progreso, fps: int = FPS,
-          *, estilo: str = ESTILO_INICIAL, idioma: str = "es", orientacion: str = "vertical") -> Path:
+          *, estilo: str = ESTILO_INICIAL, idioma: str = "es", orientacion: str = "vertical", paleta: str = PREDETERMINADA) -> Path:
     return render_clima(
         ciudad, desde, hasta, cache=CACHE / "clima", directorio_base=SALIDAS / "clima",
-        progreso=progreso, fps=fps, estilo=estilo, idioma=idioma, orientacion=orientacion
+        progreso=progreso, fps=fps, estilo=estilo, idioma=idioma, orientacion=orientacion, paleta=paleta
     )
 
 
@@ -91,6 +92,7 @@ class Aplicacion:
             "fps": meta.get("fps", FPS),
             "archivos": self.archivos,
             "orientacion": meta.get("orientacion", "vertical"),
+            "paleta": meta.get("paleta", PREDETERMINADA),
             "revisionColor": meta.get("revision_color"),
             "acumulativo": (meta.get("opciones") or {}).get("acumulativo", False),
             "anchoKm": (meta.get("opciones") or {}).get("ancho_km"),

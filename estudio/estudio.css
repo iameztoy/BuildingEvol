@@ -205,9 +205,9 @@ body:has(#selector[open]) { overflow: hidden; }
 .mapa-pie { justify-content: flex-end; margin-top: 10px; border-top: 1px solid var(--linea); padding-top: 12px; }
 #usar-zona { padding: 11px 18px; }
 
-#mapa-leyenda { display: grid; grid-template-columns: repeat(5,minmax(0,1fr)); gap: 5px; margin: 8px 0 0; padding: 0; list-style: none; }
-#mapa-leyenda li { font-size: clamp(10px,2.5vw,12px); color: var(--suave); }
-#mapa-leyenda li::before { content: ""; display: block; height: 3px; background: var(--periodo); border: 1px solid #26383c30; border-radius: 2px; }
+#mapa-leyenda, #leyenda-paleta { display: grid; grid-template-columns: repeat(5,minmax(0,1fr)); gap: 5px; margin: 8px 0 0; padding: 0; list-style: none; }
+#mapa-leyenda li, #leyenda-paleta li { font-size: clamp(10px,2.5vw,12px); color: var(--suave); }
+#mapa-leyenda li::before, #leyenda-paleta li::before { content: ""; display: block; height: 3px; background: var(--periodo); border: 1px solid #26383c30; border-radius: 2px; }
 
 #opcion-acumulado { margin: 14px 0; }
 #opcion-acumulado label { display: inline-flex; align-items: center; gap: 9px; cursor: pointer; margin: 0; }
@@ -228,3 +228,22 @@ body:has(#selector[open]) { overflow: hidden; }
 .botones-camara button { background:#37525b; }
 .botones-camara [aria-pressed=true], #guardar-camara { background:var(--acento); }
 #editor-camara p { font-size:15px; margin:10px 0; }
+
+#paleta-form { margin:16px 0; }
+#paletas { display:grid; grid-template-columns:repeat(5,minmax(0,1fr)); gap:5px; }
+#paletas label {
+  position:relative; min-width:0; margin:0; padding:5px 5px 3px;
+  border:1px solid var(--linea); border-radius:5px; font-size:14px; text-align:center; cursor:pointer;
+}
+#paletas input { position:absolute; width:1px; height:1px; padding:0; clip-path:inset(50%); }
+#paletas label:has(:checked) { border-color:var(--tinta); box-shadow:inset 0 0 0 1px var(--tinta); background:#fffaf0; }
+#paletas label:focus-within { outline:3px solid #38738b; outline-offset:2px; }
+#paletas span { display:block; height:13px; margin-bottom:3px; border-radius:2px; }
+#ver-paleta { margin:7px 0 0; color:var(--suave); font-size:14px; }
+#ver-paleta summary { cursor:pointer; }
+#ver-paleta figure { margin:7px 0 0; }
+#imagen-paleta { display:block; width:100%; height:auto; border-radius:5px; }
+#ver-paleta figcaption { margin-top:3px; }
+@media (max-width:430px) { #paletas { grid-template-columns:repeat(3,minmax(0,1fr)); } }
+#leyenda-paleta.continua { display:flex; justify-content:space-between; padding-top:7px; background:var(--escala) top/100% 4px no-repeat; }
+#leyenda-paleta.continua li::before { display:none; }

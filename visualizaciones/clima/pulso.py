@@ -4,6 +4,7 @@ import math
 
 from PIL import Image, ImageDraw
 
+from atlas.paletas import ATLAS, Paleta
 from atlas.estilo import fuente, rotulo, texto
 from atlas.exportacion import TAM
 from atlas.idiomas import MESES, decimal, traductor
@@ -11,8 +12,8 @@ from .lamina import color, grados
 
 PAPEL, TINTA, GRIS = "#F7F3E9", "#233036", "#545E60"
 GUIA, HISTORIA = "#D6D1C5", "#C5C3B8"
-CALIDO, FRIO = "#F0B28D", "#A7CDD4"
-CORAL, AZUL = "#A44029", "#306780"
+FRIO, CALIDO = ATLAS.bandas_pulso
+AZUL, CORAL = ATLAS.tintas_pulso
 
 X0, X1, Y0, Y1 = 142, 995, 602, 1044
 MX0, MX1, MY0, MY1 = 140, 996, 1334, 1634
@@ -30,20 +31,23 @@ def discontinua(d, puntos):
             )
 
 
-def banda(d, p, q, ref_p, ref_q):
+def banda(d, p, q, ref_p, ref_q, paleta: Paleta = ATLAS):
     """Divide la banda exactamente donde las dos rectas se cruzan."""
+    frio, calido = paleta.bandas_pulso
     a, b = ref_p[1] - p[1], ref_q[1] - q[1]
     if a * b < 0:
         t = a / (a - b)
         cruce = (p[0] + (q[0] - p[0]) * t, p[1] + (q[1] - p[1]) * t)
-        d.polygon([p, ref_p, cruce], fill=CALIDO if a > 0 else FRIO)
-        d.polygon([cruce, ref_q, q], fill=CALIDO if b > 0 else FRIO)
+        d.polygon([p, ref_p, cruce], fill=calido if a > 0 else frio)
+        d.polygon([cruce, ref_q, q], fill=calido if b > 0 else frio)
     else:
-        d.polygon([p, ref_p, ref_q, q], fill=CALIDO if a + b >= 0 else FRIO)
+        d.polygon([p, ref_p, ref_q, q], fill=calido if a + b >= 0 else frio)
 
 
 class LaminaPulso:
-    def __init__(self, nombre: str, analisis: dict, idioma: str = "es"):
+    def __init__(self, nombre: str, analisis: dict, idioma: str = "es", paleta: Paleta = ATLAS):
+        self.paleta = paleta
+        self.frio, self.calido = paleta.tintas_pulso
         self.idioma = idioma
         self.tr = tr = traductor(idioma)
         self.nombres_meses = MESES[idioma]
@@ -66,7 +70,7 @@ class LaminaPulso:
         self.curvas = [puntos(f["temperaturas_c"]) for f in self.serie]
         self.fondo = Image.new("RGB", TAM, PAPEL)
         d = ImageDraw.Draw(self.fondo)
-        for i, tono in enumerate((AZUL, HISTORIA, CORAL)):
+        for i, tono in enumerate((self.frio, HISTORIA, self.calido)):
             d.line((73 + i * 9, 110, 73 + i * 9, 88 + i * 4), fill=tono, width=6)
         rotulo(d, 118, 111, tr("ATLAS URBANO"), TINTA, 23)
         ultimo = len(self.curvas[-1])
@@ -77,7 +81,7 @@ class LaminaPulso:
         while fuente("titulo", tam).getlength(nombre) > 940 and tam > 14:
             tam -= 1
         texto(d, (66, 268), nombre, "titulo", tam, TINTA, "ls")
-        texto(d, (71, 297), tr("El pulso de las estaciones"), "cursiva", 58, CORAL)
+        texto(d, (71, 297), tr("El pulso de las estaciones"), "cursiva", 58, self.calido)
         d.line((70, 387, 1008, 387), fill=GUIA, width=2)
 
         for v in range(minimo, maximo + 1, paso):
@@ -115,7 +119,7 @@ class LaminaPulso:
                         self.columnas[i + 1] - MX0 - 1,
                         self.filas[m + 1] - MY0 - 2,
                     ),
-                    fill=color(valor),
+                    fill=color(valor, paleta),
                 )
         # Colocar las etiquetas en los centros de las columnas, con espacio para los extremos.
         marcas = [0]
@@ -129,7 +133,7 @@ class LaminaPulso:
             texto(d, (x, MY1 + 16), str(self.serie[i]["anio"]), "numero", 28, GRIS, "mt")
         texto(d, (70, 1729), tr("Anomalía mensual"), "fuerte", 29, TINTA, "lm")
         for x in range(443, 996):
-            tono = color(-3 + 6 * (x - 443) / 552)
+            tono = color(-3 + 6 * (x - 443) / 552, paleta)
             d.line((x, 1715, x, 1734), fill=tono)
         for x, lab in ((443, "≤ −3 °C"), (719, "0 °C"), (995, "≥ +3 °C")):
             texto(d, (x, 1746), lab, "normal", 25, GRIS, "mt" if x < 995 else "rt")
@@ -156,7 +160,7 @@ class LaminaPulso:
             grados(delta, idioma=self.idioma),
             "numero",
             83,
-            CORAL if delta > 0 else AZUL if delta < 0 else TINTA,
+            self.calido if delta > 0 else self.frio if delta < 0 else TINTA,
             "rm",
         )
         texto(d, (1006, 526), self.tr("frente al mismo mes de 1991–2020"), "normal", 29, GRIS, "rm")
@@ -165,7 +169,7 @@ class LaminaPulso:
             d.line(curva, fill=HISTORIA, width=2)
         actual = self.curvas[i][:mes]
         for j in range(1, mes):
-            banda(d, actual[j - 1], actual[j], self.normal[j - 1], self.normal[j])
+            banda(d, actual[j - 1], actual[j], self.normal[j - 1], self.normal[j], self.paleta)
         discontinua(d, self.normal)
         if mes > 1:
             d.line(actual, fill=TINTA, width=6, joint="curve")

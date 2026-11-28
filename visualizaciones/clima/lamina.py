@@ -4,21 +4,22 @@ import math
 from PIL import Image, ImageDraw
 
 from atlas.idiomas import MESES as MESES_IDIOMA, decimal, traductor
+from atlas.paletas import ATLAS, Paleta
 from atlas.estilo import fuente, rotulo, texto
 from atlas.exportacion import TAM
 
-FONDO, PANEL, REGLA = "#11272D", "#19343A", "#40565A"
-PAPEL, SECUNDARIO, CORAL = "#F5EEDD", "#B8C9C4", "#FFA184"
+FONDO, PANEL, REGLA = ATLAS.fondo_radial, "#19343A", "#40565A"
+PAPEL, SECUNDARIO, CORAL = "#F5EEDD", "#B8C9C4", ATLAS.acento_radial
 NOMBRES_MESES = MESES_IDIOMA["es"]
 MESES = tuple(nombre[:3].upper() for nombre in NOMBRES_MESES)
-PALETA = ("#407CB3", "#65ACC5", "#A4D0D1", "#EFE7CF", "#F4BB86", "#EA876A", "#D65749")
+PALETA = ATLAS.anomalias
 CX, CY, R0, R1 = 540, 845, 147, 397
 
 
-def color(valor: float) -> tuple[int, int, int]:
+def color(valor: float, paleta: Paleta = ATLAS) -> tuple[int, int, int]:
     x = min(6.0, max(0.0, valor + 3))
     i = min(5, int(x))
-    a, b = (bytes.fromhex(c[1:]) for c in PALETA[i : i + 2])
+    a, b = (bytes.fromhex(c[1:]) for c in paleta.anomalias[i : i + 2])
     return tuple(round(u + (v - u) * (x - i)) for u, v in zip(a, b))
 
 
@@ -28,14 +29,15 @@ def grados(valor: float, precision: int = 2, idioma: str = "es") -> str:
 
 
 class LaminaClima:
-    def __init__(self, nombre: str, analisis: dict, idioma: str = "es"):
+    def __init__(self, nombre: str, analisis: dict, idioma: str = "es", paleta: Paleta = ATLAS):
+        self.paleta = paleta
         self.idioma = idioma
         self.tr = tr = traductor(idioma)
         self.meses = tuple(m[:3].upper() for m in MESES_IDIOMA[idioma])
         self.serie = analisis["serie"]
-        self.fondo = Image.new("RGB", TAM, FONDO)
+        self.fondo = Image.new("RGB", TAM, paleta.fondo_radial)
         d = ImageDraw.Draw(self.fondo)
-        for i, tono in enumerate((PALETA[1], PALETA[3], PALETA[5])):
+        for i, tono in enumerate((paleta.anomalias[1], paleta.anomalias[3], paleta.anomalias[5])):
             d.arc((63 + i * 6, 92 + i * 6, 110 - i * 6, 139 - i * 6), -145, 145, fill=tono, width=4)
         rotulo(d, 126, 126, tr("ATLAS URBANO"), PAPEL, 26)
         mes_fin = len(self.serie[-1]["anomalias_c"])
@@ -50,10 +52,10 @@ class LaminaClima:
         while fuente("titulo", tam).getlength(nombre) > 945 and tam > 14:
             tam -= 1
         texto(d, (64, 302), nombre, "titulo", tam, PAPEL, "ls")
-        texto(d, (68, 339), tr("El calendario de la temperatura"), "cursiva", 58, CORAL)
+        texto(d, (68, 339), tr("El calendario de la temperatura"), "cursiva", 58, paleta.acento_radial)
         # Renderizar una sola vez a doble resolución y descubrir los sectores en cada fotograma.
         alto = R1 * 2 + 4
-        discos = Image.new("RGB", (alto * 2, alto * 2), FONDO)
+        discos = Image.new("RGB", (alto * 2, alto * 2), paleta.fondo_radial)
         p = ImageDraw.Draw(discos)
         centro = alto
         self.radios = [R0 + (R1 - R0) * i / len(self.serie) for i in range(len(self.serie) + 1)]
@@ -62,16 +64,16 @@ class LaminaClima:
             caja = (centro - radio, centro - radio, centro + radio, centro + radio)
             for mes, valor in enumerate(self.serie[i]["anomalias_c"]):
                 ang = -105 + mes * 30
-                p.pieslice(caja, ang, ang + 30, fill=color(valor))
-            p.ellipse(caja, outline=FONDO, width=1)
+                p.pieslice(caja, ang, ang + 30, fill=color(valor, paleta))
+            p.ellipse(caja, outline=paleta.fondo_radial, width=1)
         for m in range(12):
             ang = math.radians(-105 + m * 30)
             p.line(
                 (centro, centro, centro + 2 * R1 * math.cos(ang), centro + 2 * R1 * math.sin(ang)),
-                fill=FONDO,
+                fill=paleta.fondo_radial,
                 width=3,
             )
-        p.ellipse((centro - 2 * R0, centro - 2 * R0, centro + 2 * R0, centro + 2 * R0), fill=FONDO)
+        p.ellipse((centro - 2 * R0, centro - 2 * R0, centro + 2 * R0, centro + 2 * R0), fill=paleta.fondo_radial)
         self.disco = discos.resize((alto, alto), Image.Resampling.LANCZOS)
         self.pos = (CX - alto // 2, CY - alto // 2)
         for i, m in enumerate(self.meses):
@@ -81,7 +83,7 @@ class LaminaClima:
         texto(d, (540, 1312), tr("Del centro al borde, un anillo por año"), "normal", 33, PAPEL, "mm")
         texto(d, (540, 1361), tr("Cada mes frente a su media de 1991–2020"), "normal", 29, SECUNDARIO, "mm")
         for x in range(826):
-            d.line((127 + x, 1402, 127 + x, 1419), fill=color(-3 + 6 * x / 825))
+            d.line((127 + x, 1402, 127 + x, 1419), fill=color(-3 + 6 * x / 825, paleta))
         for x, lab in ((127, "≤ −3 °C"), (540, "0 °C"), (952, "≥ +3 °C")):
             texto(d, (x, 1440), lab, "normal", 26, SECUNDARIO, "mt")
         d.line((67, 1501, 1013, 1501), fill=REGLA, width=2)
@@ -127,7 +129,7 @@ class LaminaClima:
         texto(d, (CX, CY - 41), str(anio), "titulo", 96, PAPEL, "mm")
         anual = mes == 12 and fila["anomalia_anual_c"] is not None
         dato = fila["anomalia_anual_c"] if anual else fila["anomalias_c"][mes - 1]
-        texto(d, (CX, CY + 41), grados(dato, idioma=self.idioma), "numero", 49, color(dato), "mm")
+        texto(d, (CX, CY + 41), grados(dato, idioma=self.idioma), "numero", 49, color(dato, self.paleta), "mm")
         etiqueta = self.tr("anomalía anual") if anual else f"{self.meses[mes - 1]} · {self.tr('anomalía mensual')}"
         texto(d, (CX, CY + 87), etiqueta, "normal", 21, SECUNDARIO, "mm")
         cerradas = self.serie[: i + 1] if anual else self.serie[:i]
@@ -136,7 +138,7 @@ class LaminaClima:
             for j, r in enumerate(cerradas)
         ]
         for j in range(1, len(puntos)):
-            d.line((puntos[j - 1], puntos[j]), fill=color(self.serie[j]["anomalia_anual_c"]), width=5)
+            d.line((puntos[j - 1], puntos[j]), fill=color(self.serie[j]["anomalia_anual_c"], self.paleta), width=5)
         if puntos:
             x, y = puntos[-1]
             d.ellipse((x - 7, y - 7, x + 7, y + 7), fill=PAPEL)

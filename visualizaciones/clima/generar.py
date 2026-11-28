@@ -7,6 +7,7 @@ from dataclasses import asdict
 from pathlib import Path
 from statistics import fmean
 
+from atlas.paletas import PREDETERMINADA, obtener_paleta
 from atlas.formato import dimensiones, en_columnas
 from atlas.exportacion import FPS, guardar_edicion, secuencia, validar_fps
 from atlas.idiomas import MESES, traductor
@@ -40,11 +41,13 @@ def generar(
     estilo: str = ESTILO_INICIAL,
     idioma: str = "es",
     orientacion: str = "vertical",
+    paleta: str = PREDETERMINADA,
     progreso=logging.info,
 ) -> Path:
     tr = traductor(idioma)
     validar_fps(fps)
     validar_estilo(estilo)
+    colores = obtener_paleta(paleta)
     tam = dimensiones(orientacion)
     lugar, fuente, analisis = obtener(ciudad, cache, desde, hasta, lambda mensaje: progreso(tr(mensaje)))
     destino = salida or directorio_base / f"{clave(lugar.nombre)}-{lugar.ine}"
@@ -54,7 +57,8 @@ def generar(
 
     def escribir(carpeta: Path) -> None:
         progreso(tr("Dibujando {estilo} y codificando el vídeo…").format(estilo=tr(ESTILOS[estilo])))
-        lamina = LaminaPulso(nombre, analisis, idioma) if estilo == "pulso" else LaminaClima(nombre, analisis, idioma)
+        tipo_lamina = LaminaPulso if estilo == "pulso" else LaminaClima
+        lamina = tipo_lamina(nombre, analisis, idioma, colores)
         def componer(anio, mes=None):
             imagen = lamina.dibujar(anio, mes)
             if orientacion == "horizontal":
@@ -90,6 +94,8 @@ def generar(
             "metodo": tr("Cada mes menos la media de ese mismo mes en los 30 años 1991–2020. La media anual pondera por días naturales. Su anomalía resta la media de las 30 medias anuales de referencia."),
             "cobertura": tr("Celda de reanálisis consultada con el punto municipal de CartoCiudad. La serie llega hasta el último mes con valor publicado. Un mes en curso se identifica como tal. Los indicadores anuales requieren 12 meses cerrados y la referencia requiere 360."),
             "escala_color_c": [-3, 3],
+            "paleta": paleta,
+            "colores_anomalia": colores.anomalias,
             "segundos": segundos,
             "fps": fps,
             "pixeles": tam, "orientacion": orientacion,

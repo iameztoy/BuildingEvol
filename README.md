@@ -8,6 +8,12 @@ Estudio local para generar vídeos verticales (1080 × 1920) o apaisados (1920 �
 | Edificios 3D | Altura, época de construcción y movimiento de cámara. | [Eixample en apaisado con curva acumulada, 1870–2025](ejemplo/edificios3d/eixample/timelapse.mp4) · [Bilbao con curva acumulada, 1870–2026](ejemplo/edificios3d/bilbao/timelapse.mp4) · [Centro de Donostia, 1850–2025](ejemplo/edificios3d/donostia/timelapse.mp4) · [Ejemplo en inglés](ejemplo/edificios3d/donostia-en/timelapse.mp4) |
 | Clima | Dos lecturas de la temperatura de Sevilla, de enero de 1981 a octubre de 2026. | [Calendario radial](ejemplo/clima/sevilla/timelapse.mp4) · [Pulso estacional](ejemplo/clima/sevilla-pulso/timelapse.mp4) |
 
+## Paletas de colores
+
+**Paleta de colores** ofrece cinco opciones en Edificios 2D, Edificios 3D y ambos estilos de Clima. **Atlas** es la predeterminada. **Terracota** recupera la gama urbana de la primera edición 3D. **Cyberpunk** combina neones, **Pastel** usa tonos suaves y **Atlántico** combina colores marinos y ocres. **Vista previa de la paleta** permite comparar el mismo detalle de Bilbao o de Sevilla antes de exportar.
+
+Los edificios se agrupan siempre en las mismas cinco épocas. En Clima el centro de la escala representa una anomalía de 0 °C y los extremos corresponden a −3 y +3 °C. La ficha JSON guarda la paleta y los colores utilizados. La terminal admite `--paleta` o `--palette` con `atlas`, `terracota`, `cyberpunk`, `pastel` o `atlantico`.
+
 ## Recorrido en 3D
 
 1. Elige **Edificios 3D**, escribe el municipio y, si quieres trabajar con un barrio, pulsa **Elegir zona en el mapa**. Este recuadro delimita los edificios que cuentan para el histograma y la curva.

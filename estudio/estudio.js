@@ -15,6 +15,50 @@ let muestraActual;
 let fpsInicial;
 let ocupado = false;
 let viendoEjemplo = true;
+let paletas, paletaActual, epocas;
+
+function mostrarMuestraPaleta() {
+  if (!activa || !el('ver-paleta').open) return;
+  const modulo = estiloActual?.id || activa.id;
+  el('imagen-paleta').src = '/paletas/' + modulo + '/' + paletaActual + '.webp';
+  const clima = activa.id === 'clima', paleta = paletas.get(paletaActual);
+  const lugar = clima ? t('Sevilla · Anomalía mensual') : t('Bilbao · Año de construcción');
+  el('pie-paleta').textContent = lugar + ' · ' + t(paleta.nombre);
+  const leyenda = el('leyenda-paleta');
+  leyenda.classList.toggle('continua', clima);
+  const tonos = clima ? paleta.anomalias : paleta.epocas;
+  leyenda.style.setProperty('--escala', 'linear-gradient(90deg,' + tonos.join(',') + ')');
+  leyenda.replaceChildren(...(clima ? ['≤ −3 °C','0 °C','≥ +3 °C'] : epocas.map(t)).map((texto,i) => {
+    const item = document.createElement('li');
+    item.style.setProperty('--periodo', tonos[i]);
+    item.textContent = texto;
+    return item;
+  }));
+}
+
+function mostrarOpcionesPaleta() {
+  const clima = activa.id === 'clima';
+  el('paletas').replaceChildren(...Array.from(paletas.values(), p => {
+    const etiqueta = document.createElement('label'), radio = document.createElement('input');
+    radio.type = 'radio'; radio.name = 'paleta'; radio.value = p.id; radio.checked = p.id === paletaActual;
+    radio.addEventListener('change', () => {
+      paletaActual = p.id;
+      localStorage.setItem('atlas-paleta', p.id);
+      mostrarMuestraPaleta();
+    });
+    const escala = document.createElement('span');
+    escala.setAttribute('aria-hidden', 'true');
+    const colores = clima ? p.anomalias : p.epocas;
+    const paradas = clima ? colores : colores.map((c, i) => c + ' ' +
+      (100 * i / colores.length) + '% ' + (100 * (i + 1) / colores.length) + '%');
+    escala.style.background = 'linear-gradient(90deg,' + paradas.join(',') + ')';
+    etiqueta.append(radio, escala, t(p.nombre));
+    return etiqueta;
+  }));
+  mostrarMuestraPaleta();
+}
+
+el('ver-paleta').addEventListener('toggle', mostrarMuestraPaleta);
 
 // La primera variante conserva la clave de las ediciones guardadas antes del selector.
 function claveEdicion(app, estilo, lengua = idioma) {
@@ -70,6 +114,8 @@ function mostrar(edicion, ejemplo) {
   if (estiloActual) el('periodo').textContent += ' · ' + t(estiloActual.nombre);
   if (edicion.anchoKm) el('periodo').textContent += ' · ' + t('Zona de') + ' ' + edicion.anchoKm.toLocaleString(locale(), {maximumFractionDigits:2}) + ' km';
   if (edicion.acumulativo) el('periodo').textContent += ' · ' + t('Con curva acumulada');
+  const publicada = paletas.get(edicion.paleta || 'atlas');
+  if (publicada) el('periodo').textContent += ' · ' + t('Paleta') + ' ' + t(publicada.nombre);
   el('archivos').replaceChildren(...edicion.archivos.map(f => {
     const a = document.createElement('a');
     a.href = archivoEdicion(edicion, f); a.download = idioma === 'en' ? ({'portada.jpg':'cover.jpg','publicacion.txt':'caption.txt','datos.json':'data.json','fuente.json':'source.json'}[f] || f) : f; a.textContent = t(archivos[f] || f);
@@ -82,6 +128,7 @@ function mostrar(edicion, ejemplo) {
 
 function seleccionarEstilo(estilo) {
   estiloActual = activa.estilos.find(e => e.id === estilo) || activa.estilos[0];
+  mostrarOpcionesPaleta();
   document.querySelectorAll('[name="estilo"]').forEach(r => r.checked = r.value === estiloActual?.id);
   const ultima = ediciones.get(claveEdicion(activa, estiloActual?.id));
   const url = new URL(location.href);
@@ -173,7 +220,7 @@ async function producir(pendiente) {
         const anio = k => el(k).value === '' ? null : Number(el(k).value);
         const ciudad = el('ciudad').value;
         const estilo = estiloActual?.id;
-        const solicitud = {visualizacion:activa.id, ciudad, estilo, idioma, fps:Number(el('fps').value), orientacion:el('orientacion').value,
+        const solicitud = {visualizacion:activa.id, ciudad, estilo, idioma, paleta:paletaActual, fps:Number(el('fps').value), orientacion:el('orientacion').value,
           desde:anio('desde'), hasta:anio('hasta'), acumulativo:activa.id !== 'clima' && el('acumulativo').checked,
           zona:activa.id === 'clima' ? null : selectorZona.valor()};
         if (activa.id === 'edificios3d') solicitud.camara = editorCamara.valor();
@@ -212,7 +259,7 @@ el('alternar').addEventListener('click', () => {
 el('reeditar-color').addEventListener('click', () => {
   if (ocupado || viendoEjemplo || activa.id !== 'edificios3d') return;
   const anterior = ediciones.get(claveEdicion(activa));
-  const solicitud = {visualizacion:activa.id, ciudad:anterior.nombre, idioma, reeditar:anterior.carpeta};
+  const solicitud = {visualizacion:activa.id, ciudad:anterior.nombre, idioma, paleta:paletaActual, reeditar:anterior.carpeta};
   producir({app:activa.id, ciudad:anterior.nombre, idioma, solicitud, clave:crypto.randomUUID().replaceAll('-', '')});
 });
 
@@ -226,7 +273,13 @@ async function restaurar(app, estilo, lengua) {
     const es3D = app.id === 'edificios3d';
     const r = await fetch(edicion.base + 'datos.json', {cache:'no-store', headers:es3D ? {} : {Range:'bytes=0-1'}});
     if (r.ok) {
-      if (es3D) edicion.revisionColor = (await r.json()).revision_color;
+      if (es3D) {
+        const meta = await r.json();
+        edicion.revisionColor = meta.revision_color;
+        const tonos = Object.values(meta.leyenda || {});
+        edicion.paleta = meta.paleta || Array.from(paletas.values()).find(p =>
+          p.epocas.every((color,i) => color === tonos[i]))?.id;
+      }
       ediciones.set(id, edicion);
     }
     else localStorage.removeItem(clave);
@@ -234,7 +287,11 @@ async function restaurar(app, estilo, lengua) {
 }
 
 async function iniciar() {
-  const {aplicaciones, fps, ingles:catalogoIngles} = await consultar('/api/estudio');
+  const {aplicaciones, fps, ingles:catalogoIngles, paletas:lista, paletaInicial, epocas:etiquetas} = await consultar('/api/estudio');
+  epocas = etiquetas;
+  paletas = new Map(lista.map(p => [p.id, p]));
+  const guardada = localStorage.getItem('atlas-paleta');
+  paletaActual = paletas.has(guardada) ? guardada : paletaInicial;
   ingles = catalogoIngles;
   const pendiente = JSON.parse(sessionStorage.getItem('atlas-trabajo') || 'null');
   const params = new URLSearchParams(location.search);

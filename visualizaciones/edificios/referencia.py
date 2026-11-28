@@ -5,11 +5,12 @@ from functools import lru_cache
 from io import BytesIO
 from pathlib import Path
 
+from atlas.paletas import ATLAS, Paleta
 from pyproj import Transformer
 
 from .catalogo import Descarga, adquirir
 from .edificios import cargar
-from .mapa import Plano, Vista, encuadrar
+from .mapa import ETIQUETAS, Plano, Vista, encuadrar
 
 
 # El navegador recibe imágenes, incluso cuando el municipio tiene miles de polígonos.
@@ -56,14 +57,15 @@ def preparar(ciudad: str, cache: Path) -> tuple[Referencia, Vista]:
     return Referencia(ciudad, datos, vista.limites, inv.epsg), vista
 
 
-def miniatura(vista: Vista) -> dict:
-    imagen = Plano(vista).avanzar(9999)
+def miniatura(vista: Vista, paleta: Paleta = ATLAS) -> dict:
+    imagen = Plano(vista, paleta).avanzar(9999)
     memoria = BytesIO()
     imagen.save(memoria, format="PNG", compress_level=2)
     return {
         "imagen": "data:image/png;base64," + base64.b64encode(memoria.getvalue()).decode("ascii"),
         "fechados": len(vista.anios),
         "limites": vista.limites,
+        "leyenda": dict(zip(ETIQUETAS, paleta.epocas)),
     }
 
 

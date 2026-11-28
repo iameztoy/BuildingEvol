@@ -64,6 +64,7 @@ function crearEditorCamara() {
           desde: anio('desde'),
           hasta: anio('hasta'),
           orientacion: id('orientacion').value,
+          paleta: paletaActual,
           acumulativo: id('acumulativo').checked,
           camara: valor(),
         }),
