@@ -8,21 +8,16 @@ from visualizaciones.edificios.edificios import poligonos
 from visualizaciones.edificios.mapa import LIMITES, Vista
 from .alturas import Volumenes
 
-COLORES = ("#C77C50", "#E4A56E", "#D6C7A3", "#8BB4C3", "#70CCB7")
-GRIS = "#64727C"
-
 
 @dataclass
 class Escena:
     vertices: np.ndarray  # (triángulos, 3, 3), este/norte/altura en metros locales
-    materiales: np.ndarray  # índice de época por triángulo; 5 = sin altura
+    materiales: np.ndarray  # índice de época por triángulo
     anios: np.ndarray
     ancho: float
 
 
-def crear(
-    vista: Vista, volumenes: Volumenes, fin: int, seleccion: set | None = None
-) -> Escena:
+def crear(vista: Vista, volumenes: Volumenes, fin: int) -> Escena:
     oeste, sur, este, norte = vista.limites
     origen = np.array([(oeste + este) / 2, (sur + norte) / 2])
     vertices, materiales, anios = [], [], []
@@ -32,10 +27,8 @@ def crear(
         materiales.append(np.full(len(v), material, np.uint8))
         anios.append(np.full(len(v), anio, np.int16))
 
-    def extruir(geom, h, anio, contexto):
-        material = np.searchsorted(LIMITES, anio, side="right") if h else 5
-        if contexto:
-            material = 6
+    def extruir(geom, h, anio):
+        material = np.searchsorted(LIMITES, anio, side="right")
         for pol in poligonos(geom):
             pol = shapely.orient_polygons(pol)
             techos = shapely.get_parts(shapely.constrained_delaunay_triangles(pol))
@@ -63,16 +56,15 @@ def crear(
     for ident, anio, geom in zip(vista.ids, vista.anios, vista.geometria):
         if anio > fin:
             break
-        contexto = seleccion is not None and ident not in seleccion
         partes = volumenes.partes.get(ident)
         if partes:
             for parte, h in partes:
-                extruir(parte, h, anio, contexto)
+                extruir(parte, h, anio)
             # La superficie sobre rasante sin una parte fechada y válida queda a nivel del suelo.
             resto = shapely.difference(geom, shapely.union_all([g for g, _ in partes]))
-            extruir(resto, 0, anio, contexto)
+            extruir(resto, 0, anio)
         else:
-            extruir(geom, volumenes.alturas.get(ident, 0), anio, contexto)
+            extruir(geom, volumenes.alturas.get(ident, 0), anio)
     return Escena(
         np.concatenate(vertices),
         np.concatenate(materiales),

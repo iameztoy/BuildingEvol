@@ -31,7 +31,7 @@ def chrome_local():
 
 
 @contextmanager
-def capturar(archivo, tr):
+def capturar(archivo, tr, tam=TAM):
     with sync_playwright() as p:
         ejecutable = chrome_local()
         # Un entorno sin Chrome obtiene el navegador gestionado y lo reutiliza en posteriores ediciones.
@@ -52,7 +52,7 @@ def capturar(archivo, tr):
             ) from exc
         try:
             pagina = navegador.new_page(
-                viewport={"width": TAM[0], "height": TAM[1]}, device_scale_factor=1
+                viewport={"width": tam[0], "height": tam[1]}, device_scale_factor=1
             )
             pagina.goto(archivo.resolve().as_uri() + "#export", wait_until="load")
             pagina.wait_for_function(

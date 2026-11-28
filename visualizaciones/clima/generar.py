@@ -7,7 +7,8 @@ from dataclasses import asdict
 from pathlib import Path
 from statistics import fmean
 
-from atlas.exportacion import FPS, TAM, guardar_edicion, secuencia, validar_fps
+from atlas.formato import dimensiones, en_columnas
+from atlas.exportacion import FPS, guardar_edicion, secuencia, validar_fps
 from atlas.idiomas import MESES, traductor
 from atlas.red import clave
 from .datos import obtener
@@ -38,11 +39,13 @@ def generar(
     fps: int = FPS,
     estilo: str = ESTILO_INICIAL,
     idioma: str = "es",
+    orientacion: str = "vertical",
     progreso=logging.info,
 ) -> Path:
     tr = traductor(idioma)
     validar_fps(fps)
     validar_estilo(estilo)
+    tam = dimensiones(orientacion)
     lugar, fuente, analisis = obtener(ciudad, cache, desde, hasta, lambda mensaje: progreso(tr(mensaje)))
     destino = salida or directorio_base / f"{clave(lugar.nombre)}-{lugar.ine}"
     serie = analisis["serie"]
@@ -52,6 +55,14 @@ def generar(
     def escribir(carpeta: Path) -> None:
         progreso(tr("Dibujando {estilo} y codificando el vídeo…").format(estilo=tr(ESTILOS[estilo])))
         lamina = LaminaPulso(nombre, analisis, idioma) if estilo == "pulso" else LaminaClima(nombre, analisis, idioma)
+        def componer(anio, mes=None):
+            imagen = lamina.dibujar(anio, mes)
+            if orientacion == "horizontal":
+                # Separar entre bloques de contenido, sin cortar ejes, títulos ni leyendas.
+                franjas = (389, 1195) if estilo == "pulso" else (392, 1289)
+                return en_columnas(imagen, *franjas)
+            return imagen
+
         pasos = []
         for fila in serie:
             meses = len(fila["temperaturas_c"])
@@ -59,7 +70,7 @@ def generar(
                 pasos.extend((fila["anio"], m) for m in range(1, meses + 1))
             else:
                 pasos.append((fila["anio"], 12))
-        secuencia(carpeta, lamina.dibujar(fin), lambda i: lamina.dibujar(*pasos[i]),
+        secuencia(carpeta, componer(fin), lambda i: componer(*pasos[i]),
                   0, len(pasos) - 1, segundos, fps=fps)
         meta = {
             "nombre": nombre,
@@ -81,7 +92,7 @@ def generar(
             "escala_color_c": [-3, 3],
             "segundos": segundos,
             "fps": fps,
-            "pixeles": TAM,
+            "pixeles": tam, "orientacion": orientacion,
         }
         comparacion = ""
         completos = [r for r in serie if r["media_anual_c"] is not None]

@@ -8,6 +8,7 @@ import imageio_ffmpeg
 from PIL import Image
 
 from atlas.exportacion import FPS, secuencia, validar_fps
+from atlas.formato import dimensiones
 
 
 class FrecuenciaVideo(unittest.TestCase):
@@ -20,9 +21,9 @@ class FrecuenciaVideo(unittest.TestCase):
 
     @patch("atlas.exportacion.TAM", (64, 96))
     def test_mp4_a_frecuencias_distintas(self):
-        portada = Image.new("RGB", (64, 96))
-        for fps in (1, 25, 60):
-            with self.subTest(fps=fps), tempfile.TemporaryDirectory() as tmp:
+        for fps, tam in [(1, (64, 96)), (25, (96, 64)), (60, (64, 96))]:
+            portada = Image.new("RGB", tam)
+            with self.subTest(fps=fps, tam=tam), tempfile.TemporaryDirectory() as tmp:
                 anios = []
                 def dibujar(anio):
                     anios.append(anio)
@@ -31,8 +32,19 @@ class FrecuenciaVideo(unittest.TestCase):
                 ruta = str(Path(tmp) / "timelapse.mp4")
                 lector = imageio_ffmpeg.read_frames(ruta)
                 try:
-                    self.assertEqual(next(lector)["fps"], fps)
+                    meta = next(lector)
+                    self.assertEqual(meta["fps"], fps)
+                    self.assertEqual(meta["size"], tam)
+                    with Image.open(Path(tmp) / "portada.jpg") as guardada:
+                        self.assertEqual(guardada.size, tam)
                 finally:
                     lector.close()
                 self.assertEqual(imageio_ffmpeg.count_frames_and_secs(ruta), (fps * 5, 5.0))
                 self.assertEqual((anios[0], anios[-1]), (1990, 2025))
+
+    def test_dimensiones_de_las_ediciones(self):
+        self.assertEqual(dimensiones("vertical"), (1080, 1920))
+        self.assertEqual(dimensiones("horizontal"), (1920, 1080))
+        for formato in (None, "", "cuadrado", True):
+            with self.subTest(formato=formato), self.assertRaises(ValueError):
+                dimensiones(formato)

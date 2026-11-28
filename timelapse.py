@@ -7,6 +7,7 @@ import zipfile
 from pathlib import Path
 
 import requests
+from atlas.formato import ORIENTACIONES
 from atlas.idiomas import IDIOMAS, mensaje_error, traductor
 from atlas.exportacion import FPS, FPS_MIN, FPS_MAX
 
@@ -17,10 +18,14 @@ def main() -> int:
     p = argparse.ArgumentParser(description=__doc__)
     p.add_argument("ciudad", help="municipio o código de cinco cifras (INE en Bizkaia y Gipuzkoa, catastral en la DGC)")
     p.add_argument("--idioma", "--language", choices=IDIOMAS, default="es", help="idioma de la edición / export language (es, en)")
+    p.add_argument("--orientacion", choices=ORIENTACIONES, default="vertical", help="vertical 9:16 u horizontal 16:9")
     p.add_argument("--fps", type=int, default=FPS, help=f"fotogramas por segundo ({FPS_MIN}–{FPS_MAX}, por defecto {FPS})")
     p.add_argument("--3d", dest="tres_d", action="store_true", help="genera el vídeo en perspectiva y el visor 3D")
     p.add_argument("--zoom-camara", choices=("acercar", "alejar", "fijo"))
     p.add_argument("--barrido", choices=("oeste-este", "este-oeste", "fijo"))
+    p.add_argument("--trayectoria", choices=("recorrido", "orbita-derecha", "orbita-izquierda", "fija"))
+    p.add_argument("--inicio-camara", nargs=5, type=float, metavar=("ESTE", "NORTE", "AZIMUT", "ELEVACION", "AUMENTO"),
+                   help="punto de mira relativo al centro en fracciones del ancho, ángulos en grados y factor de zoom")
     p.add_argument("--acumulativo", action="store_true", help="añade al gráfico de barras la curva de edificios acumulados")
     p.add_argument("--desde", type=int, help="año inicial, incluidos los edificios anteriores")
     p.add_argument("--hasta", type=int, help="año final inclusivo")
@@ -33,14 +38,15 @@ def main() -> int:
     logging.basicConfig(format="%(message)s", level=logging.INFO)
     try:
         op = Opciones(args.ciudad, args.desde, args.hasta, args.segundos,
-                      tuple(args.centro) if args.centro else None, args.ancho_km, fps=args.fps, acumulativo=args.acumulativo, idioma=args.idioma)
+                      tuple(args.centro) if args.centro else None, args.ancho_km, fps=args.fps, acumulativo=args.acumulativo, idioma=args.idioma, orientacion=args.orientacion)
         if args.tres_d:
-            from visualizaciones.edificios3d.camara import Camara
+            from visualizaciones.edificios3d.camara import Camara, Posicion
             from visualizaciones.edificios3d.generar import generar as generar_3d
-            salida = generar_3d(op, Camara(args.zoom_camara or "acercar", args.barrido or "oeste-este"), args.salida, args.cache)
+            salida = generar_3d(op, Camara(args.zoom_camara or "acercar", args.barrido or "oeste-este",
+                                           args.trayectoria or "recorrido", Posicion(*args.inicio_camara) if args.inicio_camara else None), args.salida, args.cache)
         else:
-            if args.zoom_camara or args.barrido:
-                p.error("--zoom-camara y --barrido requieren --3d")
+            if args.zoom_camara or args.barrido or args.trayectoria or args.inicio_camara:
+                p.error("Las opciones de cámara requieren --3d")
             salida = generar(op, args.salida, args.cache)
     except (ValueError, OSError, RuntimeError, requests.RequestException, sqlite3.Error, ET.ParseError, zipfile.BadZipFile) as exc:
         p.exit(1, traductor(args.idioma)("No se pudo generar el timelapse.") + " " + mensaje_error(str(exc), args.idioma) + "\n")

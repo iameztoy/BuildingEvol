@@ -1,4 +1,4 @@
-"""Ediciones atómicas y secuencias verticales compartidas por las visualizaciones."""
+"""Ediciones atómicas y secuencias de vídeo compartidas por las visualizaciones."""
 
 import os
 from collections.abc import Callable
@@ -6,11 +6,11 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 import imageio_ffmpeg
 from PIL import Image
+from .formato import TAM
 
 FPS = 30
 FPS_MIN = 1
 FPS_MAX = 120
-TAM = (1080, 1920)
 
 
 def validar_fps(fps: int) -> int:
@@ -36,13 +36,13 @@ def secuencia(
 ) -> None:
     """Compone un año por paso, conservando la portada y el cierre."""
     validar_fps(fps)
-    if portada.size != TAM or portada.mode != "RGB" or not 5 <= segundos <= 120 or primero > ultimo:
+    if portada.size not in (TAM, TAM[::-1]) or portada.mode != "RGB" or not 5 <= segundos <= 120 or primero > ultimo:
         raise ValueError("Dimensiones, periodo o duración de vídeo inválidos.")
     portada.save(carpeta / "portada.jpg", quality=95, subsampling=0)
     archivo = str(carpeta / "timelapse.mp4")
     escritor = imageio_ffmpeg.write_frames(
         archivo,
-        TAM,
+        portada.size,
         fps=fps,
         codec="libx264",
         pix_fmt_out="yuv420p",

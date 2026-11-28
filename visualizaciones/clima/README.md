@@ -2,6 +2,8 @@
 
 El selector **Estilo del vídeo** ofrece dos formas de leer la misma serie. Al cambiar de estilo puedes reproducir el ejemplo de Sevilla o recuperar tu última edición de ese estilo.
 
+Los dos estilos se exportan en vertical (9:16) o en apaisado (16:9) desde **Formato del vídeo**. En apaisado la figura principal ocupa la izquierda y los gráficos secundarios, las escalas y el crédito aparecen a la derecha.
+
 ## Calendario radial
 
 Un anillo por año, un sector por mes. Enero está arriba y el año transcurre en sentido horario. El anillo interior representa el primer año seleccionado. El borde exterior representa el último. El color de cada sector indica la anomalía mensual. Cuando el último año está abierto, sus sectores aparecen uno a uno y la cifra central muestra la anomalía del mes indicado. Al cerrar diciembre con datos de todo el año, la cifra central pasa a la anomalía anual y se añade un punto a la curva inferior.

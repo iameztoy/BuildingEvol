@@ -6,18 +6,36 @@ import html
 import json
 import re
 from pathlib import Path
+from dataclasses import asdict
 
 import numpy as np
 
 from atlas.estilo import FONT_DIR
-from visualizaciones.edificios.mapa import ETIQUETAS
-from .escena import COLORES, GRIS
+from visualizaciones.edificios.mapa import (
+    COLORES,
+    ETIQUETAS,
+    LIMITES,
+    anio_parcial,
+    limites_acumulados,
+    serie_acumulada,
+)
 
 WEB = Path(__file__).with_name("web")
 
 
 def guardar_visor(
-    carpeta, escena, vista, nombre, datos, inicio, fin, idioma, tr, metodo, camara
+    carpeta,
+    escena,
+    vista,
+    nombre,
+    datos,
+    inicio,
+    fin,
+    idioma,
+    tr,
+    metodo,
+    camara,
+    acumulativo=False,
 ):
     # Las coordenadas ya están en metros locales; el formato es little-endian.
     n = len(escena.vertices)
@@ -41,8 +59,11 @@ def guardar_visor(
             "Reiniciar vista",
             "Acercar",
             "Alejar",
-            "Sin altura",
+            "Total acumulado",
+            "Edificios del encuadre",
+            "AÑO DE CONSTRUCCIÓN",
             "Periodo",
+            "parcial",
             "Arrastra para girar. Mayús y arrastre para desplazar.",
             "La vista interactiva requiere WebGL 2. Puedes reproducir el vídeo en el estudio.",
         )
@@ -56,16 +77,34 @@ def guardar_visor(
         "centro": vista.centro_geo,
         "inicio": inicio,
         "fin": fin,
+        "finParcial": anio_parcial(fin, datos.edicion),
+        "altoZona": vista.limites[3] - vista.limites[1],
         "zoom": camara.zoom,
         "barrido": camara.barrido,
         "idioma": idioma,
         "textos": texto,
-        "colores": [*COLORES, GRIS, "#485763"],
+        "colores": COLORES,
+        "limitesEpoca": LIMITES,
+        "camara": asdict(camara),
         "etiquetas": list(map(tr, ETIQUETAS)),
-        "sinAltura": bool(np.any(escena.materiales == 5)),
     }
-    malla = base64.b64encode(gzip.compress(paquete.tobytes(), compresslevel=4, mtime=0)).decode()
-    empaquetar(carpeta, config, malla, nombre, datos.fuente.credito, datos.edicion, tr, tr(metodo))
+    if acumulativo:
+        acumulados = serie_acumulada(vista.anios, inicio, fin)
+        config["acumulado"] = acumulados
+        config["ejeAcumulado"] = limites_acumulados(acumulados[0], acumulados[-1])
+    malla = base64.b64encode(
+        gzip.compress(paquete.tobytes(), compresslevel=4, mtime=0)
+    ).decode()
+    empaquetar(
+        carpeta,
+        config,
+        malla,
+        nombre,
+        datos.fuente.credito,
+        datos.edicion,
+        tr,
+        tr(metodo),
+    )
 
 
 def empaquetar(carpeta, config, malla, nombre, credito, edicion, tr, metodo):

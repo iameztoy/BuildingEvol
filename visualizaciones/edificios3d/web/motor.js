@@ -2,7 +2,8 @@
 const T = AtlasThree;
 const el = (id) => document.getElementById(id);
 const tr = (text) => cfg.textos[text] || text;
-const capture = location.hash === '#export';
+const editor = document.body.hasAttribute('data-editor');
+const capture = location.hash === '#export' || editor;
 document.body.classList.toggle('captura', capture);
 document.querySelectorAll('[data-t]').forEach((e) => (e.textContent = tr(e.dataset.t)));
 document.querySelectorAll('[data-aria]').forEach((e) => e.setAttribute('aria-label', tr(e.dataset.aria)));
@@ -84,7 +85,7 @@ async function iniciar() {
     const z0 = floats[i * 4 + 2],
       z1 = floats[i * 4 + 6],
       z2 = floats[i * 4 + 10];
-    if (bytes[i * 16 + 12] !== 6 && top > 0 && z0 === 0 && z1 === top && z2 === top) {
+    if (top > 0 && z0 === 0 && z1 === top && z2 === top) {
       for (const j of [i + 1, i + 2]) {
         outline[lineOffset++] = points[j * 3];
         outline[lineOffset++] = top + 0.045;
@@ -181,18 +182,38 @@ async function iniciar() {
   ground.position.y = -Math.max(0.04, cfg.ancho * 0.000035);
   ground.receiveShadow = true;
   scene.add(ground);
+  if (cfg.detalle) {
+    const x = cfg.ancho / 2,
+      z = cfg.altoZona / 2,
+      y = 0.08;
+    const perimetro = new T.BufferGeometry();
+    perimetro.setAttribute(
+      'position',
+      new T.BufferAttribute(
+        new Float32Array([-x, y, -z, x, y, -z, x, y, -z, x, y, z, x, y, z, -x, y, z, -x, y, z, -x, y, -z]),
+        3,
+      ),
+    );
+    scene.add(
+      new T.LineSegments(
+        perimetro,
+        new T.LineBasicMaterial({ color: 0xfff3d7, transparent: true, opacity: 0.85 }),
+      ),
+    );
+  }
 
   const [lon, lat] = cfg.centro;
   const coord = (v, p, n) => Math.abs(v).toFixed(3) + '° ' + (v < 0 ? n : p);
   el('coord').textContent = coord(lat, 'N', 'S') + '  /  ' + coord(lon, 'E', cfg.idioma === 'en' ? 'W' : 'O');
   el('ini').textContent = cfg.inicio;
-  el('fin').textContent = cfg.fin;
+  el('fin').textContent = cfg.fin + (cfg.finParcial ? ' · ' + tr('parcial') : '');
   const slider = el('anio');
   slider.min = cfg.inicio;
   slider.max = cfg.fin;
   const legend = el('leyenda');
   const labels = [...cfg.etiquetas];
-  if (cfg.sinAltura) labels.push(tr('Sin altura'));
+  el('cuenta-etiqueta').textContent = tr(cfg.detalle ? 'Edificios del encuadre' : 'Edificios hasta ese año');
+  el('curva-panel').hidden = !cfg.acumulado;
   labels.forEach((value, i) => {
     const span = document.createElement('span'),
       dot = document.createElement('i');
@@ -209,25 +230,30 @@ async function iniciar() {
     animation = 0,
     drag;
   function reset() {
-    yaw = radians(29);
-    pitch = radians(32);
-    zoom = 1;
-    east = 0;
-    north = 0;
+    situar(poseRecorrido(0));
   }
-  reset();
   const years = cfg.serie.map((v) => v[0]);
   let sum = 0;
   const totals = cfg.serie.map((v) => (sum += v[1]));
   const duration = cfg.fin - cfg.inicio + 1;
   const step = duration <= 60 ? 1 : duration <= 350 ? 5 : duration <= 800 ? 10 : Math.ceil(duration / 65);
-  const firstBin = Math.floor(cfg.inicio / step) * step;
-  const bins = Math.floor((cfg.fin - firstBin) / step) + 1;
-  const full = new Array(bins).fill(0);
-  for (const [y, n] of cfg.serie) {
-    if (y >= cfg.inicio) full[Math.floor((y - firstBin) / step)] += n;
-  }
-  const highest = Math.max(...full, 1);
+  const limites = new Set([cfg.inicio, cfg.fin + 1]);
+  for (let y = Math.floor(cfg.inicio / step) * step + step; y <= cfg.fin; y += step) limites.add(y);
+  for (const y of cfg.limitesEpoca) if (y > cfg.inicio && y <= cfg.fin) limites.add(y);
+  const bordes = Array.from(limites).sort((a, b) => a - b);
+  const totalHasta = (y) => totals[upperBound(years, y) - 1] || 0;
+  const barras = bordes.slice(0, -1).map((a, i) => {
+    const b = bordes[i + 1],
+      antes = totalHasta(a - 1);
+    return {
+      a,
+      b,
+      antes,
+      cuenta: totalHasta(b - 1) - antes,
+      color: cfg.colores[upperBound(cfg.limitesEpoca, a)],
+    };
+  });
+  const highest = Math.max(1, ...barras.map((barra) => barra.cuenta));
   const span =
     cfg.idioma === 'en'
       ? 'Buildings per ' + step + '-year period'
@@ -240,26 +266,53 @@ async function iniciar() {
       w = graph.width,
       h = graph.height;
     ctx.clearRect(0, 0, w, h);
-    const binWidth = w / bins,
-      past = new Array(bins).fill(0);
-    for (const [y, n] of cfg.serie) {
-      if (y >= cfg.inicio && y <= year) past[Math.floor((y - firstBin) / step)] += n;
-    }
-    for (let i = 0; i < bins; i++) {
-      const y = firstBin + (i + 0.5) * step;
-      const era = [1900, 1940, 1970, 2000].filter((c) => y >= c).length;
+    const xAnio = (y) => ((y - cfg.inicio) / duration) * w;
+    for (const barra of barras) {
+      const x = xAnio(barra.a),
+        ancho = xAnio(barra.b) - x;
       const bar = (n, fill) => {
-        if (!n) return;
-        const bh = Math.max(1, (n / highest) * (h - 5));
+        if (n <= 0) return;
+        const alto = Math.max(1, (n / highest) * (h - 5));
         ctx.fillStyle = fill;
-        ctx.fillRect(i * binWidth, h - bh, Math.max(1, binWidth * 0.82), bh);
+        ctx.fillRect(x, h - alto, Math.max(1, ancho * 0.82), alto);
       };
-      bar(full[i], '#45545b');
-      bar(past[i], cfg.colores[era]);
+      bar(barra.cuenta, '#45545b');
+      bar(totalHasta(Math.min(year, barra.b - 1)) - barra.antes, barra.color);
     }
-    const x = clamp(((year - firstBin + 0.5) / (bins * step)) * w, 1, w - 1);
+    const cursor = clamp(xAnio(year + 0.5), 1, w - 1);
     ctx.fillStyle = '#ffe1ad';
-    ctx.fillRect(x - 1, 0, 2, h);
+    ctx.fillRect(cursor - 1, 0, 2, h);
+    if (cfg.acumulado) {
+      const linea = el('curva'),
+        g = linea.getContext('2d'),
+        alto = linea.height;
+      const [min, max] = cfg.ejeAcumulado;
+      const y = (n) => alto - 4 - ((n - min) / (max - min)) * (alto - 8);
+      const x = (i) => ((i + 0.5) / duration) * linea.width;
+      g.clearRect(0, 0, linea.width, alto);
+      g.strokeStyle = '#768a91';
+      g.lineWidth = 1;
+      g.beginPath();
+      g.moveTo(0, alto - 1);
+      g.lineTo(linea.width, alto - 1);
+      g.stroke();
+      g.beginPath();
+      g.moveTo(x(0), y(cfg.acumulado[0]));
+      for (let i = 1; i <= year - cfg.inicio; i++) g.lineTo(x(i), y(cfg.acumulado[i]));
+      g.strokeStyle = '#ffe1ad';
+      g.lineWidth = Math.max(2, alto * 0.045);
+      g.stroke();
+      g.beginPath();
+      g.arc(
+        x(year - cfg.inicio),
+        y(cfg.acumulado[year - cfg.inicio]),
+        Math.max(2, alto * 0.05),
+        0,
+        2 * Math.PI,
+      );
+      g.fillStyle = '#ffe1ad';
+      g.fill();
+    }
   }
   function render() {
     const w = frame.clientWidth,
@@ -298,15 +351,45 @@ async function iniciar() {
     el('cantidad').textContent = fmt.format(totals[upperBound(years, year) - 1] || 0);
     if (previous !== year) chart();
   }
-  function film(t) {
-    const a = smooth(t) - 0.5;
-    const sign = cfg.barrido === 'oeste-este' ? 1 : cfg.barrido === 'este-oeste' ? -1 : 0;
-    const dz = cfg.zoom === 'acercar' ? 1 : cfg.zoom === 'alejar' ? -1 : 0;
-    yaw = radians(29 + sign * 5 * a);
-    pitch = radians(32);
-    zoom = 1 + dz * 0.18 * a;
-    east = sign * 0.085 * cfg.ancho * a;
-    north = 0;
+  function posicion() {
+    const grados = (r) => (r * 180) / Math.PI;
+    return {
+      este: east / cfg.ancho,
+      norte: north / cfg.ancho,
+      azimut: (((grados(yaw) % 360) + 540) % 360) - 180,
+      elevacion: grados(pitch),
+      aumento: zoom,
+    };
+  }
+  function situar(p) {
+    yaw = radians(p.azimut);
+    pitch = radians(p.elevacion);
+    zoom = p.aumento;
+    east = p.este * cfg.ancho;
+    north = p.norte * cfg.ancho;
+  }
+  function poseRecorrido(t, inicio = cfg.camara.inicio) {
+    const avance = smooth(t);
+    const modo = cfg.camara.trayectoria;
+    const pan = modo === 'recorrido' ? { 'oeste-este': 1, 'este-oeste': -1, fijo: 0 }[cfg.barrido] : 0;
+    const dz = modo === 'fija' ? 0 : { acercar: 1, alejar: -1, fijo: 0 }[cfg.zoom];
+    const giro = modo === 'orbita-derecha' ? 16 : modo === 'orbita-izquierda' ? -16 : 5 * pan;
+    const base = inicio || {
+      azimut: 29 - giro / 2,
+      elevacion: 32,
+      aumento: 1 - dz * 0.09,
+      este: -pan * 0.0425,
+      norte: 0,
+    };
+    return {
+      ...base,
+      azimut: base.azimut + giro * avance,
+      este: base.este + pan * 0.085 * avance,
+      aumento: base.aumento * (1 + (dz * 0.18 * avance) / (1 - dz * 0.09)),
+    };
+  }
+  function film(t, inicio = cfg.camara.inicio) {
+    situar(poseRecorrido(t, inicio));
     showYear(cfg.inicio + Math.floor((cfg.fin - cfg.inicio) * t + 0.0000001));
     render();
   }
@@ -314,13 +397,22 @@ async function iniciar() {
     const w = frame.clientWidth,
       h = frame.clientHeight;
     const scale = Math.min(w / 1080, h / 1370);
-    document.documentElement.style.setProperty('--u', Math.max(capture ? 0.75 : 0.57, scale) + 'px');
+    document.documentElement.style.setProperty(
+      '--u',
+      Math.max(editor ? 0 : capture ? 0.75 : 0.57, scale) + 'px',
+    );
     renderer.setPixelRatio(capture ? 1 : Math.min(devicePixelRatio, 2));
     renderer.setSize(w, h, false);
     const hist = el('hist'),
       pr = Math.min(devicePixelRatio, 2);
     hist.width = Math.max(1, Math.round(hist.clientWidth * pr));
     hist.height = Math.max(1, Math.round(hist.clientHeight * pr));
+    if (cfg.acumulado) {
+      const curva = el('curva');
+      curva.width = hist.width;
+      curva.height = Math.max(1, Math.round(curva.clientHeight * pr));
+      el('rango-curva').textContent = cfg.ejeAcumulado.map((n) => fmt.format(n)).join(' – ');
+    }
     chart();
     render();
   }
@@ -363,6 +455,7 @@ async function iniciar() {
     reset();
     render();
   };
+  let herramienta = 'girar';
   canvas.onpointerdown = (e) => {
     stop();
     canvas.setPointerCapture(e.pointerId);
@@ -373,10 +466,14 @@ async function iniciar() {
     const dx = e.clientX - drag[0],
       dy = e.clientY - drag[1];
     drag = [e.clientX, e.clientY];
-    if (e.shiftKey) {
+    if (e.shiftKey || (editor && herramienta === 'mover')) {
       const m = cfg.ancho / (zoom * frame.clientWidth);
       east += (-dx * Math.cos(yaw) - dy * Math.sin(yaw)) * m;
       north += (-dx * Math.sin(yaw) + dy * Math.cos(yaw)) * m;
+      if (editor) {
+        east = clamp(east, -cfg.ancho, cfg.ancho);
+        north = clamp(north, -cfg.ancho, cfg.ancho);
+      }
     } else {
       yaw -= dx * 0.006;
       pitch = clamp(pitch + dy * 0.005, 0.18, 1.48);
@@ -398,14 +495,42 @@ async function iniciar() {
     if (!['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown'].includes(e.key)) return;
     e.preventDefault();
     stop();
-    yaw += e.key === 'ArrowLeft' ? -0.09 : e.key === 'ArrowRight' ? 0.09 : 0;
-    pitch = clamp(pitch + (e.key === 'ArrowUp' ? 0.07 : e.key === 'ArrowDown' ? -0.07 : 0), 0.18, 1.48);
+    const dx = Number(e.key === 'ArrowRight') - Number(e.key === 'ArrowLeft');
+    const dy = Number(e.key === 'ArrowUp') - Number(e.key === 'ArrowDown');
+    if (editor && herramienta === 'mover') {
+      const paso = (cfg.ancho * 0.035) / zoom;
+      east = clamp(east + paso * (dx * Math.cos(yaw) - dy * Math.sin(yaw)), -cfg.ancho, cfg.ancho);
+      north = clamp(north + paso * (dx * Math.sin(yaw) + dy * Math.cos(yaw)), -cfg.ancho, cfg.ancho);
+    } else {
+      yaw += dx * 0.09;
+      pitch = clamp(pitch + dy * 0.07, 0.18, 1.48);
+    }
     render();
   };
   await document.fonts.ready;
   renderer.shadowMap.needsUpdate = true;
+  situar(poseRecorrido(0));
   showYear(cfg.fin);
   resize();
+  if (editor) {
+    window.editorCamara = {
+      leer: posicion,
+      situar(p) {
+        situar(p || poseRecorrido(0));
+        showYear(cfg.fin);
+        render();
+      },
+      recorrer(t, p) {
+        situar(poseRecorrido(t, p));
+        render();
+      },
+      herramienta(tipo) {
+        herramienta = tipo;
+      },
+      zoom: scale,
+    };
+    parent.postMessage('atlas-camara-lista', location.origin === 'null' ? '*' : location.origin);
+  }
   new ResizeObserver(resize).observe(frame);
   window.atlasFilm = film;
 }
@@ -413,4 +538,5 @@ iniciar().catch((e) => {
   el('error').hidden = false;
   el('error').textContent = tr(errorText);
   window.atlasError = String(e);
+  if (editor) parent.postMessage('atlas-camara-error', '*');
 });

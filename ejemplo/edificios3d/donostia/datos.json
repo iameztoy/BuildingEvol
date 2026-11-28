@@ -1,7 +1,8 @@
 {
   "motor": "Three.js r180 · WebGL 2",
-  "representacion": "La iluminación y la textura de las fachadas son recursos gráficos. El entorno en gris oscuro sitúa el encuadre y queda fuera del recuento.",
+  "representacion": "El color indica el año de construcción. Los gráficos cuentan los edificios del encuadre elegido. La escena incluye también los edificios fechados del entorno. La iluminación y las fachadas son ilustrativas.",
   "partes_con_altura": 0,
+  "fechados_entorno_fuera_del_recuento": 1424,
   "nombre": "Donostia/San Sebastián",
   "idioma": "es",
   "municipio": {
@@ -22,7 +23,8 @@
     "ancho_km": 1.35,
     "fps": 24,
     "acumulativo": false,
-    "idioma": "es"
+    "idioma": "es",
+    "orientacion": "vertical"
   },
   "desde": 1850,
   "hasta": 2025,
@@ -32,9 +34,18 @@
     1080,
     1920
   ],
+  "orientacion": "vertical",
   "camara": {
     "zoom": "acercar",
-    "barrido": "oeste-este"
+    "barrido": "oeste-este",
+    "trayectoria": "orbita-derecha",
+    "inicio": {
+      "este": -0.05,
+      "norte": 0.04,
+      "azimut": 19,
+      "elevacion": 34,
+      "aumento": 1.05
+    }
   },
   "proyeccion_camara": "perspectiva",
   "crs": "EPSG:25830",
@@ -229,11 +240,10 @@
   "encuadre_sin_anio": 67,
   "recuento_al_final": 1548,
   "leyenda": {
-    "Antes de 1900": "#C77C50",
-    "1900–1939": "#E4A56E",
-    "1940–1969": "#D6C7A3",
-    "1970–1999": "#8BB4C3",
-    "Desde 2000": "#70CCB7",
-    "Sin altura": "#64727C"
+    "Antes de 1900": "#FFD592",
+    "1900–1939": "#F39975",
+    "1940–1969": "#CFACD6",
+    "1970–1999": "#90B6E4",
+    "Desde 2000": "#68D8CC"
   }
 }

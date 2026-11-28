@@ -1,16 +1,21 @@
 # Atlas urbano
 
-Estudio local para generar visualizaciones verticales a partir del nombre de un municipio español. Incluye tres aplicaciones.
+Estudio local para generar vídeos verticales (1080 × 1920) o apaisados (1920 × 1080) a partir del nombre de un municipio español. Incluye tres aplicaciones.
 
 | Aplicación | Qué muestra | Ejemplo |
 | --- | --- | --- |
 | Edificios | La aparición de las huellas actuales según el año registrado por la fuente oficial del municipio. | [Barcelona, 1850–2026](ejemplo/barcelona/timelapse.mp4) · [Bilbao con curva acumulada, 2006–2025](ejemplo/edificios/bilbao-acumulado/timelapse.mp4) |
-| Edificios 3D | Altura, época de construcción y movimiento de cámara. | [Eixample, 1870–2025](ejemplo/edificios3d/eixample/timelapse.mp4) · [Centro de Donostia, 1850–2025](ejemplo/edificios3d/donostia/timelapse.mp4) · [Ejemplo en inglés](ejemplo/edificios3d/donostia-en/timelapse.mp4) |
+| Edificios 3D | Altura, época de construcción y movimiento de cámara. | [Eixample en apaisado con curva acumulada, 1870–2025](ejemplo/edificios3d/eixample/timelapse.mp4) · [Centro de Donostia, 1850–2025](ejemplo/edificios3d/donostia/timelapse.mp4) · [Ejemplo en inglés](ejemplo/edificios3d/donostia-en/timelapse.mp4) |
 | Clima | Dos lecturas de la temperatura de Sevilla, de enero de 1981 a octubre de 2026. | [Calendario radial](ejemplo/clima/sevilla/timelapse.mp4) · [Pulso estacional](ejemplo/clima/sevilla-pulso/timelapse.mp4) |
 
 ## Recorrido en 3D
 
-Elige **Edificios 3D**, escribe el municipio y selecciona el barrio con **Elegir zona en el mapa**. En **Cámara del vídeo** puedes combinar acercamiento, alejamiento o zoom fijo con un desplazamiento suave hacia el este, hacia el oeste o sin desplazamiento. **Generar vídeo** crea un MP4 vertical y una escena que puedes girar, ampliar o reproducir año a año desde **Explorar en 3D**. El archivo `escena.html` también se puede abrir directamente en un navegador moderno con WebGL 2. El visor y el vídeo utilizan la misma escena Three.js con materiales, sombras proyectadas y cámara en perspectiva. El exportador usa Chrome o Chromium local. Si no lo encuentra, la primera exportación descarga Chromium mediante Playwright.
+1. Elige **Edificios 3D**, escribe el municipio y, si quieres trabajar con un barrio, pulsa **Elegir zona en el mapa**. Este recuadro delimita los edificios que cuentan para el histograma y la curva.
+2. Elige el formato del vídeo. En **Cámara del vídeo** puedes usar el recorrido suave con barrido hacia el este u oeste, orbitar hacia la derecha o la izquierda, o dejar la cámara fija. El recorrido y las órbitas admiten acercamiento, alejamiento o zoom constante.
+3. Pulsa **Elegir vista inicial en 3D**. Arrastra para girar e inclinar, usa **Mover el centro** para apuntar a otra manzana y ajusta el zoom con **+** y **−**. También puedes usar las flechas con el mapa enfocado. La vista previa muestra el inventario al final del periodo para que puedas reconocer los edificios. Pulsa **Probar movimiento** y después **Usar esta vista inicial** para guardar el punto de partida.
+4. Activa **Incluir curva acumulada** si quieres seguir el total año a año. **Generar vídeo** crea el MP4 y la escena que puedes girar, ampliar o reproducir desde **Explorar en 3D**.
+
+El archivo `escena.html` se abre directamente en un navegador con WebGL 2. El visor y el vídeo utilizan la misma escena Three.js con materiales, sombras y cámara en perspectiva. La exportación usa Chrome o Chromium local. Si hace falta, la primera exportación descarga Chromium mediante Playwright.
 
 | Cobertura | Altura utilizada |
 | --- | --- |
@@ -18,9 +23,9 @@ Elige **Edificios 3D**, escribe el municipio y selecciona el barrio con **Elegir
 | Bizkaia | Número de plantas sobre rasante del edificio multiplicado por 3 m. [Catálogo foral INSPIRE BU](https://apli.bizkaia.eus/apps/Danok/INSPIRE/buildings.xml) |
 | Catastro estatal | Se conserva el polígono de cada parte catastral con sus patios y retranqueos. Su número de plantas sobre rasante se multiplica por 3 m. [Especificación de la DGC](https://www.catastro.hacienda.gob.es/webinspire/documentos/Conjuntos%20de%20datos.pdf) |
 
-El histograma agrupa los edificios del encuadre por año o por intervalos de varios años según la duración de la serie. Una línea señala el año del fotograma. Las manzanas circundantes en gris oscuro aportan contexto y quedan fuera del recuento. La textura de las fachadas y la posición del sol son decisiones gráficas.
+El histograma agrupa los edificios del encuadre por año o por intervalos de varios años según la duración de la serie. Una línea señala el año del fotograma. La curva opcional incluye las huellas anteriores al primer año. Las cinco épocas de la leyenda son las mismas que en Edificios 2D. En una vista de barrio, un perímetro en el suelo señala la zona del recuento. Las manzanas circundantes también toman el color de su época. La textura de las fachadas y la posición del sol son decisiones gráficas.
 
-La cronología muestra las edificaciones que sobreviven en el inventario. Sus volúmenes tienen cubierta plana y arrancan de un plano horizontal. Las huellas fechadas sin altura aparecen en gris sobre el suelo. Las que carecen de año quedan fuera del recorrido. La ficha JSON registra ambos recuentos, la procedencia, la edición y los parámetros de la cámara.
+La cronología muestra las edificaciones que sobreviven en el inventario. Sus volúmenes tienen cubierta plana y arrancan de un plano horizontal. Las huellas y partes fechadas sin altura conservan el color de su época y aparecen a ras de suelo. Las que carecen de año quedan fuera del recorrido. La ficha JSON recoge los recuentos, las fuentes, la orientación y la cámara. El acumulado cuenta edificios del inventario actual, con independencia del número de viviendas que contengan.
 
 ## Idioma de la edición
 
@@ -34,9 +39,9 @@ Ejemplos en inglés · [Barcelona](ejemplo/barcelona-en/timelapse.mp4) · [Bilba
 
 Descarga o clona el repositorio. En macOS haz doble clic en **Abrir Atlas.command**. El lanzador prepara las dependencias la primera vez, abre el navegador y reutiliza el estudio si ya está funcionando. Para iniciarlo desde la terminal ejecuta `python3 iniciar.py` dentro del proyecto. Requiere Python 3.11 o superior. En Windows se puede usar `py -3.11 iniciar.py`.
 
-1. Abre [el estudio](http://127.0.0.1:8765), elige **Edificios**, **Edificios 3D** o **Clima** y escribe la ciudad. Elige los **fotogramas por segundo** (cualquier entero de 1 a 120, inicialmente 30). La elección se conserva al cambiar de visualización. El periodo se calcula automáticamente y puede cambiarse en **Ajustar el periodo**.
+1. Abre [el estudio](http://127.0.0.1:8765), elige **Edificios**, **Edificios 3D** o **Clima** y escribe la ciudad. Elige los **fotogramas por segundo** (cualquier entero de 1 a 120, inicialmente 30). En **Formato del vídeo** elige **Vertical · 9:16** (predeterminado) o **Apaisado · 16:9**. Ambos ajustes se conservan al cambiar de visualización. El periodo se calcula automáticamente y puede cambiarse en **Ajustar el periodo**.
 2. En **Edificios** y **Edificios 3D**, puedes pulsar **Elegir zona en el mapa**. Haz doble clic sobre el barrio o usa **+** y arrastra el mapa. **Callejero** muestra nombres de calles para orientarte. Pulsa **Usar este encuadre** para guardar la selección. **Quitar zoom** recupera el municipio completo.
-3. Para comparar el ritmo de construcción, marca **Incluir curva acumulada** en Edificios. Puedes acotar los años desde **Ajustar el periodo**.
+3. Para comparar el ritmo de construcción, marca **Incluir curva acumulada** en **Edificios** o **Edificios 3D**. Puedes acotar los años desde **Ajustar el periodo**.
 4. En **Clima**, elige **Calendario radial** o **Pulso estacional** en **Estilo del vídeo**. Puedes reproducir el ejemplo de cada estilo antes de generar tu edición. Pulsa **Generar vídeo**. El estudio localiza el municipio, obtiene la fuente, valida los datos y muestra el progreso. Puedes recargar la pestaña durante el proceso.
 5. Reproduce el resultado y descarga el MP4, la portada JPG, el texto de publicación o la ficha JSON. Clima incluye también la respuesta original de NASA. Los archivos quedan en la carpeta de cada aplicación dentro de `salidas/`. Cada ejecución crea su propia carpeta. El estudio permite volver a la última edición de cada aplicación desde el mismo navegador.
 
@@ -75,18 +80,18 @@ En **Edificios**, escribe el municipio y pulsa **Generar vídeo**. Puedes añadi
 | `estudio/` y `estudio.py` | Interfaz única, tareas en segundo plano y servicio local de descargas. |
 | `ejemplo/`, `salidas/` y `.atlas-cache/` | Ejemplos incluidos, resultados personales y descargas de trabajo, respectivamente. |
 
-Para añadir una visualización por ciudad, crea su carpeta bajo `visualizaciones/` y regístrala en `APLICACIONES`. La función registrada recibe ciudad, años opcionales, una función para informar del progreso, el entero `fps` y el argumento de palabra clave `idioma` (`es` o `en`). Usa el catálogo de traducciones de `atlas/` en las láminas y registra el idioma en la ficha. Coloca el ejemplo inglés junto al castellano, en una carpeta con el sufijo `-en`. Pásalo a `atlas.exportacion.secuencia(..., fps=fps)` y guárdalo en la ficha del vídeo. Usa un nombre de carpeta con letras minúsculas ASCII, dígitos, guiones o guiones bajos. Devuelve la ruta de una edición terminada con `timelapse.mp4`, `portada.jpg`, `publicacion.txt` y `datos.json`. La ficha de datos debe incluir `nombre`, `desde`, `hasta`, `segundos` y `fps`. La nueva ficha alimenta el selector, la vista previa y las descargas de la interfaz.
+Para añadir una visualización por ciudad, crea su carpeta bajo `visualizaciones/` y regístrala en `APLICACIONES`. La función registrada recibe ciudad, años opcionales, una función para informar del progreso, el entero `fps` y los argumentos de palabra clave `idioma` (`es` o `en`) y `orientacion` (`vertical` por defecto u `horizontal`). Usa el catálogo de traducciones de `atlas/` en las láminas y registra el idioma en la ficha. Coloca el ejemplo inglés junto al castellano, en una carpeta con el sufijo `-en`. Usa `atlas.formato.dimensiones(orientacion)` para el tamaño de la portada y de cada fotograma, pasa los fps a `atlas.exportacion.secuencia(..., fps=fps)` y registra la orientación y las dimensiones en la ficha del vídeo. Usa un nombre de carpeta con letras minúsculas ASCII, dígitos, guiones o guiones bajos. Devuelve la ruta de una edición terminada con `timelapse.mp4`, `portada.jpg`, `publicacion.txt` y `datos.json`. La ficha de datos debe incluir `nombre`, `desde`, `hasta`, `segundos` y `fps`. La nueva ficha alimenta el selector, la vista previa y las descargas de la interfaz.
 
 ## Terminal y pruebas
 
 ```sh
-.venv/bin/python timelapse.py Donostia --3d --centro -1.979 43.3215 --ancho-km 1.35 --desde 1850 --hasta 2025 --fps 24 --segundos 12 --zoom-camara acercar --barrido oeste-este
+.venv/bin/python timelapse.py Donostia --3d --centro -1.979 43.3215 --ancho-km 1.35 --desde 1850 --hasta 2025 --fps 24 --segundos 12 --trayectoria orbita-derecha --inicio-camara -0.05 0.04 19 34 1.05
 .venv/bin/python timelapse.py Valencia --fps 24 --idioma en
 .venv/bin/python timelapse.py "San Sebastián" --fps 30
-.venv/bin/python timelapse.py Bilbao --desde 2006 --hasta 2025 --acumulativo
+.venv/bin/python timelapse.py Bilbao --orientacion horizontal --desde 2006 --hasta 2025 --acumulativo
 .venv/bin/python timelapse.py Barcelona --desde 1850 --centro 2.165 41.3898 --ancho-km 4.9
 .venv/bin/python -m visualizaciones.clima "Sevilla" --fps 60
-.venv/bin/python -m visualizaciones.clima "Sevilla" --estilo pulso --fps 30 --language en
+.venv/bin/python -m visualizaciones.clima "Sevilla" --estilo pulso --fps 30 --language en --orientacion horizontal
 .venv/bin/python -m visualizaciones.clima "Mieres, Asturias" --desde 2000 --hasta 2020
 .venv/bin/python -m unittest discover -s tests -v
 ```

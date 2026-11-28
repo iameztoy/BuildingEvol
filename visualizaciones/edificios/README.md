@@ -39,6 +39,6 @@ El mapa usa una proyección métrica. La escala, la orientación y el encuadre p
 ## Fuentes y referencias
 
 - Las descargas de la DGC se publican por delegación y municipio. [Portal INSPIRE del Catastro](https://www.catastro.hacienda.gob.es/webinspire/index.html) · [Índice ATOM de edificios](https://www.catastro.hacienda.gob.es/INSPIRE/buildings/ES.SDGC.BU.atom.xml)
-- El punto de partida conceptual fue la animación de polígonos fechados de shapefile2gif. El nuevo flujo lee las descargas oficiales y genera una edición vertical. [Proyecto de referencia](https://github.com/iameztoy/shapefile2gif)
+- El punto de partida conceptual fue la animación de polígonos fechados de shapefile2gif. El nuevo flujo lee las descargas oficiales y genera ediciones verticales o apaisadas. [Proyecto de referencia](https://github.com/iameztoy/shapefile2gif)
 - Los tipos Instrument Serif, Barlow y Barlow Condensed se incluyen con sus licencias OFL en `assets/fonts/`. [Google Fonts](https://github.com/google/fonts)
 

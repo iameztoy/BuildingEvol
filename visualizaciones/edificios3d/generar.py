@@ -1,40 +1,65 @@
-"""Generación de vídeo vertical y escena 3D interactiva para el mismo encuadre."""
+"""Generación de vídeo y escena 3D interactiva para el mismo encuadre."""
 
 import json
 import logging
-from dataclasses import replace
 from collections import Counter
-from dataclasses import asdict
+from dataclasses import asdict, dataclass, replace
 from pathlib import Path
 
-from atlas.exportacion import TAM, guardar_edicion, pasos_animados, secuencia
+from atlas.formato import dimensiones
+from atlas.exportacion import guardar_edicion, pasos_animados, secuencia
 from atlas.idiomas import traductor
 from atlas.red import clave
-from visualizaciones.edificios.catalogo import adquirir
+from visualizaciones.edificios.catalogo import Descarga, adquirir
 from visualizaciones.edificios.edificios import cargar
 from visualizaciones.edificios.fuentes import DGC, GIPUZKOA
 from visualizaciones.edificios.generar import Opciones, periodo, validar
-from visualizaciones.edificios.mapa import ETIQUETAS, encuadrar
+from visualizaciones.edificios.mapa import (
+    COLORES,
+    ETIQUETAS,
+    Vista,
+    encuadrar,
+    serie_acumulada,
+)
 from .alturas import METODOS, METROS_PLANTA, leer_volumenes
 from .camara import Camara
-from .escena import COLORES, GRIS, crear
+from .escena import Escena, crear
 from .lamina import capturar
 from .visor import guardar_visor
 
 
-def generar(
-    op: Opciones,
-    camara: Camara = Camara(),
-    salida: Path | None = None,
-    cache: Path = Path(".atlas-cache"),
-    directorio_base: Path = Path("salidas/edificios3d"),
-    progreso=logging.info,
-    preparado=None,
-) -> Path:
+@dataclass
+class Preparacion:
+    datos: Descarga
+    vista: Vista
+    escena: Escena
+    nombre: str
+    inicio: int
+    fin: int
+    con_altura: int
+    partes: int
+    edificios_entorno: int
+
+    def visor(self, carpeta, op, camara):
+        guardar_visor(
+            carpeta,
+            self.escena,
+            self.vista,
+            self.nombre,
+            self.datos,
+            self.inicio,
+            self.fin,
+            op.idioma,
+            traductor(op.idioma),
+            METODOS[self.datos.fuente],
+            camara,
+            op.acumulativo,
+        )
+
+
+def preparar(op, cache, progreso=logging.info, preparado=None):
     validar(op)
     tr = traductor(op.idioma)
-    if op.acumulativo:
-        raise ValueError("La curva acumulada está disponible en la vista 2D.")
     progreso(tr("Localizando el municipio y obteniendo su inventario de edificios…"))
     datos, inv = preparado if preparado else (adquirir(op.ciudad, cache), None)
     if inv is None:
@@ -51,37 +76,56 @@ def generar(
     }
     volumenes = leer_volumenes(datos, huellas, inv.epsg)
     con_altura = len(ids.intersection(volumenes.alturas))
-    if not con_altura:
-        raise ValueError(
-            "Ningún edificio fechado de esta zona y periodo tiene altura o plantas utilizables. Amplía el encuadre o elige la vista 2D."
-        )
-    metodo = METODOS[datos.fuente]
     nombre = (
         datos.municipio.nombre.title()
         if datos.fuente == DGC
         else datos.municipio.nombre
     )
-    escena = crear(entorno, volumenes, fin, ids)
+    escena = crear(entorno, volumenes, fin)
     escena = replace(escena, ancho=vista.limites[2] - vista.limites[0])
+    partes = sum(len(volumenes.partes.get(i, ())) for i in ids)
+    return Preparacion(
+        datos,
+        vista,
+        escena,
+        nombre,
+        inicio,
+        fin,
+        con_altura,
+        partes,
+        len(huellas) - len(ids),
+    )
+
+
+def generar(
+    op: Opciones,
+    camara: Camara = Camara(),
+    salida: Path | None = None,
+    cache: Path = Path(".atlas-cache"),
+    directorio_base: Path = Path("salidas/edificios3d"),
+    progreso=logging.info,
+    preparado=None,
+) -> Path:
+    prep = preparar(op, cache, progreso, preparado)
+    datos, vista, nombre, inicio, fin = (
+        prep.datos,
+        prep.vista,
+        prep.nombre,
+        prep.inicio,
+        prep.fin,
+    )
+    total = int(vista.anios.searchsorted(fin, side="right"))
+    metodo = METODOS[datos.fuente]
+    tr = traductor(op.idioma)
     salida = salida or directorio_base / f"{clave(nombre)}-{datos.municipio.codigo}"
     pasos = pasos_animados(op.segundos, op.fps)
 
     def escribir(carpeta):
-        guardar_visor(
-            carpeta,
-            escena,
-            vista,
-            nombre,
-            datos,
-            inicio,
-            fin,
-            op.idioma,
-            tr,
-            metodo,
-            camara,
-        )
+        prep.visor(carpeta, op, camara)
         progreso(tr("Renderizando el recorrido de cámara y el vídeo…"))
-        with capturar(carpeta / "escena.html", tr) as dibujar:
+        with capturar(
+            carpeta / "escena.html", tr, dimensiones(op.orientacion)
+        ) as dibujar:
             secuencia(
                 carpeta,
                 dibujar(1),
@@ -96,7 +140,7 @@ def generar(
             "Cada edificio aparece en su año registrado. Se representan las huellas y alturas de la edición actual sobre un plano horizontal. Los edificios demolidos antes de la edición quedan fuera."
         )
         faltantes = tr(
-            "Las huellas fechadas sin altura se dibujan en gris a ras de suelo."
+            "Las huellas fechadas sin altura conservan el color de su época y se dibujan a ras de suelo."
         )
         tecnica = (
             tr("Altura media publicada en metros para cada huella.")
@@ -112,12 +156,13 @@ def generar(
             )
         )
         detalle = tr(
-            "La iluminación y la textura de las fachadas son recursos gráficos. El entorno en gris oscuro sitúa el encuadre y queda fuera del recuento."
+            "El color indica el año de construcción. Los gráficos cuentan los edificios del encuadre elegido. La escena incluye también los edificios fechados del entorno. La iluminación y las fachadas son ilustrativas."
         )
         meta = {
             "motor": "Three.js r180 · WebGL 2",
             "representacion": detalle,
-            "partes_con_altura": sum(len(volumenes.partes.get(i, ())) for i in ids),
+            "partes_con_altura": prep.partes,
+            "fechados_entorno_fuera_del_recuento": prep.edificios_entorno,
             "nombre": nombre,
             "idioma": op.idioma,
             "municipio": asdict(datos.municipio),
@@ -126,10 +171,11 @@ def generar(
             "hasta": fin,
             "fps": op.fps,
             "segundos": op.segundos,
-            "pixeles": TAM,
+            "pixeles": dimensiones(op.orientacion),
+            "orientacion": op.orientacion,
             "camara": asdict(camara),
             "proyeccion_camara": "perspectiva",
-            "crs": f"EPSG:{inv.epsg}",
+            "crs": f"EPSG:{vista.inventario.epsg}",
             "bbox_m": vista.limites,
             "centro_lonlat": vista.centro_geo,
             "fuente": datos.fuente.nombre,
@@ -152,15 +198,19 @@ def generar(
                 "metros_por_planta": None
                 if datos.fuente == GIPUZKOA
                 else METROS_PLANTA,
-                "con_altura_hasta_fin": con_altura,
-                "sin_altura_hasta_fin": len(ids) - con_altura,
+                "con_altura_hasta_fin": prep.con_altura,
+                "sin_altura_hasta_fin": total - prep.con_altura,
             },
             "encuadre_por_anio": dict(sorted(Counter(map(int, vista.anios)).items())),
             "encuadre_sin_anio": vista.sin_fecha,
-            "recuento_al_final": len(ids),
-            "leyenda": dict(zip(map(tr, ETIQUETAS), COLORES))
-            | {tr("Sin altura"): GRIS},
+            "recuento_al_final": total,
+            "leyenda": dict(zip(map(tr, ETIQUETAS), COLORES)),
         }
+        if op.acumulativo:
+            meta["acumulado_por_anio"] = dict(
+                zip(range(inicio, fin + 1), serie_acumulada(vista.anios, inicio, fin))
+            )
+            meta["recuento_anterior_al_periodo"] = int(vista.anios.searchsorted(inicio))
         (carpeta / "datos.json").write_text(
             json.dumps(meta, ensure_ascii=False, indent=2) + "\n", encoding="utf-8"
         )

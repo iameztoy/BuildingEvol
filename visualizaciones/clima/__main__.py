@@ -5,6 +5,7 @@ import logging
 from pathlib import Path
 
 import requests
+from atlas.formato import ORIENTACIONES
 from atlas.idiomas import IDIOMAS, mensaje_error, traductor
 from atlas.exportacion import FPS, FPS_MIN, FPS_MAX
 from .generar import ESTILO_INICIAL, ESTILOS, generar
@@ -15,6 +16,7 @@ def main() -> None:
     p.add_argument("ciudad")
     p.add_argument("--estilo", choices=ESTILOS, default=ESTILO_INICIAL, help="estilo de la visualización climática")
     p.add_argument("--idioma", "--language", choices=IDIOMAS, default="es", help="idioma de la edición / export language (es, en)")
+    p.add_argument("--orientacion", choices=ORIENTACIONES, default="vertical", help="vertical 9:16 u horizontal 16:9")
     p.add_argument("--fps", type=int, default=FPS, help=f"fotogramas por segundo ({FPS_MIN}–{FPS_MAX}, por defecto {FPS})")
     p.add_argument("--desde", type=int)
     p.add_argument("--hasta", type=int)
@@ -23,7 +25,7 @@ def main() -> None:
     a = p.parse_args()
     logging.basicConfig(format="%(message)s", level=logging.INFO)
     try:
-        print(generar(a.ciudad, a.desde, a.hasta, estilo=a.estilo, idioma=a.idioma, segundos=a.segundos, fps=a.fps, salida=a.salida))
+        print(generar(a.ciudad, a.desde, a.hasta, estilo=a.estilo, idioma=a.idioma, segundos=a.segundos, fps=a.fps, orientacion=a.orientacion, salida=a.salida))
     except (ValueError, RuntimeError, OSError, requests.RequestException) as exc:
         p.exit(1, traductor(a.idioma)("No se pudo generar el calendario.") + " " + mensaje_error(str(exc), a.idioma) + "\n")
 

@@ -8,6 +8,7 @@ from dataclasses import asdict, dataclass
 from pathlib import Path
 from collections.abc import Callable
 
+from atlas.formato import dimensiones, en_columnas
 from atlas.idiomas import traductor, validar_idioma
 from atlas.exportacion import FPS, guardar_edicion, secuencia, validar_fps
 import numpy as np
@@ -15,7 +16,7 @@ import numpy as np
 from .catalogo import Descarga, adquirir, clave
 from .fuentes import DGC, GIPUZKOA, Fuente
 from .edificios import Inventario, cargar
-from .mapa import COLORES, ETIQUETAS, H, W, Lamina, Plano, Vista, anio_parcial, cifra, encuadrar, serie_acumulada
+from .mapa import COLORES, ETIQUETAS, MAP_Y, MAP_H, OCEANO, Lamina, Plano, Vista, anio_parcial, cifra, encuadrar, serie_acumulada
 
 
 
@@ -30,11 +31,13 @@ class Opciones:
     fps: int = FPS
     acumulativo: bool = False
     idioma: str = "es"
+    orientacion: str = "vertical"
 
 
 def validar(op: Opciones) -> None:
     validar_idioma(op.idioma)
     validar_fps(op.fps)
+    dimensiones(op.orientacion)
     if type(op.acumulativo) is not bool:
         raise ValueError("La opción del gráfico acumulado debe ser verdadera o falsa.")
     if not op.ciudad.strip():
@@ -64,12 +67,17 @@ def periodo(vista: Vista, op: Opciones, edicion: str) -> tuple[int, int]:
 
 
 def exportar_video(destino: Path, vista: Vista, nombre: str, edicion: str, inicio: int, fin: int, segundos: int, fps: int = FPS, origen: Fuente = DGC,
-                   acumulados: list[int] | None = None, idioma: str = "es") -> None:
+                   acumulados: list[int] | None = None, idioma: str = "es", orientacion: str = "vertical") -> None:
     lamina = Lamina(vista, nombre, edicion, inicio, fin, origen, acumulados, idioma)
-    logging.info(traductor(idioma)("Componiendo la portada y el vídeo vertical…"))
-    portada = lamina.componer(Plano(vista).avanzar(fin), fin, portada=True)
+    def componer(plano, anio, portada=False):
+        imagen = lamina.componer(plano.avanzar(anio), anio, portada=portada)
+        if orientacion == "horizontal":
+            return en_columnas(imagen, MAP_Y, MAP_Y + MAP_H + 71, fondo_principal=OCEANO)
+        return imagen
+
+    portada = componer(Plano(vista), fin, portada=True)
     plano = Plano(vista)
-    secuencia(destino, portada, lambda anio: lamina.componer(plano.avanzar(anio), anio), inicio, fin, segundos, fps=fps)
+    secuencia(destino, portada, lambda anio: componer(plano, anio), inicio, fin, segundos, fps=fps)
 
 
 def generar(op: Opciones, salida: Path | None = None, cache: Path = Path(".atlas-cache"),
@@ -95,7 +103,7 @@ def generar(op: Opciones, salida: Path | None = None, cache: Path = Path(".atlas
     salida = salida or directorio_base / f"{clave(nombre)}-{datos.municipio.codigo}"
     def escribir(carpeta: Path) -> None:
         progreso(tr("Dibujando los edificios y codificando el vídeo…"))
-        exportar_video(carpeta, vista, nombre, datos.edicion, inicio, fin, op.segundos, fps=op.fps, origen=origen, acumulados=totales, idioma=op.idioma)
+        exportar_video(carpeta, vista, nombre, datos.edicion, inicio, fin, op.segundos, fps=op.fps, origen=origen, acumulados=totales, idioma=op.idioma, orientacion=op.orientacion)
         anual = {str(a): n for a, n in sorted(Counter(map(int, vista.anios)).items())}
         meta = {
             "nombre": nombre, "idioma": op.idioma,
@@ -111,7 +119,7 @@ def generar(op: Opciones, salida: Path | None = None, cache: Path = Path(".atlas
             "control_municipal": inv.control,
             "encuadre_fechados": len(vista.anios), "encuadre_sin_anio": vista.sin_fecha,
             "encuadre_por_anio": anual, "recuento_al_inicio": inicio_n, "recuento_al_final": acumulado,
-            "desde": inicio, "hasta": fin, "segundos": op.segundos, "fps": op.fps, "pixeles": [W, H],
+            "desde": inicio, "hasta": fin, "segundos": op.segundos, "fps": op.fps, "pixeles": dimensiones(op.orientacion), "orientacion": op.orientacion,
             "leyenda": dict(zip(map(tr, ETIQUETAS), COLORES)),
         }
         nota_curva = ""

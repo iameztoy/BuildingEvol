@@ -6,6 +6,7 @@ const locale = () => idioma === 'en' ? 'en-GB' : 'es-ES';
 const ejemploLocal = ejemplo => idioma === 'en' ? ejemplo.en : ejemplo;
 const archivos = {'timelapse.mp4':'Vídeo MP4', 'portada.jpg':'Portada', 'publicacion.txt':'Texto', 'datos.json':'Ficha de datos', 'fuente.json':'Serie original', 'escena.html':'Explorar en 3D'};
 const selectorZona = crearSelectorZona();
+const editorCamara = crearEditorCamara();
 const catalogo = new Map();
 const ediciones = new Map();
 let activa;
@@ -40,6 +41,7 @@ function mostrar(edicion, ejemplo) {
   el('alternar').textContent = ejemplo ? t('Volver a mi vídeo') : t('Ver el ejemplo de') + ' ' + ejemploActual().nombre;
   const v = el('video');
   v.pause();
+  v.parentElement.classList.toggle('apaisado', edicion.orientacion === 'horizontal');
   v.poster = edicion.base + 'portada.jpg';
   v.src = edicion.base + 'timelapse.mp4';
   v.setAttribute('aria-label', t(estiloActual?.nombre || activa.titulo) + ' · ' + edicion.nombre);
@@ -53,6 +55,7 @@ function mostrar(edicion, ejemplo) {
     if (edicion.mesEnCurso) periodo += ' (' + t('mes en curso') + ')';
   }
   el('periodo').textContent = (ejemplo ? t('Ejemplo') + ' · ' : '') + periodo + ' · ' + edicion.segundos + ' s · ' + (edicion.fps ?? fpsInicial) + ' fps';
+  if (edicion.orientacion === 'horizontal') el('periodo').textContent += ' · ' + t('Apaisado · 16:9');
   if (estiloActual) el('periodo').textContent += ' · ' + t(estiloActual.nombre);
   if (edicion.anchoKm) el('periodo').textContent += ' · ' + t('Zona de') + ' ' + edicion.anchoKm.toLocaleString(locale(), {maximumFractionDigits:2}) + ' km';
   if (edicion.acumulativo) el('periodo').textContent += ' · ' + t('Con curva acumulada');
@@ -110,7 +113,8 @@ function seleccionar(id, estilo, conservarPeriodo = false) {
   }
   selectorZona.activar(id === 'edificios' || id === 'edificios3d');
   el('camara-form').hidden = id !== 'edificios3d';
-  el('opcion-acumulado').hidden = id !== 'edificios';
+  el('opcion-acumulado').hidden = id === 'clima';
+  editorCamara.actualizar();
   el('estilo-form').hidden = !activa.estilos.length;
   el('estilos').replaceChildren(...activa.estilos.map(e => opcion('estilo', e.id, e.nombre, e.ejemplo, seleccionarEstilo)));
   document.querySelectorAll('[name="visualizacion"]').forEach(r => r.checked = r.value === id);
@@ -126,7 +130,7 @@ function bloquear(valor) {
   el('generar').disabled = valor;
   el('idioma').disabled = valor;
   el('muestra').disabled = valor;
-  document.querySelectorAll('form input, form select, #zona-form button, [name="visualizacion"]').forEach(e => e.disabled = valor);
+  document.querySelectorAll('form input, form select, #zona-form button, #camara-form button, [name="visualizacion"]').forEach(e => e.disabled = valor);
   el('form').setAttribute('aria-busy', String(valor));
   el('estado').dataset.activo = String(valor);
 }
@@ -157,10 +161,10 @@ async function producir(pendiente) {
         const anio = k => el(k).value === '' ? null : Number(el(k).value);
         const ciudad = el('ciudad').value;
         const estilo = estiloActual?.id;
-        const solicitud = {visualizacion:activa.id, ciudad, estilo, idioma, fps:Number(el('fps').value),
-          desde:anio('desde'), hasta:anio('hasta'), acumulativo:activa.id === 'edificios' && el('acumulativo').checked,
+        const solicitud = {visualizacion:activa.id, ciudad, estilo, idioma, fps:Number(el('fps').value), orientacion:el('orientacion').value,
+          desde:anio('desde'), hasta:anio('hasta'), acumulativo:activa.id !== 'clima' && el('acumulativo').checked,
           zona:activa.id === 'clima' ? null : selectorZona.valor()};
-        if (activa.id === 'edificios3d') solicitud.camara = {zoom:el('zoom-camara').value, barrido:el('barrido').value};
+        if (activa.id === 'edificios3d') solicitud.camara = editorCamara.valor();
         pendiente = {app:activa.id, ciudad, estilo, idioma, solicitud, clave:crypto.randomUUID().replaceAll('-', '')};
         sessionStorage.setItem('atlas-trabajo', JSON.stringify(pendiente));
       }
@@ -222,8 +226,8 @@ async function iniciar() {
     const nodo = walker.currentNode, original = nodo.data, clave = original.trim();
     if (Object.hasOwn(ingles, clave)) plantilla.push(() => { nodo.data = original.replace(clave, t(clave)); });
   }
-  for (const elem of document.querySelectorAll('[placeholder], [aria-label]')) {
-    for (const attr of ['placeholder','aria-label']) {
+  for (const elem of document.querySelectorAll('[placeholder], [aria-label], [title]')) {
+    for (const attr of ['placeholder','aria-label','title']) {
       const original = elem.getAttribute(attr);
       if (original && Object.hasOwn(ingles, original)) plantilla.push(() => elem.setAttribute(attr, t(original)));
     }

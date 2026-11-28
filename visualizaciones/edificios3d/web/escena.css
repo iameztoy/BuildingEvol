@@ -297,3 +297,14 @@ button {
     display: none;
   }
 }
+
+#curva-panel { margin-top:calc(8 * var(--u)); }
+#curva { width:100%; height:calc(72 * var(--u)); display:block; }
+.titulo-leyenda { font-size:calc(18 * var(--u)); letter-spacing:.08em; color:var(--muted); margin-bottom:.4em; }
+.leyenda { display:grid; grid-template-columns:repeat(5,minmax(0,1fr)); gap:calc(10 * var(--u)); }
+.leyenda span { display:block; }
+.leyenda i { display:block; width:94%; height:calc(5 * var(--u)); margin-bottom:.25em; }
+
+@media (min-aspect-ratio: 5/4) {
+  .lectura { padding:calc(19 * var(--u)) calc(25 * var(--u)); border:1px solid #adc1c53a; border-radius:5px; background:linear-gradient(110deg,#0c1922f2,#10202ce6); max-width:44vw; }
+}

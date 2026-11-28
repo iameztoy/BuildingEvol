@@ -14,17 +14,21 @@ import threading
 import xml.etree.ElementTree as ET
 import zipfile
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
+from tempfile import TemporaryDirectory
 from urllib.parse import unquote, urlsplit
 
 import requests
 
 from atlas.exportacion import FPS, FPS_MIN, FPS_MAX, validar_fps
+from atlas.formato import dimensiones
 from atlas.idiomas import INGLES, mensaje_error, traductor, validar_idioma
 from visualizaciones.clima.generar import validar_estilo
 from visualizaciones.edificios.generar import Opciones, generar
-from visualizaciones.edificios3d.camara import Camara
 from visualizaciones.edificios.mapa import COLORES, ETIQUETAS
 from visualizaciones.edificios.referencia import Referencia, Zona, inventario, miniatura, preparar, vista_zona
+from visualizaciones.edificios3d.camara import Camara, leer_camara
+from visualizaciones.edificios3d.generar import preparar as preparar_3d
 from visualizaciones.registro import APLICACIONES, CACHE, RAIZ, SALIDAS, Aplicacion
 
 PUBLICABLES = {"timelapse.mp4", "portada.jpg", "datos.json", "publicacion.txt"}
@@ -49,7 +53,7 @@ def zona_solicitada(ciudad: str, seleccion: dict) -> Zona:
 
 def ejecutar_trabajo(ident: str, app: Aplicacion, ciudad: str, fechas: list, fps: int,
                      zona: Zona | None = None, acumulativo: bool = False, estilo: str | None = None,
-                     idioma: str = "es", camara: Camara | None = None) -> None:
+                     idioma: str = "es", camara: Camara | None = None, orientacion: str = "vertical") -> None:
     def actualizar(**campos):
         with ESTADO:
             TRABAJOS[ident].update(campos)
@@ -57,6 +61,7 @@ def ejecutar_trabajo(ident: str, app: Aplicacion, ciudad: str, fechas: list, fps
     try:
         opciones = {"zona": zona} if zona else {}
         opciones["idioma"] = idioma
+        opciones["orientacion"] = orientacion
         if camara is not None:
             opciones["camara"] = camara
         if acumulativo:
@@ -82,7 +87,7 @@ class Estudio(BaseHTTPRequestHandler):
         self.wfile.write(cuerpo)
 
     def do_POST(self) -> None:
-        es_mapa = self.path in ("/api/edificios/referencia", "/api/edificios/vista")
+        es_mapa = self.path in ("/api/edificios/referencia", "/api/edificios/vista", "/api/edificios3d/previsualizar")
         if not es_mapa and self.path not in ("/generar", "/api/trabajos"):
             self.send_error(404)
             return
@@ -115,6 +120,8 @@ class Estudio(BaseHTTPRequestHandler):
             if not isinstance(valores, dict) or not isinstance(valores.get("ciudad"), str):
                 raise ValueError("Escribe un municipio.")
             idioma = validar_idioma(valores.get("idioma", "es"))
+            orientacion = valores.get("orientacion", "vertical")
+            dimensiones(orientacion)
             fps = validar_fps(valores.get("fps", FPS))
             ciudad = valores["ciudad"].strip()
             if len(ciudad) > 100:
@@ -147,8 +154,18 @@ class Estudio(BaseHTTPRequestHandler):
             acumulativo = valores.get("acumulativo", False)
             if type(acumulativo) is not bool:
                 raise ValueError("La opción del gráfico acumulado debe ser verdadera o falsa.")
-            if acumulativo and self.path == "/api/trabajos" and valores.get("visualizacion") != "edificios":
+            if acumulativo and self.path == "/api/trabajos" and valores.get("visualizacion") not in ("edificios", "edificios3d"):
                 raise ValueError("El gráfico acumulado está disponible en Edificios.")
+            if self.path == "/api/edificios3d/previsualizar":
+                camara = leer_camara(valores.get("camara", {}))
+                op = Opciones(ciudad, *fechas, idioma=idioma, orientacion=orientacion, acumulativo=acumulativo,
+                              centro=zona.centro if zona else None, ancho_km=zona.ancho_km if zona else None)
+                prep = preparar_3d(op, CACHE, preparado=(zona.datos, inventario(zona.datos)) if zona else None)
+                with TemporaryDirectory() as temporal:
+                    carpeta = Path(temporal)
+                    prep.visor(carpeta, op, camara)
+                    self.respuesta_json(200, {"html": (carpeta / "escena.html").read_text(encoding="utf-8")})
+                return
             if self.path == "/api/trabajos":
                 app_id = valores.get("visualizacion")
                 if not isinstance(app_id, str) or app_id not in APLICACIONES:
@@ -156,9 +173,9 @@ class Estudio(BaseHTTPRequestHandler):
                 camara = None
                 if "camara" in valores:
                     c = valores["camara"]
-                    if app_id != "edificios3d" or not isinstance(c, dict) or set(c) != {"zoom", "barrido"}:
+                    if app_id != "edificios3d":
                         raise ValueError("Elige un zoom y un desplazamiento válidos para la cámara.")
-                    camara = Camara(c["zoom"], c["barrido"])
+                    camara = leer_camara(c)
                 estilo = None
                 if "estilo" in valores:
                     if app_id != "clima":
@@ -190,7 +207,7 @@ class Estudio(BaseHTTPRequestHandler):
                     self.respuesta_json(409, {"error": traductor(idioma)("Ya hay una exportación en curso en este estudio.")})
                     return
                 hilo = threading.Thread(
-                    target=ejecutar_trabajo, args=(ident, APLICACIONES[app_id], ciudad, fechas, fps, zona, acumulativo, estilo, idioma, camara), daemon=True
+                    target=ejecutar_trabajo, args=(ident, APLICACIONES[app_id], ciudad, fechas, fps, zona, acumulativo, estilo, idioma, camara, orientacion), daemon=True
                 )
                 try:
                     hilo.start()
@@ -201,7 +218,7 @@ class Estudio(BaseHTTPRequestHandler):
                 delegado = True
                 self.respuesta_json(202, {"id": ident})
                 return
-            opciones_edificios = Opciones(ciudad, *fechas, fps=fps, idioma=idioma, acumulativo=acumulativo, centro=zona.centro if zona else None,
+            opciones_edificios = Opciones(ciudad, *fechas, fps=fps, idioma=idioma, orientacion=orientacion, acumulativo=acumulativo, centro=zona.centro if zona else None,
                                          ancho_km=zona.ancho_km if zona else None)
             destino = generar(opciones_edificios, cache=CACHE, directorio_base=SALIDAS,
                               preparado=(zona.datos, inventario(zona.datos)) if zona else None)
@@ -252,7 +269,7 @@ class Estudio(BaseHTTPRequestHandler):
                 200 if trabajo else 404, trabajo or {"error": "Esta tarea ya no está en el estudio."}
             )
             return
-        if ruta in ("/", "/estudio.css", "/estudio.js", "/encuadre.js"):
+        if ruta in ("/", "/estudio.css", "/estudio.js", "/encuadre.js", "/camara.js"):
             archivo = RAIZ / "estudio" / ("index.html" if ruta == "/" else ruta[1:])
         elif re.fullmatch(r"/fuentes/[A-Za-z-]+\.ttf", ruta):
             archivo = RAIZ / "assets" / "fonts" / ruta.rsplit("/", 1)[1]

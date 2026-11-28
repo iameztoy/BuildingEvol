@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
   <link rel="icon" href="data:,"><title>Atlas urbano · Estudio de visualizaciones</title>
-  <link rel="stylesheet" href="/estudio.css"><script defer src="/encuadre.js"></script><script defer src="/estudio.js"></script>
+  <link rel="stylesheet" href="/estudio.css"><script defer src="/encuadre.js"></script><script defer src="/camara.js"></script><script defer src="/estudio.js"></script>
 </head>
 <body>
 <header><div class="marca"><i class="manzana" aria-hidden="true"></i>Atlas urbano</div><span class="submarca">Estudio de visualizaciones</span>
@@ -23,11 +23,18 @@
         <div class="zona-acciones"><button type="button" id="elegir-zona">Elegir zona en el mapa</button>
           <button type="button" id="quitar-zona" hidden>Quitar zoom</button></div>
       </div>
+      <div class="frecuencia"><label for="orientacion">Formato del vídeo</label><select id="orientacion">
+        <option value="vertical" selected>Vertical · 9:16</option><option value="horizontal">Apaisado · 16:9</option></select></div>
       <fieldset id="camara-form" hidden><legend>Cámara del vídeo</legend>
-        <div class="fechas"><div><label for="zoom-camara">Zoom</label>
+        <label for="trayectoria">Movimiento</label><select id="trayectoria">
+          <option value="recorrido">Recorrido suave</option><option value="orbita-derecha">Órbita hacia la derecha</option>
+          <option value="orbita-izquierda">Órbita hacia la izquierda</option><option value="fija">Cámara fija</option></select>
+        <div class="fechas"><div id="grupo-zoom"><label for="zoom-camara">Zoom</label>
           <select id="zoom-camara"><option value="acercar">Acercar</option><option value="alejar">Alejar</option><option value="fijo">Sin zoom</option></select></div>
-        <div><label for="barrido">Desplazamiento</label><select id="barrido">
+        <div id="grupo-barrido"><label for="barrido">Desplazamiento</label><select id="barrido">
           <option value="oeste-este">Oeste → este</option><option value="este-oeste">Este → oeste</option><option value="fijo">Sin desplazamiento</option></select></div></div>
+        <div class="zona-acciones"><button type="button" id="editar-camara">Elegir vista inicial en 3D</button>
+          <button type="button" id="quitar-camara" hidden>Restablecer inicio automático</button></div>
       </fieldset>
       <div class="frecuencia"><label for="fps">Fotogramas por segundo (fps)</label>
         <input type="number" id="fps" step="1" required list="frecuencias">
@@ -78,6 +85,18 @@
     <p id="mapa-estado" aria-live="polite"></p>
     <div class="mapa-pie"><button type="button" id="cancelar-zona">Cancelar</button>
       <button type="button" id="usar-zona">Usar este encuadre</button></div>
+  </div>
+</dialog>
+<dialog id="editor-camara" aria-labelledby="camara-titulo">
+  <div class="mapa-cabecera"><h2 id="camara-titulo">Vista inicial de la cámara</h2><button type="button" id="cerrar-camara" aria-label="Cerrar">×</button></div>
+  <p role="status" id="camara-estado"></p>
+  <div id="camara-controles" hidden>
+    <div id="marco-camara"><iframe id="camara-previa" title="Vista previa del encuadre 3D"></iframe></div>
+    <div class="botones-camara"><button type="button" id="girar-camara" aria-pressed="true">Girar e inclinar</button>
+      <button type="button" id="mover-camara" aria-pressed="false">Mover el centro</button>
+      <button type="button" id="acercar-camara" aria-label="Acercar">+</button><button type="button" id="alejar-camara" aria-label="Alejar">−</button></div>
+    <p>Arrastra la escena o usa las flechas sobre el mapa. La vista elegida será el primer encuadre del vídeo.</p>
+    <div class="botones-camara"><button type="button" id="ensayar">Probar movimiento</button><button type="button" id="guardar-camara">Usar esta vista inicial</button></div>
   </div>
 </dialog>
 </body></html>

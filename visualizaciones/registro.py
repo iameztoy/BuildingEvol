@@ -20,9 +20,9 @@ Progreso = Callable[[str], None]
 
 
 def edificios(ciudad: str, desde: int | None, hasta: int | None, progreso: Progreso, fps: int = FPS,
-              *, zona: Zona | None = None, acumulativo: bool = False, idioma: str = "es") -> Path:
+              *, zona: Zona | None = None, acumulativo: bool = False, idioma: str = "es", orientacion: str = "vertical") -> Path:
     return render_edificios(
-        Opciones(ciudad, desde, hasta, fps=fps, acumulativo=acumulativo, idioma=idioma, centro=zona.centro if zona else None,
+        Opciones(ciudad, desde, hasta, fps=fps, acumulativo=acumulativo, idioma=idioma, orientacion=orientacion, centro=zona.centro if zona else None,
                  ancho_km=zona.ancho_km if zona else None),
         preparado=(zona.datos, inventario(zona.datos)) if zona else None,
         cache=CACHE,
@@ -32,18 +32,19 @@ def edificios(ciudad: str, desde: int | None, hasta: int | None, progreso: Progr
 
 
 def edificios_3d(ciudad: str, desde: int | None, hasta: int | None, progreso: Progreso, fps: int = FPS,
-                 *, zona: Zona | None = None, camara: Camara = Camara(), idioma: str = "es") -> Path:
-    op = Opciones(ciudad, desde, hasta, fps=fps, idioma=idioma, centro=zona.centro if zona else None,
+                 *, zona: Zona | None = None, camara: Camara = Camara(), idioma: str = "es",
+                 orientacion: str = "vertical", acumulativo: bool = False) -> Path:
+    op = Opciones(ciudad, desde, hasta, fps=fps, idioma=idioma, orientacion=orientacion, acumulativo=acumulativo, centro=zona.centro if zona else None,
                   ancho_km=zona.ancho_km if zona else None)
     return render_3d(op, camara, cache=CACHE, directorio_base=SALIDAS / "edificios3d", progreso=progreso,
                      preparado=(zona.datos, inventario(zona.datos)) if zona else None)
 
 
 def clima(ciudad: str, desde: int | None, hasta: int | None, progreso: Progreso, fps: int = FPS,
-          *, estilo: str = ESTILO_INICIAL, idioma: str = "es") -> Path:
+          *, estilo: str = ESTILO_INICIAL, idioma: str = "es", orientacion: str = "vertical") -> Path:
     return render_clima(
         ciudad, desde, hasta, cache=CACHE / "clima", directorio_base=SALIDAS / "clima",
-        progreso=progreso, fps=fps, estilo=estilo, idioma=idioma
+        progreso=progreso, fps=fps, estilo=estilo, idioma=idioma, orientacion=orientacion
     )
 
 
@@ -89,6 +90,7 @@ class Aplicacion:
             "segundos": meta["segundos"],
             "fps": meta.get("fps", FPS),
             "archivos": self.archivos,
+            "orientacion": meta.get("orientacion", "vertical"),
             "acumulativo": (meta.get("opciones") or {}).get("acumulativo", False),
             "anchoKm": (meta.get("opciones") or {}).get("ancho_km"),
             "fuente": meta.get("catalogo", self.fuente),
@@ -134,7 +136,7 @@ APLICACIONES = {
         Aplicacion(
             "edificios3d", "Edificios 3D", "La ciudad en tres dimensiones",
             "Elige un barrio y recorre sus edificios por año de construcción con una cámara en movimiento.",
-            "Gipuzkoa publica la altura media en metros. En Bizkaia y en los municipios de la DGC se estiman 3 m por planta. Las cubiertas son planas y el terreno es horizontal. El gris indica una huella fechada sin altura.",
+            "Gipuzkoa publica la altura media en metros. En Bizkaia y en los municipios de la DGC se estiman 3 m por planta. El color indica la época de construcción. Las partes sin altura se dibujan a ras de suelo. El perímetro marca la zona del recuento.",
             "https://b5m.gipuzkoa.eus/web5000/es/conjuntos-datos/edificios",
             RAIZ / "ejemplo/edificios3d/eixample", edificios_3d, ARCHIVOS + ("escena.html",),
             muestras={"donostia": RAIZ / "ejemplo/edificios3d/donostia"},

@@ -4,18 +4,21 @@ import unittest
 import zipfile
 from pathlib import Path
 from tempfile import TemporaryDirectory
+from unittest.mock import patch
 
 import numpy as np
 import shapely
+from pyproj import Transformer
 from shapely import Polygon, box
 
 from visualizaciones.edificios.catalogo import Descarga, Municipio
 from visualizaciones.edificios.edificios import Inventario
 from visualizaciones.edificios.fuentes import BIZKAIA, DGC
-from visualizaciones.edificios.mapa import encuadrar
+from visualizaciones.edificios.mapa import COLORES, ETIQUETAS, encuadrar
 from visualizaciones.edificios3d.alturas import Volumenes, leer_volumenes
-from visualizaciones.edificios3d.camara import Camara
+from visualizaciones.edificios3d.camara import Camara, Posicion, leer_camara
 from visualizaciones.edificios3d.escena import crear
+from visualizaciones.edificios3d.visor import guardar_visor
 
 
 class Edificios3D(unittest.TestCase):
@@ -83,7 +86,7 @@ class Edificios3D(unittest.TestCase):
         self.assertAlmostEqual(cubierta.area, 875.0, places=3)
         self.assertEqual(len(cubierta.interiors), 1)
         self.assertTrue(np.all(escena.vertices[escena.anios == 1990, :, 2] == 0))
-        self.assertTrue(np.all(escena.materiales[escena.anios == 1990] == 5))
+        self.assertTrue(np.all(escena.materiales[escena.anios == 1990] == 3))
 
         self.assertTrue(np.all(np.diff(escena.anios) >= 0))
 
@@ -92,6 +95,73 @@ class Edificios3D(unittest.TestCase):
         for zoom, barrido in [("bad", "fijo"), ("fijo", []), (None, "este-oeste")]:
             with self.assertRaises(ValueError):
                 Camara(zoom, barrido)
+
+    def test_camara_del_formulario_y_ediciones_previas(self):
+        self.assertEqual(
+            leer_camara({"zoom": "alejar", "barrido": "este-oeste"}),
+            Camara("alejar", "este-oeste"),
+        )
+        inicio = dict(este=-0.2, norte=0, azimut=25, elevacion=30, aumento=1.1)
+        self.assertEqual(
+            leer_camara({"trayectoria": "orbita-derecha", "inicio": inicio}).inicio,
+            Posicion(**inicio),
+        )
+        for posicion in (
+            {},
+            dict(inicio, este=True),
+            dict(inicio, norte=float("nan")),
+            dict(inicio, elevacion=0),
+            dict(inicio, aumento=10**400),
+        ):
+            with self.subTest(posicion=posicion), self.assertRaises(ValueError):
+                leer_camara({"inicio": posicion})
+        with self.assertRaises(ValueError):
+            leer_camara({"trayectoria": "inexistente"})
+
+    def test_colores_del_entorno_y_acumulado_del_encuadre(self):
+        # El edificio de 1940 queda en el entorno. El de 1900 cae en el recuadro,
+        # no tiene altura y ya existía antes del periodo que se representa.
+        anios = np.array([1899, 1900, 1940, 1970, 2000])
+        xs = [500000, 500020, 500400, 500040, 500060]
+        geometrias = np.array([box(x, 4700000, x + 10, 4700010) for x in xs])
+        inv = Inventario(np.array(list("abcde")), anios, geometrias, 25830, {})
+        entorno = encuadrar(inv, None, None)
+        escena = crear(entorno, Volumenes({"a": 5, "c": 6, "d": 7, "e": 8}), 2000)
+        for indice, anio in enumerate(anios):
+            self.assertEqual(set(escena.materiales[escena.anios == anio]), {indice})
+
+        centro = Transformer.from_crs(25830, 4326, always_xy=True).transform(
+            500035, 4700005
+        )
+        vista = encuadrar(inv, centro, 0.1)
+        datos = Descarga(
+            Municipio("12345", "Prueba", "", ""), "", "2001", Path("."), "", "", DGC
+        )
+        with patch("visualizaciones.edificios3d.visor.empaquetar") as empaquetar:
+            for activar in (True, False):
+                guardar_visor(
+                    Path("."),
+                    escena,
+                    vista,
+                    "Prueba",
+                    datos,
+                    1969,
+                    2000,
+                    "es",
+                    str,
+                    "plantas",
+                    Camara(),
+                    activar,
+                )
+                cfg = empaquetar.call_args.args[1]
+                self.assertEqual(cfg["colores"], COLORES)
+                self.assertEqual(cfg["etiquetas"], list(ETIQUETAS))
+                self.assertNotIn((1940, 1), cfg["serie"])
+                self.assertIn(1940, cfg["anios"])
+                if activar:
+                    self.assertEqual(cfg["acumulado"], [2] + [3] * 30 + [4])
+                else:
+                    self.assertNotIn("acumulado", cfg)
 
     def test_retranqueos_conservan_alturas_de_cada_parte(self):
         base = box(0, 0, 10, 10)
