@@ -10,7 +10,7 @@ from unittest.mock import patch
 
 import requests
 from PIL import Image, ImageColor, ImageDraw
-from atlas.paletas import PALETAS
+from visualizaciones.clima.paletas import PALETAS_TERMICAS
 from visualizaciones.clima.datos import Fuente, analizar, obtener
 from visualizaciones.clima.lamina import CX, CY, FONDO, LaminaClima, color
 from visualizaciones.clima.generar import validar_estilo
@@ -113,13 +113,21 @@ class Climatologia(unittest.TestCase):
         self.assertEqual((a["hasta"], a["hasta_mes"], a["mes_en_curso"]), (2025, 12, False))
 
     def test_escala_cromatica_fija(self):
-        self.assertEqual(color(-10), color(-3))
-        self.assertEqual(color(9), color(3))
-        self.assertNotEqual(color(-1), color(1))
+        original = ("#407CB3", "#65ACC5", "#A4D0D1", "#EFE7CF", "#F4BB86", "#EA876A", "#D65749")
+        self.assertEqual([color(i) for i in range(-3, 4)], list(map(ImageColor.getrgb, original)))
+        for clave, paleta in PALETAS_TERMICAS.items():
+            with self.subTest(paleta=clave):
+                self.assertEqual(color(-10, paleta), color(-3, paleta))
+                self.assertEqual(color(9, paleta), color(3, paleta))
+                for magnitud in (1, 2, 3):
+                    rojo, _, azul = color(-magnitud, paleta)
+                    self.assertGreater(azul, rojo)
+                    rojo, _, azul = color(magnitud, paleta)
+                    self.assertGreater(rojo, azul)
 
     def test_anomalias_y_leyendas_de_cada_paleta(self):
         analisis = analizar(fuente_estacional(), 2024, 2024, FIN_2025)
-        for clave, paleta in PALETAS.items():
+        for clave, paleta in PALETAS_TERMICAS.items():
             with self.subTest(paleta=clave):
                 for i, tono in enumerate(paleta.anomalias):
                     self.assertEqual(color(i - 3, paleta), ImageColor.getrgb(tono))

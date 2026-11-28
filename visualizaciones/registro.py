@@ -7,6 +7,7 @@ from pathlib import Path
 
 from atlas.exportacion import FPS
 from atlas.paletas import PREDETERMINADA
+from .clima.paletas import PREDETERMINADA as TERMICA_INICIAL
 from .clima.generar import ESTILO_INICIAL, ESTILOS, generar as render_clima
 from .edificios.cartografia import BASE_INICIAL
 from .edificios.generar import Opciones, generar as render_edificios
@@ -43,7 +44,7 @@ def edificios_3d(ciudad: str, desde: int | None, hasta: int | None, progreso: Pr
 
 
 def clima(ciudad: str, desde: int | None, hasta: int | None, progreso: Progreso, fps: int = FPS,
-          *, estilo: str = ESTILO_INICIAL, idioma: str = "es", orientacion: str = "vertical", paleta: str = PREDETERMINADA) -> Path:
+          *, estilo: str = ESTILO_INICIAL, idioma: str = "es", orientacion: str = "vertical", paleta: str = TERMICA_INICIAL) -> Path:
     return render_clima(
         ciudad, desde, hasta, cache=CACHE / "clima", directorio_base=SALIDAS / "clima",
         progreso=progreso, fps=fps, estilo=estilo, idioma=idioma, orientacion=orientacion, paleta=paleta
@@ -94,7 +95,7 @@ class Aplicacion:
             "archivos": self.archivos,
             "orientacion": meta.get("orientacion", "vertical"),
             "mapaBase": meta.get("mapa_base", "clasico") if self.id != "clima" else None,
-            "paleta": meta.get("paleta", PREDETERMINADA),
+            "paleta": meta.get("paleta", TERMICA_INICIAL if self.id == "clima" else PREDETERMINADA),
             "revisionColor": meta.get("revision_color"),
             "acumulativo": (meta.get("opciones") or {}).get("acumulativo", False),
             "anchoKm": (meta.get("opciones") or {}).get("ancho_km"),

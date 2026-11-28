@@ -16,9 +16,11 @@ El estudio descarga los polígonos de agua y los ejes fluviales del encuadre, lo
 
 ## Paletas de colores
 
-**Paleta de colores** ofrece cinco opciones en Edificios 2D, Edificios 3D y ambos estilos de Clima. **Atlas** es la predeterminada. **Terracota** recupera la gama urbana de la primera edición 3D. **Cyberpunk** combina neones, **Pastel** usa tonos suaves y **Atlántico** combina colores marinos y ocres. La vista previa permite comparar el mismo detalle de Bilbao o de Sevilla antes de exportar.
+En **Clima**, tanto el calendario radial como el pulso estacional ofrecen tres paletas de temperatura. **Térmica original** pasa del azul al coral y está seleccionada por defecto. **Azul y rojo** resalta los extremos con azul intenso y rojo carmín. **Hielo y fuego** pasa del azul glaciar al naranja. Abre **Vista previa de la paleta** para comparar los mismos meses de Sevilla. El tono claro central indica que la temperatura coincide con la media de ese mes en 1991–2020. La escala se mantiene fija entre −3 y +3 °C y los valores fuera de ese intervalo usan el color del extremo correspondiente.
 
-Los edificios se agrupan siempre en las mismas cinco épocas. En Clima el centro de la escala representa una anomalía de 0 °C y los extremos corresponden a −3 y +3 °C. La ficha JSON guarda la paleta y los colores utilizados. La terminal admite `--paleta` o `--palette` con `atlas`, `terracota`, `cyberpunk`, `pastel` o `atlantico`.
+En **Edificios 2D y 3D** los colores identifican cinco épocas de construcción. Puedes elegir **Atlas**, **Terracota**, **Cyberpunk**, **Pastel** o **Atlántico** y comparar el mismo encuadre de Bilbao. El estudio recuerda por separado tus elecciones de Clima y de Edificios.
+
+En la terminal, usa `--paleta` o `--palette` con `atlas`, `azul-rojo` o `hielo-fuego` para Clima y con `atlas`, `terracota`, `cyberpunk`, `pastel` o `atlantico` para Edificios. La ficha JSON de cada exportación guarda la paleta y sus colores.
 
 ## Recorrido en 3D
 

@@ -4,16 +4,16 @@ import math
 
 from PIL import Image, ImageDraw
 
-from atlas.paletas import ATLAS, Paleta
 from atlas.estilo import fuente, rotulo, texto
 from atlas.exportacion import TAM
 from atlas.idiomas import MESES, decimal, traductor
 from .lamina import color, grados
+from .paletas import ORIGINAL, PaletaTermica
 
 PAPEL, TINTA, GRIS = "#F7F3E9", "#233036", "#545E60"
 GUIA, HISTORIA = "#D6D1C5", "#C5C3B8"
-FRIO, CALIDO = ATLAS.bandas_pulso
-AZUL, CORAL = ATLAS.tintas_pulso
+FRIO, CALIDO = ORIGINAL.bandas_pulso
+AZUL, CORAL = ORIGINAL.tintas_pulso
 
 X0, X1, Y0, Y1 = 142, 995, 602, 1044
 MX0, MX1, MY0, MY1 = 140, 996, 1334, 1634
@@ -31,7 +31,7 @@ def discontinua(d, puntos):
             )
 
 
-def banda(d, p, q, ref_p, ref_q, paleta: Paleta = ATLAS):
+def banda(d, p, q, ref_p, ref_q, paleta: PaletaTermica = ORIGINAL):
     """Divide la banda exactamente donde las dos rectas se cruzan."""
     frio, calido = paleta.bandas_pulso
     a, b = ref_p[1] - p[1], ref_q[1] - q[1]
@@ -45,7 +45,7 @@ def banda(d, p, q, ref_p, ref_q, paleta: Paleta = ATLAS):
 
 
 class LaminaPulso:
-    def __init__(self, nombre: str, analisis: dict, idioma: str = "es", paleta: Paleta = ATLAS):
+    def __init__(self, nombre: str, analisis: dict, idioma: str = "es", paleta: PaletaTermica = ORIGINAL):
         self.paleta = paleta
         self.frio, self.calido = paleta.tintas_pulso
         self.idioma = idioma

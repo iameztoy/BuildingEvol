@@ -15,7 +15,8 @@ let muestraActual;
 let fpsInicial;
 let ocupado = false;
 let viendoEjemplo = true;
-let paletas, paletaActual, epocas, mapasBase, creditoBase;
+let urbanas, termicas, paletaActual, epocas, mapasBase, creditoBase;
+const grupoPaleta = () => activa.id === 'clima' ? termicas : urbanas;
 const baseActual = () => el('mapa-base-estilo').value;
 
 function opcionesBase() {
@@ -41,7 +42,7 @@ function mostrarMuestraPaleta() {
   if (!el('ver-paleta').open) return;
   const sufijo = activa.id !== 'clima' && baseActual() !== 'clasico' ? '-' + baseActual() : '';
   el('imagen-paleta').src = '/paletas/' + modulo + '/' + paletaActual + sufijo + '.webp';
-  const clima = activa.id === 'clima', paleta = paletas.get(paletaActual);
+  const clima = activa.id === 'clima', paleta = grupoPaleta().opciones.get(paletaActual);
   const lugar = clima ? t('Sevilla · Anomalía mensual') : t('Bilbao · Año de construcción');
   el('pie-paleta').textContent = lugar + ' · ' + t(paleta.nombre) + (clima ? '' : ' · ' + t(mapasBase[baseActual()]));
   el('credito-muestra').textContent = sufijo ? creditoBase : '';
@@ -59,12 +60,16 @@ function mostrarMuestraPaleta() {
 
 function mostrarOpcionesPaleta() {
   const clima = activa.id === 'clima';
-  el('paletas').replaceChildren(...Array.from(paletas.values(), p => {
+  const grupo = grupoPaleta(), guardada = localStorage.getItem(grupo.clave);
+  paletaActual = grupo.opciones.has(guardada) ? guardada : grupo.inicial;
+  el('paleta-form').querySelector('legend').textContent = t(clima ? 'Paleta de temperatura' : 'Paleta de colores');
+  el('paletas').classList.toggle('termicas', clima);
+  el('paletas').replaceChildren(...Array.from(grupo.opciones.values(), p => {
     const etiqueta = document.createElement('label'), radio = document.createElement('input');
     radio.type = 'radio'; radio.name = 'paleta'; radio.value = p.id; radio.checked = p.id === paletaActual;
     radio.addEventListener('change', () => {
       paletaActual = p.id;
-      localStorage.setItem('atlas-paleta', p.id);
+      localStorage.setItem(grupo.clave, p.id);
       mostrarMuestraPaleta();
     });
     const escala = document.createElement('span');
@@ -136,7 +141,9 @@ function mostrar(edicion, ejemplo) {
   if (edicion.anchoKm) el('periodo').textContent += ' · ' + t('Zona de') + ' ' + edicion.anchoKm.toLocaleString(locale(), {maximumFractionDigits:2}) + ' km';
   if (edicion.acumulativo) el('periodo').textContent += ' · ' + t('Con curva acumulada');
   if (activa.id !== 'clima') el('periodo').textContent += ' · ' + t(mapasBase[edicion.mapaBase || 'clasico']);
-  const publicada = paletas.get(edicion.paleta || 'atlas');
+  const grupo = grupoPaleta();
+  // Las primeras ediciones de Clima también ofrecían las paletas urbanas.
+  const publicada = grupo.opciones.get(edicion.paleta || grupo.inicial) || urbanas.opciones.get(edicion.paleta);
   if (publicada) el('periodo').textContent += ' · ' + t('Paleta') + ' ' + t(publicada.nombre);
   el('archivos').replaceChildren(...edicion.archivos.map(f => {
     const a = document.createElement('a');
@@ -302,7 +309,7 @@ async function restaurar(app, estilo, lengua) {
         edicion.revisionColor = meta.revision_color;
         edicion.mapaBase = meta.mapa_base || 'clasico';
         const tonos = Object.values(meta.leyenda || {});
-        edicion.paleta = meta.paleta || Array.from(paletas.values()).find(p =>
+        edicion.paleta = meta.paleta || Array.from(urbanas.opciones.values()).find(p =>
           p.epocas.every((color,i) => color === tonos[i]))?.id;
       }
       ediciones.set(id, edicion);
@@ -312,14 +319,14 @@ async function restaurar(app, estilo, lengua) {
 }
 
 async function iniciar() {
-  const {aplicaciones, fps, ingles:catalogoIngles, paletas:lista, paletaInicial, epocas:etiquetas, mapasBase:bases, mapaBaseInicial, creditoBase:credito} = await consultar('/api/estudio');
+  const {aplicaciones, fps, ingles:catalogoIngles, paletas, paletaInicial, paletasTermicas, paletaTermicaInicial, epocas:etiquetas, mapasBase:bases, mapaBaseInicial, creditoBase:credito} = await consultar('/api/estudio');
   mapasBase = bases;
   creditoBase = credito;
   if (!Object.hasOwn(bases, localStorage.getItem('atlas-mapa-base'))) localStorage.setItem('atlas-mapa-base', mapaBaseInicial);
   epocas = etiquetas;
-  paletas = new Map(lista.map(p => [p.id, p]));
-  const guardada = localStorage.getItem('atlas-paleta');
-  paletaActual = paletas.has(guardada) ? guardada : paletaInicial;
+  const grupo = (lista, inicial, clave) => ({opciones: new Map(lista.map(p => [p.id, p])), inicial, clave});
+  urbanas = grupo(paletas, paletaInicial, 'atlas-paleta');
+  termicas = grupo(paletasTermicas, paletaTermicaInicial, 'atlas-paleta-clima');
   ingles = catalogoIngles;
   const pendiente = JSON.parse(sessionStorage.getItem('atlas-trabajo') || 'null');
   const params = new URLSearchParams(location.search);

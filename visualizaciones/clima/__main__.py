@@ -5,10 +5,10 @@ import logging
 from pathlib import Path
 
 import requests
-from atlas.paletas import PALETAS, PREDETERMINADA
 from atlas.formato import ORIENTACIONES
 from atlas.idiomas import IDIOMAS, mensaje_error, traductor
 from atlas.exportacion import FPS, FPS_MIN, FPS_MAX
+from .paletas import PALETAS_TERMICAS, PREDETERMINADA
 from .generar import ESTILO_INICIAL, ESTILOS, generar
 
 
@@ -17,7 +17,7 @@ def main() -> None:
     p.add_argument("ciudad")
     p.add_argument("--estilo", choices=ESTILOS, default=ESTILO_INICIAL, help="estilo de la visualización climática")
     p.add_argument("--idioma", "--language", choices=IDIOMAS, default="es", help="idioma de la edición / export language (es, en)")
-    p.add_argument("--paleta", "--palette", choices=PALETAS, default=PREDETERMINADA, help="paleta de colores")
+    p.add_argument("--paleta", "--palette", choices=PALETAS_TERMICAS, default=PREDETERMINADA, help="escala de anomalías de temperatura")
     p.add_argument("--orientacion", choices=ORIENTACIONES, default="vertical", help="vertical 9:16 u horizontal 16:9")
     p.add_argument("--fps", type=int, default=FPS, help=f"fotogramas por segundo ({FPS_MIN}–{FPS_MAX}, por defecto {FPS})")
     p.add_argument("--desde", type=int)

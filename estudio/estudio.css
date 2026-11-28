@@ -231,6 +231,7 @@ body:has(#selector[open]) { overflow: hidden; }
 
 #paleta-form { margin:16px 0; }
 #paletas { display:grid; grid-template-columns:repeat(5,minmax(0,1fr)); gap:5px; }
+#paletas.termicas { grid-template-columns:repeat(3,minmax(0,1fr)); }
 #paletas label {
   position:relative; min-width:0; margin:0; padding:5px 5px 3px;
   border:1px solid var(--linea); border-radius:5px; font-size:14px; text-align:center; cursor:pointer;

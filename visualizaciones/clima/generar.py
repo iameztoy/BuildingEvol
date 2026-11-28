@@ -7,13 +7,13 @@ from dataclasses import asdict
 from pathlib import Path
 from statistics import fmean
 
-from atlas.paletas import PREDETERMINADA, obtener_paleta
 from atlas.formato import dimensiones, en_columnas
 from atlas.exportacion import FPS, guardar_edicion, secuencia, validar_fps
 from atlas.idiomas import MESES, traductor
 from atlas.red import clave
 from .datos import obtener
 from .lamina import LaminaClima, grados
+from .paletas import PREDETERMINADA, obtener_paleta_termica
 from .pulso import LaminaPulso
 
 ESTILO_INICIAL = "anillos"
@@ -47,7 +47,7 @@ def generar(
     tr = traductor(idioma)
     validar_fps(fps)
     validar_estilo(estilo)
-    colores = obtener_paleta(paleta)
+    colores = obtener_paleta_termica(paleta)
     tam = dimensiones(orientacion)
     lugar, fuente, analisis = obtener(ciudad, cache, desde, hasta, lambda mensaje: progreso(tr(mensaje)))
     destino = salida or directorio_base / f"{clave(lugar.nombre)}-{lugar.ine}"
@@ -125,9 +125,9 @@ def generar(
             cierre = tr("En {anio} la anomalía media anual fue de {delta}.").format(
                 anio=fin, delta=grados(serie[-1]["anomalia_anual_c"], idioma=idioma))
         if estilo == "pulso":
-            lectura = tr("La línea oscura sigue la temperatura mes a mes. La línea discontinua muestra la media de cada mes de 1991–2020. En la matriz, cada columna es un año y cada fila es un mes, con enero arriba. Los tonos azules indican meses más fríos que su media y los corales, más cálidos.")
+            lectura = tr("La línea oscura sigue la temperatura mes a mes. La línea discontinua muestra la media de cada mes de 1991–2020. En la matriz, cada columna es un año y cada fila es un mes, con enero arriba. Los tonos fríos indican meses por debajo de su media y los cálidos, por encima.")
         else:
-            lectura = tr("Lee los anillos del centro hacia fuera. Enero está arriba. Cada sector compara un mes con su propia media de 1991–2020. El azul indica meses más fríos y el coral, más cálidos.")
+            lectura = tr("Lee los anillos del centro hacia fuera. Enero está arriba. Cada sector compara un mes con su propia media de 1991–2020. Los tonos fríos indican meses por debajo de su media y los cálidos, por encima.")
         caption = "\n\n".join([
             tr("¿Cómo ha cambiado la temperatura en el entorno de {nombre}?").format(nombre=nombre),
             tr("De enero de {inicio} a {fecha}.").format(inicio=inicio, fecha=fecha) + " " + lectura,

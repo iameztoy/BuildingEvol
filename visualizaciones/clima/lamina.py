@@ -4,19 +4,19 @@ import math
 from PIL import Image, ImageDraw
 
 from atlas.idiomas import MESES as MESES_IDIOMA, decimal, traductor
-from atlas.paletas import ATLAS, Paleta
 from atlas.estilo import fuente, rotulo, texto
 from atlas.exportacion import TAM
+from .paletas import ORIGINAL, PaletaTermica
 
-FONDO, PANEL, REGLA = ATLAS.fondo_radial, "#19343A", "#40565A"
-PAPEL, SECUNDARIO, CORAL = "#F5EEDD", "#B8C9C4", ATLAS.acento_radial
+FONDO, PANEL, REGLA = ORIGINAL.fondo_radial, "#19343A", "#40565A"
+PAPEL, SECUNDARIO, CORAL = "#F5EEDD", "#B8C9C4", ORIGINAL.acento_radial
 NOMBRES_MESES = MESES_IDIOMA["es"]
 MESES = tuple(nombre[:3].upper() for nombre in NOMBRES_MESES)
-PALETA = ATLAS.anomalias
+PALETA = ORIGINAL.anomalias
 CX, CY, R0, R1 = 540, 845, 147, 397
 
 
-def color(valor: float, paleta: Paleta = ATLAS) -> tuple[int, int, int]:
+def color(valor: float, paleta: PaletaTermica = ORIGINAL) -> tuple[int, int, int]:
     x = min(6.0, max(0.0, valor + 3))
     i = min(5, int(x))
     a, b = (bytes.fromhex(c[1:]) for c in paleta.anomalias[i : i + 2])
@@ -29,7 +29,7 @@ def grados(valor: float, precision: int = 2, idioma: str = "es") -> str:
 
 
 class LaminaClima:
-    def __init__(self, nombre: str, analisis: dict, idioma: str = "es", paleta: Paleta = ATLAS):
+    def __init__(self, nombre: str, analisis: dict, idioma: str = "es", paleta: PaletaTermica = ORIGINAL):
         self.paleta = paleta
         self.idioma = idioma
         self.tr = tr = traductor(idioma)

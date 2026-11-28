@@ -25,6 +25,7 @@ from atlas.formato import dimensiones
 from atlas.paletas import PALETAS, PREDETERMINADA, obtener_paleta
 from atlas.idiomas import INGLES, mensaje_error, traductor, validar_idioma
 from visualizaciones.clima.generar import validar_estilo
+from visualizaciones.clima.paletas import PALETAS_TERMICAS, PREDETERMINADA as TERMICA_INICIAL, obtener_paleta_termica
 from visualizaciones.edificios.cartografia import BASE_INICIAL, BASES, CREDITO, cargar_fondo, validar_base
 from visualizaciones.edificios.generar import Opciones, generar
 from visualizaciones.edificios.mapa import ETIQUETAS
@@ -65,7 +66,8 @@ def ejecutar_trabajo(ident: str, app: Aplicacion, ciudad: str, fechas: list, fps
         opciones = {"zona": zona} if zona else {}
         opciones["idioma"] = idioma
         opciones["orientacion"] = orientacion
-        opciones["paleta"] = paleta or PREDETERMINADA
+        if paleta is not None:
+            opciones["paleta"] = paleta
         if app.id in ("edificios", "edificios3d"):
             opciones["mapa_base"] = mapa_base or BASE_INICIAL
         if camara is not None:
@@ -133,8 +135,12 @@ class Estudio(BaseHTTPRequestHandler):
             idioma = validar_idioma(valores.get("idioma", "es"))
             orientacion = valores.get("orientacion", "vertical")
             dimensiones(orientacion)
-            paleta = valores.get("paleta", PREDETERMINADA)
-            colores = obtener_paleta(paleta)
+            if self.path == "/api/trabajos" and valores.get("visualizacion") == "clima":
+                paleta = valores.get("paleta", TERMICA_INICIAL)
+                obtener_paleta_termica(paleta)
+            else:
+                paleta = valores.get("paleta", PREDETERMINADA)
+                colores = obtener_paleta(paleta)
             mapa_base = validar_base(valores.get("mapaBase", BASE_INICIAL))
             fps = validar_fps(valores.get("fps", FPS))
             ciudad = valores["ciudad"].strip()
@@ -285,8 +291,11 @@ class Estudio(BaseHTTPRequestHandler):
                     "mapasBase": BASES, "mapaBaseInicial": BASE_INICIAL, "creditoBase": CREDITO,
                     "paletaInicial": PREDETERMINADA,
                     "epocas": ETIQUETAS,
-                    "paletas": [{"id": k, "nombre": p.nombre, "epocas": p.epocas, "anomalias": p.anomalias}
+                    "paletas": [{"id": k, "nombre": p.nombre, "epocas": p.epocas}
                                 for k, p in PALETAS.items()],
+                    "paletaTermicaInicial": TERMICA_INICIAL,
+                    "paletasTermicas": [{"id": k, "nombre": p.nombre, "anomalias": p.anomalias}
+                                        for k, p in PALETAS_TERMICAS.items()],
                     "fps": {"inicial": FPS, "min": FPS_MIN, "max": FPS_MAX},
                     "aplicaciones": [app.ficha() for app in APLICACIONES.values()],
                 },
@@ -301,7 +310,7 @@ class Estudio(BaseHTTPRequestHandler):
             return
         if ruta in ("/", "/estudio.css", "/estudio.js", "/encuadre.js", "/camara.js"):
             archivo = RAIZ / "estudio" / ("index.html" if ruta == "/" else ruta[1:])
-        elif re.fullmatch(r"/paletas/(edificios|edificios3d|anillos|pulso)/[a-z]+(?:-(?:oscuro|mineral))?\.webp", ruta):
+        elif re.fullmatch(r"/paletas/(edificios|edificios3d|anillos|pulso)/[a-z]+(?:-[a-z]+)?\.webp", ruta):
             archivo = RAIZ / "ejemplo" / ruta.lstrip("/")
         elif re.fullmatch(r"/fuentes/[A-Za-z-]+\.ttf", ruta):
             archivo = RAIZ / "assets" / "fonts" / ruta.rsplit("/", 1)[1]

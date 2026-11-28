@@ -12,6 +12,7 @@ from PIL import Image, ImageOps
 
 from atlas.paletas import PALETAS
 from visualizaciones.clima.lamina import LaminaClima
+from visualizaciones.clima.paletas import PALETAS_TERMICAS
 from visualizaciones.clima.pulso import LaminaPulso, PAPEL
 from visualizaciones.edificios.cartografia import BASES, cargar_fondo
 from visualizaciones.edificios.generar import Opciones
@@ -64,10 +65,14 @@ def main() -> None:
                     guardar(
                         "edificios3d", archivo, fotograma(1).crop((0, 630, 1080, 1069))
                     )
+    generar_clima()
+
+
+def generar_clima() -> None:
     clima = json.loads(
         (DESTINO.parent / "clima/sevilla/datos.json").read_text(encoding="utf-8")
     )
-    for nombre, paleta in PALETAS.items():
+    for nombre, paleta in PALETAS_TERMICAS.items():
         disco = LaminaClima("Sevilla", clima, paleta=paleta).disco
         guardar("anillos", nombre, disco.crop((7, 0, 791, 318)))
         pulso = LaminaPulso("Sevilla", clima, paleta=paleta)
