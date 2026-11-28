@@ -10,6 +10,16 @@ Introduce el municipio y pulsa **Elegir zona en el mapa**. El plano inicial mues
 
 Pulsa **Usar este encuadre** y después **Generar vídeo**. El centro geográfico, el ancho en kilómetros y los límites proyectados quedan en `datos.json` para reproducir el recorte.
 
+## Leer la curva acumulada
+
+Activa **Incluir curva acumulada** para ver las barras y la línea en el mismo vídeo. También puedes añadir `--acumulativo` en la terminal. Las barras cuentan los edificios fechados en cada año o intervalo. La línea da el total de huellas actuales del encuadre fechadas hasta cada año inclusive. El primer punto incorpora los edificios anteriores al inicio. Un año sin incorporaciones deja un tramo horizontal.
+
+Ambos gráficos comparten los años y tienen escalas verticales independientes, fijas durante la animación. Los extremos del eje de la línea se ajustan al intervalo elegido para que se distingan los cambios recientes. Si la edición del inventario es anterior al 31 de diciembre del último año representado, ese año aparece como parcial. La ficha `datos.json` conserva la serie completa en `acumulado_por_anio` y la base anterior al primer año en `recuento_anterior_al_periodo`.
+
+En Bilbao, el inventario de noviembre de 2026 contiene 643 edificios con fecha de fin de construcción entre 2006 y 2015 y 309 entre 2016 y 2025. La curva sube más despacio en la segunda década. [Vídeo del municipio completo](../../ejemplo/edificios/bilbao-acumulado/timelapse.mp4) · [Serie anual y procedencia](../../ejemplo/edificios/bilbao-acumulado/datos.json)
+
+Cada edificio cuenta una vez, incluidos los de uso no residencial. Un bloque puede contener decenas de viviendas y los edificios demolidos antes de la edición quedan fuera del inventario. Para el análisis de vivienda, el Observatorio Vasco de la Vivienda publica series específicas de viviendas iniciadas y terminadas. [Indicadores del mercado de la vivienda en Euskadi](https://observatoriovivienda.euskadi.eus/contenidos/informacion/ovv_sv_cm25/es_ovv_sevi/adjuntos/pdfIndicadores4t-2025-ES.pdf)
+
 ## Qué representa la animación
 
 Cada huella aparece en el año que registra su fuente. Se conserva el contorno de la edición actual, con sus partes y patios. Una ampliación puede aparecer antes de su construcción real y los edificios demolidos antes de esa edición quedan fuera. Algunas fechas están redondeadas. El inicio automático toma el percentil 1 de los años válidos y lo redondea hacia abajo a la década. El primer fotograma del recorrido incluye las huellas anteriores.

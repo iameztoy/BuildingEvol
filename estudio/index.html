@@ -23,6 +23,10 @@
         <input type="number" id="fps" step="1" required list="frecuencias">
         <datalist id="frecuencias"><option value="12"></option><option value="24"></option><option value="25"></option><option value="30"></option><option value="50"></option><option value="60"></option><option value="120"></option></datalist>
       </div>
+      <div id="opcion-acumulado" hidden>
+        <label for="acumulativo"><input id="acumulativo" type="checkbox" aria-describedby="ayuda-acumulado">Incluir curva acumulada</label>
+        <p id="ayuda-acumulado">Los tramos más planos indican menos edificios del encuadre fechados en esos años.</p>
+      </div>
       <details class="ajustes"><summary>Ajustar el periodo</summary>
         <div class="fechas"><div><label for="desde">Año inicial</label><input type="number" id="desde" placeholder="Automático" max="9999"></div>
         <div><label for="hasta">Año final</label><input type="number" id="hasta" placeholder="Automático" max="9999"></div></div>

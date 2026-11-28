@@ -14,7 +14,7 @@ import numpy as np
 from .catalogo import Descarga, adquirir, clave
 from .fuentes import DGC, GIPUZKOA, Fuente
 from .edificios import Inventario, cargar
-from .mapa import COLORES, ETIQUETAS, H, W, Lamina, Plano, Vista, cifra, encuadrar
+from .mapa import COLORES, ETIQUETAS, H, W, Lamina, Plano, Vista, anio_parcial, cifra, encuadrar, serie_acumulada
 
 
 
@@ -27,10 +27,13 @@ class Opciones:
     centro: tuple[float, float] | None = None
     ancho_km: float | None = None
     fps: int = FPS
+    acumulativo: bool = False
 
 
 def validar(op: Opciones) -> None:
     validar_fps(op.fps)
+    if type(op.acumulativo) is not bool:
+        raise ValueError("La opción del gráfico acumulado debe ser verdadera o falsa.")
     if not op.ciudad.strip():
         raise ValueError("Escribe un nombre o un código catastral.")
     if not 5 <= op.segundos <= 120:
@@ -57,8 +60,9 @@ def periodo(vista: Vista, op: Opciones, edicion: str) -> tuple[int, int]:
     return inicio, fin
 
 
-def exportar_video(destino: Path, vista: Vista, nombre: str, edicion: str, inicio: int, fin: int, segundos: int, fps: int = FPS, origen: Fuente = DGC) -> None:
-    lamina = Lamina(vista, nombre, edicion, inicio, fin, origen)
+def exportar_video(destino: Path, vista: Vista, nombre: str, edicion: str, inicio: int, fin: int, segundos: int, fps: int = FPS, origen: Fuente = DGC,
+                   acumulados: list[int] | None = None) -> None:
+    lamina = Lamina(vista, nombre, edicion, inicio, fin, origen, acumulados)
     logging.info("Componiendo la portada y el vídeo vertical…")
     portada = lamina.componer(Plano(vista).avanzar(fin), fin, portada=True)
     plano = Plano(vista)
@@ -79,6 +83,7 @@ def generar(op: Opciones, salida: Path | None = None, cache: Path = Path(".atlas
     inv = preparado[1] if preparado else cargar(datos)
     vista = encuadrar(inv, op.centro, op.ancho_km)
     inicio, fin = periodo(vista, op, datos.edicion)
+    totales = serie_acumulada(vista.anios, inicio, fin) if op.acumulativo else None
     acumulado = int(vista.anios.searchsorted(fin, side="right"))
     inicio_n = int(vista.anios.searchsorted(inicio, side="right"))
     logging.info("%s: %s huellas fechadas hasta %d; %s sin año en el encuadre.",
@@ -86,7 +91,7 @@ def generar(op: Opciones, salida: Path | None = None, cache: Path = Path(".atlas
     salida = salida or directorio_base / f"{clave(nombre)}-{datos.municipio.codigo}"
     def escribir(carpeta: Path) -> None:
         progreso("Dibujando los edificios y codificando el vídeo…")
-        exportar_video(carpeta, vista, nombre, datos.edicion, inicio, fin, op.segundos, fps=op.fps, origen=origen)
+        exportar_video(carpeta, vista, nombre, datos.edicion, inicio, fin, op.segundos, fps=op.fps, origen=origen, acumulados=totales)
         anual = {str(a): n for a, n in sorted(Counter(map(int, vista.anios)).items())}
         meta = {
             "nombre": nombre,
@@ -105,6 +110,17 @@ def generar(op: Opciones, salida: Path | None = None, cache: Path = Path(".atlas
             "desde": inicio, "hasta": fin, "segundos": op.segundos, "fps": op.fps, "pixeles": [W, H],
             "leyenda": dict(zip(ETIQUETAS, COLORES)),
         }
+        nota_curva = ""
+        if totales is not None:
+            meta["acumulado_por_anio"] = dict(zip(range(inicio, fin + 1), totales))
+            meta["recuento_anterior_al_periodo"] = int(vista.anios.searchsorted(inicio))
+            nota_curva = (
+                "La línea suma los edificios actuales fechados hasta cada año. En los tramos más planos "
+                "hay menos edificios con fecha de construcción en esos años. Cada edificio cuenta una vez, "
+                "sea cual sea su uso o su número de viviendas.\n\n"
+            )
+            if anio_parcial(fin, datos.edicion):
+                nota_curva += f"El último año es parcial. La edición es del {datos.edicion[:10]}.\n\n"
         if origen != GIPUZKOA:
             meta.update(zip_url=datos.url, zip_sha256=datos.sha256, edicion_atom=datos.edicion)
         (carpeta / "datos.json").write_text(json.dumps(meta, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
@@ -114,7 +130,7 @@ def generar(op: Opciones, salida: Path | None = None, cache: Path = Path(".atlas
             f"En {ambito} {nombre}, {cifra(inicio_n)} de las huellas actuales tienen un año registrado "
             f"de {inicio} o anterior. Sigue el plano hasta {fin} y verás aparecer {cifra(acumulado)} en total. "
             "Cada color corresponde a una época.\n\n"
-            f"{origen.fecha}. El plano usa las huellas "
+            f"{nota_curva}{origen.fecha}. El plano usa las huellas "
             "del inventario actual. Los edificios desaparecidos antes de esa edición quedan fuera, "
             "y algunas fechas del inventario son aproximadas. "
             f"Huellas sin año utilizable en la vista: {cifra(vista.sin_fecha)}.\n\n"

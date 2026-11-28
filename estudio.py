@@ -44,13 +44,15 @@ def zona_solicitada(ciudad: str, seleccion: dict) -> Zona:
 
 
 def ejecutar_trabajo(ident: str, app: Aplicacion, ciudad: str, fechas: list, fps: int,
-                     zona: Zona | None = None) -> None:
+                     zona: Zona | None = None, acumulativo: bool = False) -> None:
     def actualizar(**campos):
         with ESTADO:
             TRABAJOS[ident].update(campos)
 
     try:
         opciones = {"zona": zona} if zona else {}
+        if acumulativo:
+            opciones["acumulativo"] = True
         ruta = app.ejecutar(ciudad, *fechas, lambda mensaje: actualizar(mensaje=mensaje), fps, **opciones)
         actualizar(estado="listo", resultado=app.edicion(ruta))
     except Exception as exc:
@@ -127,6 +129,11 @@ class Estudio(BaseHTTPRequestHandler):
             if self.path == "/api/edificios/vista":
                 self.respuesta_json(200, miniatura(vista_zona(zona)))
                 return
+            acumulativo = valores.get("acumulativo", False)
+            if type(acumulativo) is not bool:
+                raise ValueError("La opción del gráfico acumulado debe ser verdadera o falsa.")
+            if acumulativo and self.path == "/api/trabajos" and valores.get("visualizacion") != "edificios":
+                raise ValueError("El gráfico acumulado está disponible en Edificios.")
             if self.path == "/api/trabajos":
                 app_id = valores.get("visualizacion")
                 if not isinstance(app_id, str) or app_id not in APLICACIONES:
@@ -143,13 +150,13 @@ class Estudio(BaseHTTPRequestHandler):
                         "mensaje": "Preparando la consulta…",
                     }
                 hilo = threading.Thread(
-                    target=ejecutar_trabajo, args=(ident, APLICACIONES[app_id], ciudad, fechas, fps, zona), daemon=True
+                    target=ejecutar_trabajo, args=(ident, APLICACIONES[app_id], ciudad, fechas, fps, zona, acumulativo), daemon=True
                 )
                 hilo.start()
                 delegado = True
                 self.respuesta_json(202, {"id": ident})
                 return
-            opciones_edificios = Opciones(ciudad, *fechas, fps=fps, centro=zona.centro if zona else None,
+            opciones_edificios = Opciones(ciudad, *fechas, fps=fps, acumulativo=acumulativo, centro=zona.centro if zona else None,
                                          ancho_km=zona.ancho_km if zona else None)
             destino = generar(opciones_edificios, cache=CACHE, directorio_base=SALIDAS,
                               preparado=(zona.datos, inventario(zona.datos)) if zona else None)

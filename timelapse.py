@@ -16,6 +16,7 @@ def main() -> int:
     p = argparse.ArgumentParser(description=__doc__)
     p.add_argument("ciudad", help="municipio o código de cinco cifras (INE en Bizkaia y Gipuzkoa, catastral en la DGC)")
     p.add_argument("--fps", type=int, default=FPS, help=f"fotogramas por segundo ({FPS_MIN}–{FPS_MAX}, por defecto {FPS})")
+    p.add_argument("--acumulativo", action="store_true", help="añade al gráfico de barras la curva de edificios acumulados")
     p.add_argument("--desde", type=int, help="año inicial, incluidos los edificios anteriores")
     p.add_argument("--hasta", type=int, help="año final inclusivo")
     p.add_argument("--segundos", type=int, default=18, help="duración del MP4 (5 a 120, por defecto 18)")
@@ -27,7 +28,7 @@ def main() -> int:
     logging.basicConfig(format="%(message)s", level=logging.INFO)
     try:
         op = Opciones(args.ciudad, args.desde, args.hasta, args.segundos,
-                      tuple(args.centro) if args.centro else None, args.ancho_km, fps=args.fps)
+                      tuple(args.centro) if args.centro else None, args.ancho_km, fps=args.fps, acumulativo=args.acumulativo)
         salida = generar(op, args.salida, args.cache)
     except (ValueError, OSError, RuntimeError, requests.RequestException, sqlite3.Error, ET.ParseError, zipfile.BadZipFile) as exc:
         p.exit(1, f"No se pudo generar el timelapse. {exc}\n")

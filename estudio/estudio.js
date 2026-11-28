@@ -28,6 +28,7 @@ function mostrar(edicion, ejemplo) {
   el('nombre').textContent = edicion.nombre;
   el('periodo').textContent = (ejemplo ? 'Ejemplo · ' : '') + edicion.desde + '–' + edicion.hasta + ' · ' + edicion.segundos + ' s · ' + (edicion.fps ?? fpsInicial) + ' fps';
   if (edicion.anchoKm) el('periodo').textContent += ' · Zona de ' + edicion.anchoKm.toLocaleString('es-ES', {maximumFractionDigits:2}) + ' km';
+  if (edicion.acumulativo) el('periodo').textContent += ' · Con curva acumulada';
   el('archivos').replaceChildren(...edicion.archivos.map(f => {
     const a = document.createElement('a');
     a.href = edicion.base + f; a.download = f; a.textContent = archivos[f] || f;
@@ -38,6 +39,7 @@ function mostrar(edicion, ejemplo) {
 function seleccionar(id) {
   activa = catalogo.get(id);
   selectorZona.activar(id === 'edificios');
+  el('opcion-acumulado').hidden = id !== 'edificios';
   document.querySelectorAll('[name="visualizacion"]').forEach(r => r.checked = r.value === id);
   el('titulo').textContent = activa.titulo;
   el('descripcion').textContent = activa.descripcion;
@@ -81,6 +83,7 @@ async function producir(pendiente) {
       const anio = k => el(k).value === '' ? null : Number(el(k).value);
       const data = await consultar('/api/trabajos', {method:'POST',headers:{'Content-Type':'application/json'},
         body:JSON.stringify({visualizacion:activa.id, ciudad:el('ciudad').value, fps:Number(el('fps').value), desde:anio('desde'), hasta:anio('hasta'),
+          acumulativo:activa.id === 'edificios' && el('acumulativo').checked,
           zona:activa.id === 'edificios' ? selectorZona.valor() : null})});
       id = data.id;
       sessionStorage.setItem('atlas-trabajo', JSON.stringify({id, app:activa.id, ciudad:el('ciudad').value}));

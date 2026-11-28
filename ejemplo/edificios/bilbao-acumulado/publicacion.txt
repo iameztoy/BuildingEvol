@@ -1,0 +1,10 @@
+¿Cuándo se construyeron los edificios que hoy ves en Bilbao?
+
+En el municipio de Bilbao, 12.844 de las huellas actuales tienen un año registrado de 2006 o anterior. Sigue el plano hasta 2025 y verás aparecer 13.720 en total. Cada color corresponde a una época.
+
+La línea suma los edificios actuales fechados hasta cada año. En los tramos más planos hay menos edificios con fecha de construcción en esos años. Cada edificio cuenta una vez, sea cual sea su uso o su número de viviendas.
+
+Año de fin de construcción. El plano usa las huellas del inventario actual. Los edificios desaparecidos antes de esa edición quedan fuera, y algunas fechas del inventario son aproximadas. Huellas sin año utilizable en la vista: 9.
+
+Elaboración de Atlas urbano con datos de ©Bizkaiko Foru Aldundia (INSPIRE BU, 2026-11-01).
+https://apli.bizkaia.eus/apps/Danok/INSPIRE/buildings.xml

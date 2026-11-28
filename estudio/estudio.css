@@ -201,3 +201,8 @@ body:has(#selector[open]) { overflow: hidden; }
 #mapa-leyenda { display: grid; grid-template-columns: repeat(5,minmax(0,1fr)); gap: 5px; margin: 8px 0 0; padding: 0; list-style: none; }
 #mapa-leyenda li { font-size: clamp(10px,2.5vw,12px); color: var(--suave); }
 #mapa-leyenda li::before { content: ""; display: block; height: 3px; background: var(--periodo); border: 1px solid #26383c30; border-radius: 2px; }
+
+#opcion-acumulado { margin: 14px 0; }
+#opcion-acumulado label { display: inline-flex; align-items: center; gap: 9px; cursor: pointer; margin: 0; }
+#opcion-acumulado input { width: 18px; height: 18px; padding: 0; margin: 0; accent-color: var(--acento); }
+#ayuda-acumulado { margin: 2px 0 0 27px; font-size: 14px; color: var(--suave); }

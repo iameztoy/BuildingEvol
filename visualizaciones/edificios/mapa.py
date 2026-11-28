@@ -132,7 +132,7 @@ def localizador(d: ImageDraw.ImageDraw, vista: Vista) -> None:
     texto(d, (936, 304), "MUNICIPIO", "fuerte", 19, SUAVE, "mt")
 
 
-def base(vista: Vista, nombre: str, edicion: str, origen: Fuente = DGC) -> Image.Image:
+def base(vista: Vista, nombre: str, edicion: str, origen: Fuente = DGC, *, acumulativo: bool = False) -> Image.Image:
     img = Image.new("RGB", (W, H), PAPEL)
     d = ImageDraw.Draw(img)
     # Marca de la serie inspirada en una manzana con patio.
@@ -164,7 +164,7 @@ def base(vista: Vista, nombre: str, edicion: str, origen: Fuente = DGC) -> Image
     lon, lat = vista.centro_geo
     coords = f"{abs(lat):.3f}° {'N' if lat >= 0 else 'S'}   {abs(lon):.3f}° {'E' if lon >= 0 else 'O'}"
     texto(d, (1013, y), coords.replace(".", ","), "normal", 25, "#BCCBCD", "rm")
-    rotulo(d, 575, 1397, "EDIFICIOS EN VISTA" if vista.detalle else "EDIFICIOS FECHADOS", tam=23)
+    rotulo(d, 575, 1374 if acumulativo else 1397, "EDIFICIOS EN VISTA" if vista.detalle else "EDIFICIOS FECHADOS", tam=23)
     rotulo(d, 67, 1696, "AÑO DE CONSTRUCCIÓN", tam=23)
     for i, (etiqueta, color) in enumerate(zip(ETIQUETAS, COLORES)):
         x = 67 + i * 190
@@ -178,10 +178,31 @@ def base(vista: Vista, nombre: str, edicion: str, origen: Fuente = DGC) -> Image
     return img
 
 
+def serie_acumulada(anios: np.ndarray, inicio: int, fin: int) -> list[int]:
+    """Total del inventario fechado hasta cada año, incluidos los anteriores al intervalo."""
+    return anios.searchsorted(np.arange(inicio, fin + 1), side="right").tolist()
+
+
+def anio_parcial(fin: int, edicion: str) -> bool:
+    return len(edicion) >= 10 and str(fin) == edicion[:4] and edicion[5:10] < "12-31"
+
+
+def limites_acumulados(primero: int, ultimo: int) -> tuple[int, int]:
+    paso = int(escala_legible(max(1, (ultimo - primero) / 2)))
+    inferior = primero // paso * paso
+    superior = math.ceil(ultimo / paso) * paso
+    if inferior == superior:
+        return max(0, inferior - paso), superior + paso
+    return inferior, superior
+
+
 class Lamina:
-    def __init__(self, vista: Vista, nombre: str, edicion: str, inicio: int, fin: int, origen: Fuente = DGC):
+    def __init__(self, vista: Vista, nombre: str, edicion: str, inicio: int, fin: int, origen: Fuente = DGC,
+                 acumulados: list[int] | None = None):
         self.vista, self.inicio, self.fin = vista, inicio, fin
-        self.fondo = base(vista, nombre, edicion, origen)
+        self.acumulados = acumulados
+        self.parcial = anio_parcial(fin, edicion)
+        self.fondo = base(vista, nombre, edicion, origen, acumulativo=acumulados is not None)
         # Histograma del periodo, con un máximo de 95 columnas para su lectura en móvil.
         self.paso = max(1, math.ceil((fin - inicio + 1) / 95))
         bordes = sorted({*range(inicio, fin + 1, self.paso), *(a for a in LIMITES if inicio < a <= fin), fin + 1})
@@ -192,27 +213,36 @@ class Lamina:
         img = self.fondo.copy()
         img.paste(mapa, (0, MAP_Y))
         d = ImageDraw.Draw(img)
-        rotulo(d, 67, 1397, "PERIODO" if portada else "HASTA EL AÑO", tam=23)
-        texto(d, (63, 1512), f"{self.inicio}–{self.fin}" if portada else str(anio),
-              "titulo", 86 if portada else 124, ACENTO, "ls")
-        texto(d, (572, 1512), cifra(int(self.vista.anios.searchsorted(anio, side="right"))),
-              "numero", 103, TINTA, "ls")
-        self.histograma(d, anio)
+        combinado = self.acumulados is not None
+        rotulo(d, 67, 1374 if combinado else 1397, "PERIODO" if portada else "HASTA EL AÑO", tam=23)
+        base_y = 1431 if combinado else 1512
+        tam_anio = 68 if combinado else (86 if portada else 124)
+        texto(d, (63, base_y), f"{self.inicio}–{self.fin}" if portada else str(anio),
+              "titulo", tam_anio, ACENTO, "ls")
+        texto(d, (572, base_y), cifra(int(self.vista.anios.searchsorted(anio, side="right"))),
+              "numero", 73 if combinado else 103, TINTA, "ls")
+        if combinado:
+            self.graficos_combinados(d, anio)
+        else:
+            self.histograma(d, anio)
         return img
 
-    def histograma(self, d: ImageDraw.ImageDraw, anio: int) -> None:
-        unidad = 946 / (self.fin - self.inicio + 1)
+    def barras(self, d: ImageDraw.ImageDraw, anio: int, izquierda: int, derecha: int, techo: int, suelo: int) -> None:
+        unidad = (derecha - izquierda) / (self.fin - self.inicio + 1)
         maximo = max(max(self.alturas), 1)
         for (a, b), n in zip(self.bins, self.alturas):
-            x = 67 + (a - self.inicio) * unidad
+            x = izquierda + (a - self.inicio) * unidad
             dx = max(1, (b - a) * unidad - 2)
-            h = 62 * n / maximo
+            h = (suelo - techo) * n / maximo
             color = COLORES[bisect_right(LIMITES, a)]
             if n:
-                d.rectangle((x, 1603-h, x+dx, 1603), fill="#D4D0C5")
+                d.rectangle((x, suelo-h, x+dx, suelo), fill="#D4D0C5")
                 activos = int(self.vista.anios.searchsorted(min(anio + 1, b)) - self.vista.anios.searchsorted(a))
                 if activos > 0:
-                    d.rectangle((x, 1603-h*activos/n, x+dx, 1603), fill=color)
+                    d.rectangle((x, suelo-h*activos/n, x+dx, suelo), fill=color)
+
+    def histograma(self, d: ImageDraw.ImageDraw, anio: int) -> None:
+        self.barras(d, anio, 67, 1013, 1541, 1603)
         x = 67 + 946 * (anio - self.inicio) / max(1, self.fin - self.inicio)
         d.line((67, 1607, 1013, 1607), fill=REGLA, width=2)
         d.line((x, 1540, x, 1609), fill=ACENTO, width=2)
@@ -221,3 +251,48 @@ class Lamina:
         texto(d, (540, 1621), f"Edificios por {'año' if self.paso == 1 else f'periodo de {self.paso} años'}",
               "normal", 24, SUAVE, "mt")
         texto(d, (1013, 1621), str(self.fin), "normal", 24, SUAVE, "rt")
+
+    def graficos_combinados(self, d: ImageDraw.ImageDraw, anio: int) -> None:
+        """Barras por periodo y totales al cierre de cada año, con un eje temporal común."""
+        totales = self.acumulados
+        izquierda, derecha = 298, 1013
+        unidad = (derecha - izquierda) / len(totales)
+        def x(i: int) -> float:
+            return izquierda + (i + 0.5) * unidad
+
+        texto(d, (67, 1451), "Edificios", "fuerte", 28)
+        intervalo = "por año" if self.paso == 1 else f"en 1–{self.paso} años"
+        texto(d, (67, 1482), intervalo, "normal", 24, SUAVE)
+        techo, suelo = 1453, 1505
+        max_barras = max(1, max(self.alturas))
+        for valor, y in [(max_barras, techo), (0, suelo)]:
+            texto(d, (izquierda - 12, y), cifra(valor), "numero", 25, SUAVE, "rm")
+            d.line((izquierda, y, derecha, y), fill=REGLA, width=1)
+        self.barras(d, anio, izquierda, derecha, techo, suelo)
+
+        techo, suelo = 1535, 1633
+        texto(d, (67, 1552), "Total", "fuerte", 28)
+        texto(d, (67, 1584), "acumulado", "normal", 25, SUAVE)
+        inferior, superior = limites_acumulados(totales[0], totales[-1])
+        for valor, y in [(superior, techo), (inferior, suelo)]:
+            texto(d, (izquierda - 12, y), cifra(valor), "numero", 25, SUAVE, "rm")
+            d.line((izquierda, y, derecha, y), fill=REGLA, width=2)
+        puntos = [(x(i), suelo - (v - inferior) * (suelo - techo) / (superior - inferior))
+                  for i, v in enumerate(totales[:anio - self.inicio + 1])]
+        if len(puntos) > 1:
+            d.line(puntos, fill=ACENTO, width=5, joint="curve")
+        cx, cy = puntos[-1]
+        d.ellipse((cx-6, cy-6, cx+6, cy+6), fill=ACENTO)
+
+        # Los puntos representan totales a fin de año, alineados con el centro de su barra anual.
+        rotulo_fin = f"{self.fin} parcial" if self.parcial else str(self.fin)
+        if self.inicio == self.fin:
+            texto(d, (x(0), 1647), rotulo_fin, "normal", 25, SUAVE, "mt")
+        else:
+            texto(d, (x(0), 1647), str(self.inicio), "normal", 25, SUAVE, "mt")
+            x_final = x(len(totales) - 1)
+            ancla = "rt" if x_final + fuente("normal", 25).getlength(rotulo_fin) / 2 > W - 15 else "mt"
+            texto(d, (x_final, 1647), rotulo_fin, "normal", 25, SUAVE, ancla)
+            if len(totales) >= 5:
+                i = (len(totales) - 1) // 2
+                texto(d, (x(i), 1647), str(self.inicio + i), "normal", 24, SUAVE, "mt")

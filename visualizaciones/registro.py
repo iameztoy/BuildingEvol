@@ -18,9 +18,9 @@ Progreso = Callable[[str], None]
 
 
 def edificios(ciudad: str, desde: int | None, hasta: int | None, progreso: Progreso, fps: int = FPS,
-              *, zona: Zona | None = None) -> Path:
+              *, zona: Zona | None = None, acumulativo: bool = False) -> Path:
     return render_edificios(
-        Opciones(ciudad, desde, hasta, fps=fps, centro=zona.centro if zona else None,
+        Opciones(ciudad, desde, hasta, fps=fps, acumulativo=acumulativo, centro=zona.centro if zona else None,
                  ancho_km=zona.ancho_km if zona else None),
         preparado=(zona.datos, inventario(zona.datos)) if zona else None,
         cache=CACHE,
@@ -61,6 +61,7 @@ class Aplicacion:
             "segundos": meta["segundos"],
             "fps": meta.get("fps", FPS),
             "archivos": self.archivos,
+            "acumulativo": (meta.get("opciones") or {}).get("acumulativo", False),
             "anchoKm": (meta.get("opciones") or {}).get("ancho_km"),
             "fuente": meta.get("catalogo", self.fuente),
             "base": f"/ediciones/{self.id}/{'ejemplo' if es_ejemplo else carpeta.name}/",
