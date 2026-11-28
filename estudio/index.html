@@ -40,7 +40,8 @@
           <select id="zoom-camara"><option value="acercar">Acercar</option><option value="alejar">Alejar</option><option value="fijo">Sin zoom</option></select></div>
         <div id="grupo-barrido"><label for="barrido">Desplazamiento</label><select id="barrido">
           <option value="oeste-este">Oeste → este</option><option value="este-oeste">Este → oeste</option><option value="fijo">Sin desplazamiento</option></select></div></div>
-        <div id="opcion-cenital"><label><input type="checkbox" id="cierre-cenital"><span id="nombre-cierre">Terminar en vista cenital (+4 s)</span></label></div>
+        <div id="opcion-cenital"><label><input type="checkbox" id="cierre-cenital" aria-describedby="ayuda-cenital"><span id="nombre-cierre">Terminar en vista cenital (+4 s)</span></label>
+          <small id="ayuda-cenital" hidden>El contador y los gráficos usan el área del mapa cenital final durante todo el vídeo. Puedes elegir por separado dónde empieza la cámara.</small></div>
         <div class="zona-acciones"><button type="button" id="editar-camara">Elegir vista inicial en 3D</button>
           <button type="button" id="quitar-camara" hidden>Restablecer inicio automático</button></div>
       </fieldset>
@@ -117,7 +118,7 @@
       <button type="button" id="mover-camara" aria-pressed="false">Mover el centro</button>
       <button type="button" id="acercar-camara" aria-label="Acercar">+</button><button type="button" id="alejar-camara" aria-label="Alejar">−</button></div>
     <p>Arrastra la escena o usa las flechas sobre el mapa. La vista elegida será el primer encuadre del vídeo.</p>
-    <div class="botones-camara"><button type="button" id="ensayar">Probar movimiento</button><button type="button" id="guardar-camara">Usar esta vista inicial</button></div>
+    <div class="botones-camara"><button type="button" id="ensayar">Probar movimiento</button><button type="button" id="ver-cenital" hidden>Ver plano final</button><button type="button" id="guardar-camara">Usar esta vista inicial</button></div>
   </div>
 </dialog>
 <dialog id="editor-plano" aria-labelledby="titulo-plano">

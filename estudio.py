@@ -32,7 +32,7 @@ from visualizaciones.edificios.cartografia import BASE_INICIAL, BASES, CREDITO, 
 from visualizaciones.edificios.generar import Opciones, generar
 from visualizaciones.edificios.mapa import ETIQUETAS
 from visualizaciones.edificios.referencia import Referencia, Zona, inventario, miniatura, preparar, vista_zona
-from visualizaciones.edificios3d.generar import preparar as preparar_3d, reeditar
+from visualizaciones.edificios3d.generar import preparar as preparar_3d, reeditar, vista_cenital
 from visualizaciones.registro import APLICACIONES, CACHE, RAIZ, SALIDAS, Aplicacion
 
 PUBLICABLES = {"timelapse.mp4", "portada.jpg", "datos.json", "publicacion.txt"}
@@ -195,7 +195,11 @@ class Estudio(BaseHTTPRequestHandler):
             if self.path == "/api/edificios/vista":
                 vista = vista_zona(zona)
                 vista.fondo = cargar_fondo(vista, mapa_base, CACHE)
-                self.respuesta_json(200, miniatura(vista, colores))
+                resultado = miniatura(vista, colores)
+                if valores.get("cenital") is True:
+                    final = vista_cenital(vista.inventario, zona.centro, zona.ancho_km, permitir_vacia=True)
+                    resultado["cenital"] = {"ancho": final.limites[2]-final.limites[0], "fechados": len(final.ids)}
+                self.respuesta_json(200, resultado)
                 return
             acumulativo = valores.get("acumulativo", False)
             if type(acumulativo) is not bool:

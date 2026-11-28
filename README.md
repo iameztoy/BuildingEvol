@@ -24,7 +24,7 @@ En la terminal, usa `--paleta` o `--palette` con `atlas`, `azul-rojo` o `hielo-f
 
 ## Área de recuento y cámara en 2D y 3D
 
-El contador, el histograma y la curva acumulada usan el área elegida en **Elegir zona en el mapa**. Entran los edificios fechados del inventario cuya huella ocupa alguna superficie dentro del recuadro. Si un edificio cruza el borde, cuenta una sola vez. Con el municipio completo se usa su inventario municipal. Una nota en la esquina inferior derecha del vídeo indica el ámbito en el idioma elegido. El zoom y el barrido mantienen ese ámbito durante toda la animación.
+El contador, el histograma y la curva acumulada usan un área fija durante todo el vídeo. En 2D y en el recorrido 3D habitual es el área elegida en **Elegir zona en el mapa**. Con el cierre cenital 3D es el mapa que se ve al final. Entran los edificios fechados del municipio cuya huella ocupa alguna superficie dentro del recuadro correspondiente. Si un edificio cruza el borde, cuenta una sola vez. Una nota en la esquina inferior derecha del vídeo indica el ámbito en el idioma elegido.
 
 En **Edificios 2D** la cámara empieza fija. Si quieres movimiento, elige un recorrido en **Cámara del vídeo**, pulsa **Elegir vista inicial en 2D**, ajusta el zoom y señala en el mapa dónde debe empezar. Puedes ensayar el recorrido antes de guardarlo. Activa **Terminar con una vista general (+4 s)** para volver suavemente al encuadre completo del área elegida mientras se mantiene el último año. En la terminal puedes reproducir un recorrido así:
 
@@ -34,12 +34,12 @@ python timelapse.py Bilbao --centro -2.9332 43.2649 --ancho-km 1.8 --inicio-plan
 
 ### Recorrido en 3D
 
-1. Elige **Edificios 3D**, escribe el municipio y, si quieres trabajar con un barrio, pulsa **Elegir zona en el mapa**. Este recuadro delimita los edificios que cuentan para el histograma y la curva.
+1. Elige **Edificios 3D**, escribe el municipio y, si quieres trabajar con un barrio, pulsa **Elegir zona en el mapa**. Con el cierre cenital activado, el selector indica la anchura del mapa final y cuántos edificios fechados del inventario entran en él.
 2. Elige el formato del vídeo. En **Cámara del vídeo** puedes usar el recorrido suave con barrido hacia el este u oeste, orbitar hacia la derecha o la izquierda, o dejar la cámara fija. El recorrido y las órbitas admiten acercamiento, alejamiento o zoom constante.
 3. Pulsa **Elegir vista inicial en 3D**. Arrastra para girar e inclinar, usa **Mover el centro** para apuntar a otra manzana y ajusta el zoom con **+** y **−**. También puedes usar las flechas con el mapa enfocado. La vista previa muestra el inventario al final del periodo para que puedas reconocer los edificios. Pulsa **Probar movimiento** y después **Usar esta vista inicial** para guardar el punto de partida.
 4. Activa **Incluir curva acumulada** si quieres seguir el total año a año. **Generar vídeo** crea el MP4 y la escena que puedes girar, ampliar o reproducir desde **Explorar en 3D**.
 
-En **Cámara del vídeo**, marca **Terminar en vista cenital (+4 s)** para añadir un plano general. Al llegar al último año, la cámara continúa desde su posición, conserva el rumbo y se aleja mientras se eleva hasta mirar el área desde arriba. El cierre funciona con cualquier movimiento, incluida la cámara fija, y puedes verlo con **Probar movimiento**. La edición habitual de 18 segundos pasa a durar 22. En la terminal se activa con `--3d --cierre-cenital`. [Ver los últimos seis segundos en Bilbao](ejemplo/edificios3d/bilbao-cierre-cenital.mp4)
+En **Cámara del vídeo**, marca **Terminar en vista cenital (+4 s)** para añadir un plano general. En un barrio, el plano final abarca 1,6 veces la anchura y la altura del recuadro elegido, alrededor del mismo centro. Con el municipio completo abarca su inventario. El contador y los gráficos usan esa extensión desde el primer año. Puedes comprobar el resultado con **Elegir vista inicial en 3D → Ver plano final** y volver al inicio para colocar la cámara. Al llegar al último año, la cámara se aleja, se eleva y se orienta suavemente hacia el norte. El mapa final queda separado de los gráficos para que se vea toda el área del recuento. La edición habitual de 18 segundos pasa a durar 22. En la terminal se activa con `--3d --cierre-cenital`. [Ver los últimos seis segundos en Bilbao](ejemplo/edificios3d/bilbao-cierre-cenital.mp4)
 
 El archivo `escena.html` se abre directamente en un navegador con WebGL 2. El visor y el vídeo utilizan la misma escena Three.js con materiales, sombras y cámara en perspectiva. La exportación usa Chrome o Chromium local. Si hace falta, la primera exportación descarga Chromium mediante Playwright.
 

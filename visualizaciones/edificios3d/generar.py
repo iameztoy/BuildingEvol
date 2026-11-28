@@ -13,7 +13,7 @@ from atlas.idiomas import traductor
 from atlas.red import clave
 from visualizaciones.edificios.cartografia import CREDITO, cargar_fondo
 from visualizaciones.edificios.catalogo import Descarga, adquirir
-from visualizaciones.edificios.edificios import cargar
+from visualizaciones.edificios.edificios import Inventario, cargar
 from visualizaciones.edificios.fuentes import DGC, GIPUZKOA
 from visualizaciones.edificios.generar import Opciones, periodo, validar
 from visualizaciones.edificios.mapa import (
@@ -30,6 +30,14 @@ from .visor import guardar_visor
 
 # La ficha conserva esta clave para reconocer también las ediciones anteriores.
 REVISION_COLOR = 4
+# El plano de cierre muestra un 60 % más en cada eje alrededor de la zona de detalle.
+AMPLIACION_CENITAL = 1.6
+
+
+def vista_cenital(inv: Inventario, centro: tuple[float, float] | None, ancho_km: float,
+                 *, permitir_vacia: bool = False) -> Vista:
+    """Área común de la selección en el estudio, el mapa de cierre y las series."""
+    return encuadrar(inv, centro, AMPLIACION_CENITAL * ancho_km, permitir_vacia=permitir_vacia)
 
 
 @dataclass
@@ -43,6 +51,7 @@ class Preparacion:
     con_altura: int
     partes: int
     edificios_entorno: int
+    seleccion: Vista
 
     def visor(self, carpeta, op, camara):
         guardar_visor(
@@ -69,16 +78,21 @@ def preparar(op, cache, progreso=logging.info, preparado=None, *, camara: Camara
     datos, inv = preparado if preparado else (adquirir(op.ciudad, cache), None)
     if inv is None:
         inv = cargar(datos)
-    vista = encuadrar(inv, op.centro, op.ancho_km)
+    seleccion = encuadrar(inv, op.centro, op.ancho_km,
+                          permitir_vacia=camara.cierre_cenital and op.ancho_km is not None)
+    vista = seleccion
+    if camara.cierre_cenital and op.ancho_km:
+        vista = vista_cenital(inv, op.centro, op.ancho_km)
     inicio, fin = periodo(vista, op, datos.edicion)
     if op.mapa_base != "clasico":
         progreso(tr("Cargando la hidrografía del encuadre…"))
-    vista.fondo = cargar_fondo(vista, op.mapa_base, cache, perspectiva=True)
+    vista.fondo = cargar_fondo(seleccion, op.mapa_base, cache, perspectiva=True)
     ids = set(vista.ids[vista.anios <= fin])
     progreso(tr("Preparando alturas, cubiertas y fachadas…"))
-    # El plano general descubre más manzanas alrededor del recuadro del histograma.
+    # El entorno da continuidad a la perspectiva durante el recorrido.
     margen = 4 if camara.cierre_cenital else 1.8
-    entorno = encuadrar(inv, op.centro, margen * op.ancho_km) if op.ancho_km else vista
+    entorno = (encuadrar(inv, op.centro, margen * op.ancho_km, huellas_completas=camara.cierre_cenital)
+               if op.ancho_km else vista)
     huellas = {
         i: g
         for i, g, a in zip(entorno.ids, entorno.geometria, entorno.anios)
@@ -92,7 +106,7 @@ def preparar(op, cache, progreso=logging.info, preparado=None, *, camara: Camara
         else datos.municipio.nombre
     )
     escena = crear(entorno, volumenes, fin)
-    escena = replace(escena, ancho=vista.limites[2] - vista.limites[0])
+    escena = replace(escena, ancho=seleccion.limites[2] - seleccion.limites[0])
     partes = sum(len(volumenes.partes.get(i, ())) for i in ids)
     return Preparacion(
         datos,
@@ -104,6 +118,7 @@ def preparar(op, cache, progreso=logging.info, preparado=None, *, camara: Camara
         con_altura,
         partes,
         len(huellas) - len(ids),
+        seleccion,
     )
 
 
@@ -173,7 +188,8 @@ def generar(
             )
         )
         detalle = tr(
-            "El color indica el año de construcción. Los gráficos cuentan los edificios del encuadre elegido. La escena incluye también los edificios fechados del entorno. La iluminación y las fachadas son ilustrativas."
+            "El contador, el histograma y la curva se refieren al mapa cenital final durante toda la cronología. Cada edificio fechado del municipio cuya huella ocupa superficie en ese mapa cuenta una vez."
+            if camara.cierre_cenital else "El color indica el año de construcción. Los gráficos cuentan los edificios del encuadre elegido. La escena incluye también los edificios fechados del entorno. La iluminación y las fachadas son ilustrativas."
         )
         meta = {
             "motor": "Three.js r180 · WebGL 2",
@@ -196,6 +212,8 @@ def generar(
             "proyeccion_camara": "perspectiva",
             "crs": f"EPSG:{vista.inventario.epsg}",
             "bbox_m": vista.limites,
+            "ambito_recuento": "vista_cenital_final" if camara.cierre_cenital else "seleccion",
+            "bbox_seleccion_m": prep.seleccion.limites,
             "centro_lonlat": vista.centro_geo,
             "fuente": datos.fuente.nombre,
             "credito": datos.fuente.credito,
@@ -228,6 +246,8 @@ def generar(
             "paleta": op.paleta,
             "leyenda": dict(zip(map(tr, ETIQUETAS), obtener_paleta(op.paleta).epocas)),
         }
+        if camara.cierre_cenital:
+            meta["proyeccion_cierre"] = "ortografica"
         if op.acumulativo:
             meta["acumulado_por_anio"] = dict(
                 zip(range(inicio, fin + 1), serie_acumulada(vista.anios, inicio, fin))

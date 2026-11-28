@@ -58,6 +58,7 @@ def guardar_visor(
             "Alejar",
             "Total acumulado",
             "Edificios del encuadre",
+            "Edificios del plano final",
             "AÑO DE CONSTRUCCIÓN",
             "Periodo",
             "parcial",
@@ -86,6 +87,9 @@ def guardar_visor(
         "camara": asdict(camara),
         "etiquetas": list(map(tr, ETIQUETAS)),
     }
+    if camara.cierre_cenital:
+        x0, y0, x1, y1 = vista.limites
+        config["mapaCenital"] = {"ancho": x1 - x0, "alto": y1 - y0}
     if vista.fondo:
         tierra, agua = colores_base(vista.fondo.estilo, "#28353B")
         config["baseMapa"] = {
@@ -120,7 +124,8 @@ def empaquetar(carpeta, config, malla, nombre, credito, edicion, tr, metodo):
         "TITULO": html.escape(nombre),
         "MARCA": html.escape(tr("ATLAS URBANO")),
         "ARQUITECTURA": html.escape(tr("Arquitectura en 3D")),
-        "AMBITO": html.escape(nota_recuentos(config["detalle"], config["idioma"])),
+        "AMBITO": html.escape(tr("Recuentos del municipio en la vista cenital final") if config.get("mapaCenital")
+                              else nota_recuentos(config["detalle"], config["idioma"])),
         "METODO": html.escape(metodo),
         "CREDITO": html.escape(credito),
         "EDICION": html.escape(edicion[:10]),

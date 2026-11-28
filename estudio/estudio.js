@@ -111,8 +111,9 @@ function archivoEdicion(edicion, nombre) {
 
 function mostrar(edicion, ejemplo) {
   viendoEjemplo = ejemplo;
+  const cierreAnterior = edicion.cierreCenital && !edicion.anchoCenitalKm;
   el('reeditar-color').hidden = ejemplo || activa.id !== 'edificios3d' ||
-    edicion.revisionColor === activa.ejemplo.revisionColor;
+    (!cierreAnterior && edicion.revisionColor === activa.ejemplo.revisionColor);
   const url = new URL(location.href);
   if (muestraActual && ejemplo) url.searchParams.set('muestra', muestraActual.carpeta);
   else url.searchParams.delete('muestra');
@@ -139,7 +140,8 @@ function mostrar(edicion, ejemplo) {
   el('periodo').textContent = (ejemplo ? t('Ejemplo') + ' · ' : '') + periodo + ' · ' + edicion.segundos + ' s · ' + (edicion.fps ?? fpsInicial) + ' fps';
   if (edicion.orientacion === 'horizontal') el('periodo').textContent += ' · ' + t('Apaisado · 16:9');
   if (estiloActual) el('periodo').textContent += ' · ' + t(estiloActual.nombre);
-  if (edicion.anchoKm) el('periodo').textContent += ' · ' + t('Zona de') + ' ' + edicion.anchoKm.toLocaleString(locale(), {maximumFractionDigits:2}) + ' km';
+  if (edicion.anchoCenitalKm) el('periodo').textContent += ' · ' + t('Plano cenital final') + ' · ' + edicion.anchoCenitalKm.toLocaleString(locale(), {maximumFractionDigits:2}) + ' km';
+  else if (edicion.anchoKm) el('periodo').textContent += ' · ' + t('Zona de') + ' ' + edicion.anchoKm.toLocaleString(locale(), {maximumFractionDigits:2}) + ' km';
   if (edicion.acumulativo) el('periodo').textContent += ' · ' + t('Con curva acumulada');
   if (edicion.cierreCenital) el('periodo').textContent += ' · ' + t(activa.id === 'edificios' ? 'Cierre con vista general' : 'Cierre cenital');
   if (activa.id !== 'clima') el('periodo').textContent += ' · ' + t(mapasBase[edicion.mapaBase || 'clasico']);
@@ -343,6 +345,8 @@ async function restaurar(app, estilo, lengua) {
       if (es3D) {
         const meta = await r.json();
         edicion.revisionColor = meta.revision_color;
+        edicion.cierreCenital = !!meta.camara?.cierre_cenital;
+        edicion.anchoCenitalKm = meta.ambito_recuento === 'vista_cenital_final' ? (meta.bbox_m[2] - meta.bbox_m[0]) / 1000 : null;
         edicion.mapaBase = meta.mapa_base || 'clasico';
         const tonos = Object.values(meta.leyenda || {});
         edicion.paleta = meta.paleta || Array.from(urbanas.opciones.values()).find(p =>

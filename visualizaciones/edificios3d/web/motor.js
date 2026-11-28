@@ -244,7 +244,7 @@ async function iniciar() {
   slider.max = cfg.fin;
   const legend = el('leyenda');
   const labels = [...cfg.etiquetas];
-  el('cuenta-etiqueta').textContent = tr(cfg.detalle ? 'Edificios del encuadre' : 'Edificios hasta ese año');
+  el('cuenta-etiqueta').textContent = tr(cfg.mapaCenital ? 'Edificios del plano final' : cfg.detalle ? 'Edificios del encuadre' : 'Edificios hasta ese año');
   el('curva-panel').hidden = !cfg.acumulado;
   labels.forEach((value, i) => {
     const span = document.createElement('span'),
@@ -263,7 +263,7 @@ async function iniciar() {
     drag;
   const segundosCierre = cfg.segundosCenital || 0;
   const anchoVisible = cfg.ancho * (cfg.detalle ? 0.8 : 1.21);
-  let espacioCenital, avanceCenital = 0, pausa = null;
+  let espacioCenital, avanceCenital = 0, pausa = null, libre = false;
   function reset() {
     situar(poseRecorrido(0));
   }
@@ -359,20 +359,32 @@ async function iniciar() {
     const der = 0.95;
     const arriba = Math.min(0.48, (cabecera.offsetTop + cabecera.offsetHeight) / h + 0.035);
     const abajo = apaisado ? 0.94 : Math.max(arriba + 0.12, panel.offsetTop / h - 0.025);
-    return {ancho: der - izq, alto: abajo - arriba, x: (izq + der) / 2, y: (arriba + abajo) / 2};
+    const aspect = w / h;
+    const campo = Math.max(cfg.mapaCenital.ancho / (aspect * (der - izq)), cfg.mapaCenital.alto / (abajo - arriba));
+    const ancho = cfg.mapaCenital.ancho / (campo * aspect), alto = cfg.mapaCenital.alto / campo;
+    const x = (izq + der) / 2, y = (arriba + abajo) / 2;
+    return {x, y, margenes: [y - alto/2, 1 - x - ancho/2, 1 - y - alto/2, x - ancho/2],
+            zoom: distanciaBase(aspect) * 2 * Math.tan(radians(20)) / campo};
   }
+  function aumentoActual() {
+    if (!espacioCenital || libre) return zoom;
+    const final = espacioCenital.zoom, partida = Math.max(zoom, 1.25 * final);
+    return partida * Math.pow(final / partida, avanceCenital);
+  }
+  const ortografica = camera.projectionMatrix.clone();
   function render() {
     const w = frame.clientWidth,
       h = frame.clientHeight,
       aspect = w / h;
-    const d = distanciaBase(aspect) / zoom;
+    const k = avanceCenital;
+    const d = distanciaBase(aspect) / aumentoActual();
     const elevation = Math.min(maxHeight * 0.16, anchoVisible * 0.035);
     camera.aspect = aspect;
     camera.near = Math.max(0.01, d * 0.003);
     camera.far = d + cfg.ancho * 23 + maxHeight;
     camera.position.set(
       east + d * Math.sin(yaw) * Math.cos(pitch),
-      elevation + d * Math.sin(pitch),
+      elevation + d * Math.sin(pitch) + k * maxHeight,
       -north + d * Math.cos(yaw) * Math.cos(pitch),
     );
     // Conservar el rumbo también a 90°, donde lookAt pierde la referencia horizontal.
@@ -381,6 +393,21 @@ async function iniciar() {
     const offsetY = 0.035 + (avanceCenital ? (0.465 - espacioCenital.y) * avanceCenital : 0);
     camera.setViewOffset(w, h, w * offsetX, h * offsetY, w, h);
     camera.updateProjectionMatrix();
+    if (k > 0) {
+      // En el último plano la cubierta y su huella ocupan el mismo lugar en pantalla.
+      // Las dos proyecciones comparten la escala en el plano de enfoque (distancia d).
+      const alto = d * Math.tan(radians(20)), ancho = alto * aspect;
+      const cx = 2 * ancho * offsetX, cy = -2 * alto * offsetY;
+      ortografica.makeOrthographic(cx - ancho, cx + ancho, cy + alto, cy - alto, camera.near, camera.far);
+      const elementos = camera.projectionMatrix.elements;
+      for (let i = 0; i < 16; i++) elementos[i] = (1 - k) * elementos[i] + k * d * ortografica.elements[i];
+      camera.projectionMatrixInverse.copy(camera.projectionMatrix).invert();
+      // El mapa ocupa el hueco libre entre el título y los gráficos. Sus bordes
+      // coinciden exactamente con el rectángulo geográfico que alimenta la serie.
+      canvas.style.clipPath = 'inset(' + espacioCenital.margenes.map(m => (100*k*m) + '%').join(' ') + ')';
+    } else if (canvas.style.clipPath) {
+      canvas.style.clipPath = '';
+    }
     renderer.render(scene, camera);
     el('brujula').style.transform =
       'rotate(' + Math.atan2(Math.sin(yaw), Math.cos(yaw) * Math.sin(pitch)) + 'rad)';
@@ -411,6 +438,7 @@ async function iniciar() {
     };
   }
   function situar(p) {
+    libre = false;
     avanceCenital = p.cenital || 0;
     yaw = radians(p.azimut);
     pitch = radians(p.elevacion);
@@ -447,18 +475,12 @@ async function iniciar() {
   function posePelicula(t, inicio) {
     const p = poseRecorrido(Math.min(t, 1), inicio);
     if (t <= 1 || !segundosCierre) return p;
-    const k = smooth(clamp(t - 1, 0, 1)), angulo = radians(p.azimut);
-    const c = Math.abs(Math.cos(angulo)), s = Math.abs(Math.sin(angulo));
-    const aspect = frame.clientWidth / frame.clientHeight;
-    const ancho = cfg.ancho * c + cfg.altoEncuadre * s;
-    const alto = cfg.ancho * s + cfg.altoEncuadre * c;
-    const campo = Math.max(ancho / (aspect * espacioCenital.ancho), alto / espacioCenital.alto);
-    const distancia = campo / (2 * Math.tan(radians(20))) + maxHeight;
-    const zoomFinal = Math.min(p.aumento / 1.25, distanciaBase(aspect) / distancia);
+    const k = smooth(clamp(t - 1, 0, 1));
+    const giroAlNorte = ((540 - p.azimut) % 360) - 180;
     return {
-      azimut: p.azimut, elevacion: p.elevacion + (90 - p.elevacion) * k,
+      azimut: p.azimut + giroAlNorte * k, elevacion: p.elevacion + (90 - p.elevacion) * k,
       este: p.este * (1 - k), norte: p.norte * (1 - k),
-      aumento: p.aumento * Math.pow(zoomFinal / p.aumento, k), cenital: k,
+      aumento: p.aumento, cenital: k,
     };
   }
   function tiempoPelicula(segundos, duracionRecorrido) {
@@ -517,8 +539,16 @@ async function iniciar() {
     }
     animation = requestAnimationFrame(advance);
   };
-  function scale(f) {
+  function explorar() {
     stop();
+    if (!editor && espacioCenital && !libre) {
+      zoom = aumentoActual();
+      avanceCenital = 0;
+      libre = true;
+    }
+  }
+  function scale(f) {
+    explorar();
     zoom = clamp(zoom * f, 0.35, 8);
     render();
   }
@@ -531,7 +561,7 @@ async function iniciar() {
   };
   let herramienta = 'girar';
   canvas.onpointerdown = (e) => {
-    stop();
+    explorar();
     canvas.setPointerCapture(e.pointerId);
     drag = [e.clientX, e.clientY];
   };
@@ -568,7 +598,7 @@ async function iniciar() {
   canvas.onkeydown = (e) => {
     if (!['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown'].includes(e.key)) return;
     e.preventDefault();
-    stop();
+    explorar();
     const dx = Number(e.key === 'ArrowRight') - Number(e.key === 'ArrowLeft');
     const dy = Number(e.key === 'ArrowUp') - Number(e.key === 'ArrowDown');
     if (editor && herramienta === 'mover') {

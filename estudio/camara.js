@@ -34,6 +34,8 @@ function crearEditorCamara() {
     }
     id('nombre-cierre').textContent = t(plano ? 'Terminar con una vista general (+4 s)' : 'Terminar en vista cenital (+4 s)');
     const c = valor();
+    id('ayuda-cenital').hidden = plano || !c.cierre_cenital;
+    id('ver-cenital').hidden = plano || !c.cierre_cenital;
     id('grupo-zoom').hidden = c.trayectoria === 'fija';
     id('grupo-barrido').hidden = c.trayectoria !== 'recorrido';
     id('editar-camara').textContent = t(
@@ -139,6 +141,14 @@ function crearEditorCamara() {
     actualizar();
     dialogo.close();
   };
+  id('ver-cenital').onclick = () => {
+    detener();
+    const v = visor();
+    origenEnsayo = v.leer();
+    marco.inert = true;
+    v.recorrer(1, origenEnsayo);
+    id('ensayar').textContent = t('Volver al inicio');
+  };
   id('quitar-camara').onclick = () => {
     if (activa.id === 'edificios') editorPlano.quitar();
     else guardada = claveGuardada = null;
@@ -155,6 +165,7 @@ function crearEditorCamara() {
     actualizar();
   });
   id('orientacion').addEventListener('change', actualizar);
+  id('cierre-cenital').addEventListener('change', actualizar);
   id('ciudad').addEventListener('input', actualizar);
   id('selector').addEventListener('close', actualizar);
   id('quitar-zona').addEventListener('click', actualizar);

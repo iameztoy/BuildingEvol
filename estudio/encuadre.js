@@ -14,6 +14,7 @@ function crearSelectorZona() {
   const ancho = () => ref.limites[2] - ref.limites[0];
   const maxZoom = () => Math.max(1, ancho() / 50);
   const zona = vista => ({referencia: ref.referencia, ...vista});
+  const conCierre = () => activa.id === 'edificios3d' && id('cierre-cenital').checked;
 
   function resumen() {
     id('zona-actual').textContent = seleccion ? distancia(ancho() / seleccion.zoom) + ' ' + t('de ancho') : t('Municipio completo');
@@ -56,10 +57,13 @@ function crearSelectorZona() {
     id('mapa-mas').disabled = camara.zoom >= maxZoom();
     id('mapa-menos').disabled = camara.zoom <= 1;
     const cantidad = camara.zoom === 1 ? ref.fechados : detalle?.camara === camara ? detalle.fechados : null;
-    usar.disabled = !cantidad;
+    const final = conCierre() && camara.zoom > 1 && detalle?.camara === camara ? detalle.cenital : null;
+    usar.disabled = !(final ? final.fechados : cantidad);
     let estado = cantidad === null ? t('Actualizando huellas…') : cantidad === 0
       ? t('Esta zona no contiene edificios fechados. Mueve el mapa o aléjate.')
       : numero(cantidad, 0) + ' ' + t('edificios con fecha en la edición actual.');
+    if (final) estado = t('Plano cenital final') + ' · ' + distancia(final.ancho) + ' ' + t('de ancho')
+      + ' · ' + numero(final.fechados, 0) + ' ' + t('edificios con fecha en la edición actual.');
     if (falloCalles) estado += ' ' + t('El callejero no está disponible.');
     id('mapa-estado').textContent = estado;
   }
@@ -99,10 +103,10 @@ function crearSelectorZona() {
     const vista = camara, anterior = ref;
     consultando = true;
     try {
-      const r = await enviar('vista', {ciudad, zona: zona(vista)});
+      const r = await enviar('vista', {ciudad, zona: zona(vista), cenital: conCierre()});
       if (dialogo.open && ref === anterior && camara === vista) {
         id('mapa-detalle').src = r.imagen;
-        detalle = {camara: vista, fechados: r.fechados};
+        detalle = {camara: vista, fechados: r.fechados, cenital: r.cenital};
         pintar();
       }
     } catch (error) {
