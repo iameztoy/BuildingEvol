@@ -12,6 +12,7 @@ import numpy as np
 
 from atlas.paletas import ATLAS, Paleta
 from atlas.estilo import FONT_DIR
+from atlas.terreno import CREDITOS, Terreno
 from visualizaciones.edificios.cartografia import CREDITO, colores_base
 from visualizaciones.edificios.mapa import (
     ETIQUETAS,
@@ -39,6 +40,7 @@ def guardar_visor(
     camara,
     acumulativo=False,
     paleta: Paleta = ATLAS,
+    *, terreno: Terreno | None = None,
 ):
     # Las coordenadas ya están en metros locales; el formato es little-endian.
     paquete = np.asarray(escena.vertices, dtype="<f4")
@@ -90,6 +92,9 @@ def guardar_visor(
     if camara.cierre_cenital:
         x0, y0, x1, y1 = vista.limites
         config["mapaCenital"] = {"ancho": x1 - x0, "alto": y1 - y0}
+    if terreno is not None:
+        config["terreno"] = terreno.visor()
+        config["terreno"]["etiqueta"] = tr("Relieve del terreno")
     if vista.fondo:
         tierra, agua = colores_base(vista.fondo.estilo, "#28353B")
         config["baseMapa"] = {
@@ -143,6 +148,9 @@ def empaquetar(carpeta, config, malla, nombre, credito, edicion, tr, metodo):
         ),
         "ESTILO": (WEB / "escena.css").read_text(),
     }
+    if config.get("terreno"):
+        tokens["MOTOR"] = (WEB / "terreno.js").read_text(encoding="utf-8") + "\n" + tokens["MOTOR"]
+        tokens["LICENCIAS"] += "\n" + CREDITOS.read_text(encoding="utf-8")
     for key, archivo in [
         ("FUENTE", "Barlow-Medium.ttf"),
         ("NUMEROS", "BarlowCondensed-Medium.ttf"),

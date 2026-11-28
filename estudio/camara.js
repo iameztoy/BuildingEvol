@@ -35,6 +35,7 @@ function crearEditorCamara() {
     id('nombre-cierre').textContent = t(plano ? 'Terminar con una vista general (+4 s)' : 'Terminar en vista cenital (+4 s)');
     const c = valor();
     id('ayuda-cenital').hidden = plano || !c.cierre_cenital;
+    id('opcion-terreno').hidden = plano;
     id('ver-cenital').hidden = plano || !c.cierre_cenital;
     id('grupo-zoom').hidden = c.trayectoria === 'fija';
     id('grupo-barrido').hidden = c.trayectoria !== 'recorrido';
@@ -83,6 +84,7 @@ function crearEditorCamara() {
           orientacion: id('orientacion').value,
           paleta: paletaActual,
           mapaBase: baseActual(),
+          terreno: id('terreno').checked,
           acumulativo: id('acumulativo').checked,
           camara: valor(),
         }),

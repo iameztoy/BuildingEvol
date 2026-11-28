@@ -11,7 +11,8 @@ from atlas.formato import dimensiones
 from atlas.exportacion import ObservadorVideo, guardar_edicion, pasos_animados, secuencia
 from atlas.idiomas import traductor
 from atlas.red import clave
-from visualizaciones.edificios.cartografia import CREDITO, cargar_fondo
+from atlas.terreno import ATRIBUCION, Terreno, cargar_terreno
+from visualizaciones.edificios.cartografia import CREDITO, cargar_fondo, nivelar_mar
 from visualizaciones.edificios.catalogo import Descarga, adquirir
 from visualizaciones.edificios.edificios import Inventario, cargar
 from visualizaciones.edificios.fuentes import DGC, GIPUZKOA
@@ -52,6 +53,7 @@ class Preparacion:
     partes: int
     edificios_entorno: int
     seleccion: Vista
+    terreno: Terreno | None
 
     def visor(self, carpeta, op, camara):
         guardar_visor(
@@ -68,10 +70,11 @@ class Preparacion:
             camara,
             op.acumulativo,
             obtener_paleta(op.paleta),
+            terreno=self.terreno,
         )
 
 
-def preparar(op, cache, progreso=logging.info, preparado=None, *, camara: Camara = Camara()):
+def preparar(op, cache, progreso=logging.info, preparado=None, *, camara: Camara = Camara(), con_terreno: bool = False):
     validar(op)
     tr = traductor(op.idioma)
     progreso(tr("Localizando el municipio y obteniendo su inventario de edificios…"))
@@ -87,6 +90,11 @@ def preparar(op, cache, progreso=logging.info, preparado=None, *, camara: Camara
     if op.mapa_base != "clasico":
         progreso(tr("Cargando la hidrografía del encuadre…"))
     vista.fondo = cargar_fondo(seleccion, op.mapa_base, cache, perspectiva=True)
+    terreno = None
+    if con_terreno:
+        progreso(tr("Preparando el relieve del terreno…"))
+        terreno = cargar_terreno(seleccion.limites, inv.epsg, cache)
+        nivelar_mar(terreno, cache)
     ids = set(vista.ids[vista.anios <= fin])
     progreso(tr("Preparando alturas, cubiertas y fachadas…"))
     # El entorno da continuidad a la perspectiva durante el recorrido.
@@ -105,7 +113,7 @@ def preparar(op, cache, progreso=logging.info, preparado=None, *, camara: Camara
         if datos.fuente == DGC
         else datos.municipio.nombre
     )
-    escena = crear(entorno, volumenes, fin)
+    escena = crear(entorno, volumenes, fin, terreno)
     escena = replace(escena, ancho=seleccion.limites[2] - seleccion.limites[0])
     partes = sum(len(volumenes.partes.get(i, ())) for i in ids)
     return Preparacion(
@@ -119,6 +127,7 @@ def preparar(op, cache, progreso=logging.info, preparado=None, *, camara: Camara
         partes,
         len(huellas) - len(ids),
         seleccion,
+        terreno,
     )
 
 
@@ -130,9 +139,9 @@ def generar(
     directorio_base: Path = Path("salidas/edificios3d"),
     progreso=logging.info,
     preparado=None,
-    *, al_avanzar: ObservadorVideo | None = None,
+    *, al_avanzar: ObservadorVideo | None = None, con_terreno: bool = False,
 ) -> Path:
-    prep = preparar(op, cache, progreso, preparado, camara=camara)
+    prep = preparar(op, cache, progreso, preparado, camara=camara, con_terreno=con_terreno)
     datos, vista, nombre, inicio, fin = (
         prep.datos,
         prep.vista,
@@ -169,7 +178,8 @@ def generar(
                 intro_portada=False, segundos_extra=camara.segundos_cierre, al_avanzar=al_avanzar,
             )
         lectura = tr(
-            "Cada edificio aparece en su año registrado. Se representan las huellas y alturas de la edición actual sobre un plano horizontal. Los edificios demolidos antes de la edición quedan fuera."
+            "Cada edificio aparece en su año registrado. Las huellas actuales se apoyan sobre el mismo relieve durante toda la cronología. Los edificios demolidos antes de la edición quedan fuera."
+            if con_terreno else "Cada edificio aparece en su año registrado. Se representan las huellas y alturas de la edición actual sobre un plano horizontal. Los edificios demolidos antes de la edición quedan fuera."
         )
         faltantes = tr(
             "Las huellas fechadas sin altura conservan el color de su época y se dibujan a ras de suelo."
@@ -248,6 +258,8 @@ def generar(
         }
         if camara.cierre_cenital:
             meta["proyeccion_cierre"] = "ortografica"
+        if prep.terreno is not None:
+            meta["terreno"] = prep.terreno.ficha()
         if op.acumulativo:
             meta["acumulado_por_anio"] = dict(
                 zip(range(inicio, fin + 1), serie_acumulada(vista.anios, inicio, fin))
@@ -263,6 +275,8 @@ def generar(
         )
         if vista.fondo:
             caption += f"{tr('Hidrografía actual')} · {CREDITO} · https://www.openstreetmap.org/copyright\n"
+        if con_terreno:
+            caption += f"{tr('Relieve del terreno')} · Mapzen Terrain Tiles · {ATRIBUCION}\n"
         (carpeta / "publicacion.txt").write_text(caption, encoding="utf-8")
 
     return guardar_edicion(salida, escribir)
@@ -281,5 +295,5 @@ def reeditar(carpeta: Path, cache: Path, progreso=logging.info, *, paleta: str |
         leer_camara(meta["camara"]),
         cache=cache,
         directorio_base=carpeta.parent,
-        progreso=progreso, al_avanzar=al_avanzar,
+        progreso=progreso, al_avanzar=al_avanzar, con_terreno=bool(meta.get("terreno")),
     )

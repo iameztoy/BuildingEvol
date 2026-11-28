@@ -43,6 +43,12 @@ En **Cámara del vídeo**, marca **Terminar en vista cenital (+4 s)** para añad
 
 El archivo `escena.html` se abre directamente en un navegador con WebGL 2. El visor y el vídeo utilizan la misma escena Three.js con materiales, sombras y cámara en perspectiva. La exportación usa Chrome o Chromium local. Si hace falta, la primera exportación descarga Chromium mediante Playwright.
 
+En **Edificios 3D → Cámara del vídeo**, activa **Relieve del terreno** para apoyar los edificios en la topografía local e incluir las laderas que rodean la ciudad. La cámara ajusta su altura a la pendiente entre el observador y el punto al que mira. El cierre cenital conserva el área de los gráficos. Usa **Elegir vista inicial en 3D** y **Probar movimiento** para verlo antes de exportar. En la terminal se activa con `--3d --terreno` o `--3d --terrain`. [Ejemplo con relieve en Bilbao](ejemplo/edificios3d/bilbao-relieve.mp4)
+
+El relieve se obtiene de Mapzen Terrain Tiles, el mismo servicio Terrarium que utiliza GeoLibre. Se leen hasta nueve teselas de elevación, se guardan en caché y se incorpora al visor una malla de 257 × 257 cotas en la proyección métrica de la ciudad. La reproducción funciona sin conexión. La escala vertical es 1:1 y la topografía es fija a lo largo de la cronología. El detalle de origen varía por país. La cobertura de teselas llega aproximadamente a 85° de latitud en ambos hemisferios. Si hay cotas negativas se consulta la máscara oceánica de OpenFreeMap para dibujar el mar a nivel cero y conservar las depresiones terrestres. [Catálogo de elevación](https://registry.opendata.aws/terrain-tiles/) · [Fuentes y atribución](https://github.com/tilezen/joerd/blob/master/docs/attribution.md) · [Fuentes de GeoLibre](https://geolibre.app/network-endpoints/)
+
+El módulo `atlas.terreno` recibe límites y un CRS proyectado en metros. Se puede reutilizar con futuros inventarios de edificios de otros países. La ficha `datos.json` guarda el paso de malla, las teselas, su tamaño y los créditos.
+
 | Cobertura | Altura utilizada |
 | --- | --- |
 | Gipuzkoa | Altura media publicada en metros, agrupada por la huella B5M. [Atributos de B5M](https://b5m.gipuzkoa.eus/web5000/es/conjuntos-datos/edificios) |
@@ -51,7 +57,7 @@ El archivo `escena.html` se abre directamente en un navegador con WebGL 2. El vi
 
 El histograma agrupa los edificios del encuadre por año o por intervalos de varios años según la duración de la serie. Una línea señala el año del fotograma. La curva opcional incluye las huellas anteriores al primer año. Las cinco épocas de la leyenda son las mismas que en Edificios 2D. Cada cubierta, fachada, arista y huella plana toma su color del mismo año que controla su aparición. La iluminación da relieve mediante cambios de luminosidad. Las manzanas circundantes siguen la misma leyenda. La textura de las fachadas y la posición del sol son decisiones gráficas.
 
-La cronología muestra las edificaciones que sobreviven en el inventario. Sus volúmenes tienen cubierta plana y arrancan de un plano horizontal. Las huellas y partes fechadas sin altura conservan el color de su época y aparecen a ras de suelo. Las que carecen de año quedan fuera del recorrido. La ficha JSON recoge los recuentos, las fuentes, la orientación y la cámara. El acumulado cuenta edificios del inventario actual, con independencia del número de viviendas que contengan.
+La cronología muestra las edificaciones que sobreviven en el inventario. Las cubiertas son planas. Con el relieve activado, los cimientos siguen la ladera y la cubierta mantiene su cota horizontal. Las huellas y partes fechadas sin altura conservan el color de su época y aparecen a ras de suelo. Las que carecen de año quedan fuera del recorrido. La ficha JSON recoge los recuentos, las fuentes, la orientación y la cámara. El acumulado cuenta edificios del inventario actual, con independencia del número de viviendas que contengan.
 
 En una edición personal anterior, **Generar una copia actualizada** vuelve a exportar el vídeo con el municipio, recuadro, periodo, cámara, duración, fps e idioma guardados. La nueva ficha identifica la edición del inventario utilizada.
 

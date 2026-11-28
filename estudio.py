@@ -58,7 +58,8 @@ def zona_solicitada(ciudad: str, seleccion: dict) -> Zona:
 def ejecutar_trabajo(ident: str, app: Aplicacion, ciudad: str, fechas: list, fps: int,
                      zona: Zona | None = None, acumulativo: bool = False, estilo: str | None = None,
                      idioma: str = "es", camara: Camara | None = None, orientacion: str = "vertical",
-                     anterior: Path | None = None, paleta: str | None = None, mapa_base: str | None = None) -> None:
+                     anterior: Path | None = None, paleta: str | None = None, mapa_base: str | None = None,
+                     con_terreno: bool = False) -> None:
     def actualizar(**campos):
         with ESTADO:
             trabajo = TRABAJOS[ident]
@@ -83,6 +84,8 @@ def ejecutar_trabajo(ident: str, app: Aplicacion, ciudad: str, fechas: list, fps
             opciones["mapa_base"] = mapa_base or BASE_INICIAL
         if camara is not None:
             opciones["camara"] = camara
+        if con_terreno:
+            opciones["con_terreno"] = True
         if acumulativo:
             opciones["acumulativo"] = True
         if estilo is not None:
@@ -154,6 +157,10 @@ class Estudio(BaseHTTPRequestHandler):
                 paleta = valores.get("paleta", PREDETERMINADA)
                 colores = obtener_paleta(paleta)
             mapa_base = validar_base(valores.get("mapaBase", BASE_INICIAL))
+            terreno = valores.get("terreno", False)
+            if type(terreno) is not bool or (terreno and self.path != "/api/edificios3d/previsualizar"
+                                             and not (self.path == "/api/trabajos" and valores.get("visualizacion") == "edificios3d")):
+                raise ValueError("La opción de relieve está disponible en Edificios 3D.")
             fps = validar_fps(valores.get("fps", FPS))
             ciudad = valores["ciudad"].strip()
             if len(ciudad) > 100:
@@ -210,7 +217,7 @@ class Estudio(BaseHTTPRequestHandler):
                 camara = leer_camara(valores.get("camara", {}))
                 op = Opciones(ciudad, *fechas, idioma=idioma, orientacion=orientacion, paleta=paleta, mapa_base=mapa_base, acumulativo=acumulativo,
                               centro=zona.centro if zona else None, ancho_km=zona.ancho_km if zona else None)
-                prep = preparar_3d(op, CACHE, preparado=(zona.datos, inventario(zona.datos)) if zona else None, camara=camara)
+                prep = preparar_3d(op, CACHE, preparado=(zona.datos, inventario(zona.datos)) if zona else None, camara=camara, con_terreno=terreno)
                 with TemporaryDirectory() as temporal:
                     carpeta = Path(temporal)
                     prep.visor(carpeta, op, camara)
@@ -267,7 +274,7 @@ class Estudio(BaseHTTPRequestHandler):
                     self.respuesta_json(409, {"error": traductor(idioma)("Ya hay una exportación en curso en este estudio.")})
                     return
                 hilo = threading.Thread(
-                    target=ejecutar_trabajo, args=(ident, APLICACIONES[app_id], ciudad, fechas, fps, zona, acumulativo, estilo, idioma, camara, orientacion, anterior, valores.get("paleta"), valores.get("mapaBase")), daemon=True
+                    target=ejecutar_trabajo, args=(ident, APLICACIONES[app_id], ciudad, fechas, fps, zona, acumulativo, estilo, idioma, camara, orientacion, anterior, valores.get("paleta"), valores.get("mapaBase"), terreno), daemon=True
                 )
                 try:
                     hilo.start()

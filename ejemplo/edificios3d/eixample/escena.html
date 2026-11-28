@@ -4196,6 +4196,23 @@ function upperBound(list, x) {
   return l;
 }
 const errorText = 'La vista interactiva requiere WebGL 2. Puedes reproducir el vídeo en el estudio.';
+async function leerPaquete(encoded) {
+  const blocks = [];
+  // Decode on base64 boundaries without expanding a whole city's binary packet into a JS array.
+  for (let offset = 0; offset < encoded.length; offset += 65536) {
+    const chunk = encoded.slice(offset, offset + 65536);
+    if (Uint8Array.fromBase64) {
+      blocks.push(Uint8Array.fromBase64(chunk));
+      continue;
+    }
+    const str = atob(chunk),
+      bytes = new Uint8Array(str.length);
+    for (let i = 0; i < str.length; i++) bytes[i] = str.charCodeAt(i);
+    blocks.push(bytes);
+  }
+  const stream = new Blob(blocks).stream().pipeThrough(new DecompressionStream('gzip'));
+  return new Response(stream).arrayBuffer();
+}
 async function iniciar() {
   const canvas = el('mapa'),
     frame = el('escena');
@@ -4216,26 +4233,15 @@ async function iniciar() {
   const packet = el('malla'),
     encoded = packet.textContent.trim();
   packet.remove();
-  const blocks = [];
-  // Decode on base64 boundaries without expanding a whole city's binary packet into a JS array.
-  for (let offset = 0; offset < encoded.length; offset += 65536) {
-    const chunk = encoded.slice(offset, offset + 65536);
-    if (Uint8Array.fromBase64) {
-      blocks.push(Uint8Array.fromBase64(chunk));
-      continue;
-    }
-    const str = atob(chunk),
-      bytes = new Uint8Array(str.length);
-    for (let i = 0; i < str.length; i++) bytes[i] = str.charCodeAt(i);
-    blocks.push(bytes);
-  }
-  const stream = new Blob(blocks).stream().pipeThrough(new DecompressionStream('gzip'));
-  const raw = await new Response(stream).arrayBuffer();
+  const raw = await leerPaquete(encoded);
+  const relieve = cfg.terreno ? await crearRelieve(cfg.terreno) : null;
+  const stride = relieve ? 4 : 3;
   const floats = new Float32Array(raw),
-    count = floats.length / 3;
+    count = floats.length / stride;
   const points = new Float32Array(count * 3),
     colors = new Uint8Array(count * 3),
     tops = new Float32Array(count);
+  const alturasLocales = relieve ? new Float32Array(count) : null;
   const palette = cfg.colores.map((code) => new T.Color(code).toArray().map((c) => Math.round(c * 255)));
   // La aparición y el color de cada superficie proceden del mismo año, también en el entorno.
   const cohortColors = cfg.anios.map((year) => palette[upperBound(cfg.limitesEpoca, year)]);
@@ -4246,16 +4252,17 @@ async function iniciar() {
     lineOffset = 0,
     cohort = 0;
   for (let i = 0; i < count; i += 3) {
-    const z0 = floats[i * 3 + 2],
-      z1 = floats[i * 3 + 5],
-      z2 = floats[i * 3 + 8];
+    const z0 = floats[i * stride + 2],
+      z1 = floats[(i+1) * stride + 2],
+      z2 = floats[(i+2) * stride + 2];
     const top = Math.max(z0, z1, z2);
     maxHeight = Math.max(maxHeight, top);
     for (let j = i; j < i + 3; j++) {
-      const k = j * 3;
-      points[k] = floats[k];
-      points[k + 1] = floats[k + 2];
-      points[k + 2] = -floats[k + 1];
+      const k = j * 3, entrada = j * stride;
+      points[k] = floats[entrada];
+      points[k + 1] = floats[entrada + stride - 1];
+      points[k + 2] = -floats[entrada + 1];
+      if (relieve) alturasLocales[j] = floats[entrada + 2];
       colors.set(cohortColors[cohort], k);
       tops[j] = top;
     }
@@ -4272,6 +4279,7 @@ async function iniciar() {
   geometry.setAttribute('position', new T.BufferAttribute(points, 3));
   geometry.setAttribute('color', new T.BufferAttribute(colors, 3, true));
   geometry.setAttribute('roofHeight', new T.BufferAttribute(tops, 1));
+  if (relieve) geometry.setAttribute('alturaLocal', new T.BufferAttribute(alturasLocales, 1));
   geometry.computeVertexNormals();
   const material = new T.MeshStandardMaterial({ vertexColors: true, roughness: 0.88, fog: false });
   // Material detailing is symbolic. Silhouettes and setbacks come exclusively from the inventory.
@@ -4283,6 +4291,7 @@ async function iniciar() {
       '#include <begin_vertex>',
       '#include <begin_vertex>\nvMetric=position;vFace=normal;vTop=roofHeight;',
     );
+    if (relieve) s.vertexShader = 'attribute float alturaLocal;\n' + s.vertexShader.replace('vMetric=position;', 'vMetric=position;vMetric.y=alturaLocal;');
     s.fragmentShader = 'varying vec3 vMetric; varying vec3 vFace; varying float vTop;\n' + s.fragmentShader;
     s.fragmentShader = s.fragmentShader.replace(
       '#include <color_fragment>',
@@ -4336,7 +4345,8 @@ async function iniciar() {
   const hemi = new T.HemisphereLight(0xe4f2ff, 0x7f8385, 1.13);
   scene.add(hemi);
   const sun = new T.DirectionalLight(0xffe2bb, 2.15);
-  sun.position.set(-0.75, 1.05, 0.58).multiplyScalar(cfg.ancho);
+  const distanciaSol = cfg.ancho + (relieve ? relieve.max - relieve.min : 0);
+  sun.position.set(-0.75, 1.05, 0.58).multiplyScalar(distanciaSol);
   sun.castShadow = true;
   const shadowSize = cfg.ancho * 1.2,
     shadow = sun.shadow;
@@ -4346,7 +4356,7 @@ async function iniciar() {
     top: shadowSize,
     bottom: -shadowSize,
     near: 0.01 * cfg.ancho,
-    far: 4 * cfg.ancho + maxHeight,
+    far: 4 * distanciaSol + maxHeight,
   });
   shadow.camera.updateProjectionMatrix();
   shadow.mapSize.set(2048, 2048);
@@ -4394,11 +4404,21 @@ async function iniciar() {
       vec2 g=vGround/stepMeters; vec2 a=abs(fract(g-.5)-.5)/max(fwidth(g),vec2(.00001));
       float grid=1.-smoothstep(.0,1.,min(a.x,a.y)); diffuseColor.rgb*=1.+.11*grid*(1.-agua);`,
     );
+    if (relieve) {
+      // Modelado tonal de las laderas con luz del noroeste, sin exagerar las cotas.
+      s.vertexShader = 'varying float luzLadera;\n' + s.vertexShader.replace(
+        'vGround=position.xy;', 'vGround=position.xy; luzLadera=clamp(1.+2.6*dot(normal.xy,vec2(-.78,.62)),.46,1.58);',
+      );
+      s.fragmentShader = 'varying float luzLadera;\n' + s.fragmentShader.replace(
+        '#include <roughnessmap_fragment>', 'diffuseColor.rgb*=mix(luzLadera,1.,agua);\n#include <roughnessmap_fragment>',
+      );
+    }
   };
-  const ground = new T.Mesh(new T.PlaneGeometry(cfg.ancho * 50, cfg.ancho * 50), groundMat);
+  const ground = new T.Mesh(relieve ? relieve.geometria(Math.max(cfg.ancho * 25, cfg.terreno.ancho)) : new T.PlaneGeometry(cfg.ancho * 50, cfg.ancho * 50), groundMat);
   ground.rotation.x = -Math.PI / 2;
   ground.position.y = -Math.max(0.04, cfg.ancho * 0.000035);
   ground.receiveShadow = true;
+  ground.castShadow = !!relieve;
   scene.add(ground);
   if (baseMapa) {
     const pie = document.createElement('div'), muestra = document.createElement('i');
@@ -4408,6 +4428,12 @@ async function iniciar() {
     el('escena').querySelector('.lectura').append(pie);
   }
 
+  if (relieve) {
+    const credito = document.createElement('div');
+    credito.className = 'hidrografia';
+    credito.textContent = cfg.terreno.etiqueta + ' · Mapzen Terrain Tiles';
+    frame.querySelector('.lectura').append(credito);
+  }
   const [lon, lat] = cfg.centro;
   const coord = (v, p, n) => Math.abs(v).toFixed(3) + '° ' + (v < 0 ? n : p);
   el('coord').textContent = coord(lat, 'N', 'S') + '  /  ' + coord(lon, 'E', cfg.idioma === 'en' ? 'W' : 'O');
@@ -4553,16 +4579,21 @@ async function iniciar() {
     const k = avanceCenital;
     const d = distanciaBase(aspect) / aumentoActual();
     const elevation = Math.min(maxHeight * 0.16, anchoVisible * 0.035);
+    const dx = d * Math.sin(yaw) * Math.cos(pitch), dz = d * Math.cos(yaw) * Math.cos(pitch);
+    const objetivo = elevation + (relieve ? relieve.cota(east, north) : 0);
+    let altura = objetivo + d * Math.sin(pitch) + k * maxHeight;
+    let inclinacion = pitch;
+    if (relieve) {
+      altura += k * (relieve.max - relieve.cota(east, north));
+      altura = relieve.alturaCamara(east, north, dx, -dz, objetivo, altura, Math.max(2, d * .015));
+      inclinacion = Math.atan2(altura - objetivo, Math.hypot(dx, dz));
+    }
     camera.aspect = aspect;
     camera.near = Math.max(0.01, d * 0.003);
-    camera.far = d + cfg.ancho * 23 + maxHeight;
-    camera.position.set(
-      east + d * Math.sin(yaw) * Math.cos(pitch),
-      elevation + d * Math.sin(pitch) + k * maxHeight,
-      -north + d * Math.cos(yaw) * Math.cos(pitch),
-    );
+    camera.far = d + cfg.ancho * 23 + maxHeight + (relieve ? Math.max(0, altura - relieve.min) : 0);
+    camera.position.set(east + dx, altura, -north + dz);
     // Conservar el rumbo también a 90°, donde lookAt pierde la referencia horizontal.
-    camera.rotation.set(-pitch, yaw, 0, 'YXZ');
+    camera.rotation.set(-inclinacion, yaw, 0, 'YXZ');
     const offsetX = avanceCenital ? (0.5 - espacioCenital.x) * avanceCenital : 0;
     const offsetY = 0.035 + (avanceCenital ? (0.465 - espacioCenital.y) * avanceCenital : 0);
     camera.setViewOffset(w, h, w * offsetX, h * offsetY, w, h);

@@ -1,5 +1,7 @@
 """Cliente de descarga y normalización de nombres."""
 
+from pathlib import Path
+from tempfile import NamedTemporaryFile
 import unicodedata
 import requests
 from requests.adapters import HTTPAdapter
@@ -17,3 +19,15 @@ def sesion() -> requests.Session:
     reintentos = Retry(total=3, backoff_factor=1, status_forcelist=(429, 502, 503, 504))
     cliente.mount("https://", HTTPAdapter(max_retries=reintentos))
     return cliente
+
+
+def guardar_atomico(ruta: Path, contenido: bytes) -> None:
+    ruta.parent.mkdir(parents=True, exist_ok=True)
+    with NamedTemporaryFile(dir=ruta.parent, delete=False) as f:
+        temporal = Path(f.name)
+        try:
+            f.write(contenido)
+            f.close()
+            temporal.replace(ruta)
+        finally:
+            temporal.unlink(missing_ok=True)

@@ -39,10 +39,10 @@ def edificios(ciudad: str, desde: int | None, hasta: int | None, progreso: Progr
 def edificios_3d(ciudad: str, desde: int | None, hasta: int | None, progreso: Progreso, fps: int = FPS,
                  *, zona: Zona | None = None, camara: Camara = Camara(), idioma: str = "es",
                  orientacion: str = "vertical", acumulativo: bool = False, paleta: str = PREDETERMINADA, mapa_base: str = BASE_INICIAL,
-              al_avanzar: ObservadorVideo | None = None) -> Path:
+                 al_avanzar: ObservadorVideo | None = None, con_terreno: bool = False) -> Path:
     op = Opciones(ciudad, desde, hasta, fps=fps, idioma=idioma, orientacion=orientacion, paleta=paleta, mapa_base=mapa_base, acumulativo=acumulativo, centro=zona.centro if zona else None,
                   ancho_km=zona.ancho_km if zona else None)
-    return render_3d(op, camara, cache=CACHE, directorio_base=SALIDAS / "edificios3d", progreso=progreso, al_avanzar=al_avanzar,
+    return render_3d(op, camara, cache=CACHE, directorio_base=SALIDAS / "edificios3d", progreso=progreso, al_avanzar=al_avanzar, con_terreno=con_terreno,
                      preparado=(zona.datos, inventario(zona.datos)) if zona else None)
 
 
@@ -101,6 +101,7 @@ class Aplicacion:
             "mapaBase": meta.get("mapa_base", "clasico") if self.id != "clima" else None,
             "paleta": meta.get("paleta", TERMICA_INICIAL if self.id == "clima" else PREDETERMINADA),
             "revisionColor": meta.get("revision_color"),
+            "terreno": bool(meta.get("terreno")),
             "cierreCenital": (meta.get("camara") or {}).get("cierre_cenital", False),
             "acumulativo": (meta.get("opciones") or {}).get("acumulativo", False),
             "anchoKm": (meta.get("opciones") or {}).get("ancho_km"),

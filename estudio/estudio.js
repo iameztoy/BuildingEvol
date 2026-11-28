@@ -145,6 +145,7 @@ function mostrar(edicion, ejemplo) {
   if (edicion.acumulativo) el('periodo').textContent += ' · ' + t('Con curva acumulada');
   if (edicion.cierreCenital) el('periodo').textContent += ' · ' + t(activa.id === 'edificios' ? 'Cierre con vista general' : 'Cierre cenital');
   if (activa.id !== 'clima') el('periodo').textContent += ' · ' + t(mapasBase[edicion.mapaBase || 'clasico']);
+  if (edicion.terreno) el('periodo').textContent += ' · ' + t('Relieve del terreno');
   const grupo = grupoPaleta();
   // Las primeras ediciones de Clima también ofrecían las paletas urbanas.
   const publicada = grupo.opciones.get(edicion.paleta || grupo.inicial) || urbanas.opciones.get(edicion.paleta);
@@ -290,6 +291,7 @@ async function producir(pendiente) {
           zona:activa.id === 'clima' ? null : selectorZona.valor()};
         if (activa.id !== 'clima') solicitud.mapaBase = baseActual();
         if (activa.id !== 'clima') solicitud.camara = editorCamara.valor();
+        if (activa.id === 'edificios3d') solicitud.terreno = el('terreno').checked;
         pendiente = {app:activa.id, ciudad, estilo, idioma, solicitud, clave:crypto.randomUUID().replaceAll('-', '')};
       }
       sessionStorage.setItem('atlas-trabajo', JSON.stringify(pendiente));
@@ -345,6 +347,7 @@ async function restaurar(app, estilo, lengua) {
       if (es3D) {
         const meta = await r.json();
         edicion.revisionColor = meta.revision_color;
+        edicion.terreno = !!meta.terreno;
         edicion.cierreCenital = !!meta.camara?.cierre_cenital;
         edicion.anchoCenitalKm = meta.ambito_recuento === 'vista_cenital_final' ? (meta.bbox_m[2] - meta.bbox_m[0]) / 1000 : null;
         edicion.mapaBase = meta.mapa_base || 'clasico';

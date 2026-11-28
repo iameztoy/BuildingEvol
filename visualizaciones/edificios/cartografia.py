@@ -10,7 +10,6 @@ import zlib
 from dataclasses import dataclass
 from io import BytesIO
 from pathlib import Path
-from tempfile import NamedTemporaryFile
 from typing import TYPE_CHECKING
 
 import mapbox_vector_tile
@@ -23,7 +22,7 @@ from PIL import Image, ImageDraw
 from pyproj import Transformer
 from shapely.geometry import shape
 
-from atlas.red import sesion
+from atlas.red import guardar_atomico, sesion
 from .edificios import poligonos
 
 if TYPE_CHECKING:
@@ -55,18 +54,6 @@ def colores_base(estilo: str, fondo_paleta: str) -> tuple[str, str]:
     if estilo == "mineral":
         return "#8F998F", "#385E71"
     return fondo_paleta, "#060D13"
-
-
-def guardar_atomico(ruta: Path, contenido: bytes) -> None:
-    ruta.parent.mkdir(parents=True, exist_ok=True)
-    with NamedTemporaryFile(dir=ruta.parent, delete=False) as f:
-        temporal = Path(f.name)
-        try:
-            f.write(contenido)
-            f.close()
-            temporal.replace(ruta)
-        finally:
-            temporal.unlink(missing_ok=True)
 
 
 def edicion(cache: Path, cliente: requests.Session) -> str:
@@ -101,7 +88,7 @@ def edicion(cache: Path, cliente: requests.Session) -> str:
 def teselas(limites: Limites, epsg: int) -> tuple[int, list[tuple[int, int]]]:
     """Acota el número de teselas según el tamaño real del mapa, incluidos sus cuatro bordes."""
     oeste, sur, este, norte = Transformer.from_crs(
-        epsg, 3857, always_xy=True
+        epsg, 3857, always_xy=True, force_over=True
     ).transform_bounds(*limites)
     z = max(
         0, min(14, math.floor(math.log2(3 * MUNDO / max(este - oeste, norte - sur))))
@@ -109,12 +96,12 @@ def teselas(limites: Limites, epsg: int) -> tuple[int, list[tuple[int, int]]]:
     lado = MUNDO / 2**z
 
     def indice(metros):
-        return min(2**z - 1, max(0, math.floor((MUNDO / 2 + metros) / lado)))
+        return math.floor((MUNDO / 2 + metros) / lado)
 
     return z, [
-        (x, y)
+        (x % 2**z, y)
         for x in range(indice(oeste), indice(este) + 1)
-        for y in range(indice(-norte), indice(-sur) + 1)
+        for y in range(max(0, indice(-norte)), min(2**z - 1, indice(-sur)) + 1)
     ]
 
 
@@ -192,7 +179,7 @@ def dibujar_mascara(
 
 
 def mascara(
-    limites: Limites, epsg: int, tam: tuple[int, int], descarga: DescargaAgua
+    limites: Limites, epsg: int, tam: tuple[int, int], descarga: DescargaAgua, *, solo_mar: bool = False
 ) -> Mascara:
     z, indices = teselas(limites, epsg)
     lado = MUNDO / 2**z
@@ -211,6 +198,8 @@ def mascara(
 
             for entidad in capa["features"]:
                 p = entidad["properties"]
+                if solo_mar and (nombre != "water" or p.get("class") != "ocean"):
+                    continue
                 if (
                     p.get("class") == "swimming_pool"
                     or p.get("brunnel") == "tunnel"
@@ -229,6 +218,26 @@ def mascara(
                 if g.intersects(caja):
                     formas.append(g.intersection(caja))
     return Mascara(dibujar_mascara(limites, tam, formas), limites, z, indices)
+
+
+def nivelar_mar(terreno, cache: Path) -> None:
+    """Representa el océano a nivel del mar conservando las cotas negativas en tierra."""
+    if terreno.cotas.min() >= 0:
+        return
+    cache = cache / "hidrografia"
+    n = len(terreno.cotas)
+    x0, y0, x1, y1 = terreno.limites
+    # El primer píxel de dibujar_mascara coincide con el primer nodo de la malla.
+    limites = (x0, y0 - terreno.paso, x1 + terreno.paso, y1)
+    with sesion() as cliente:
+        try:
+            descarga = DescargaAgua(cache, cliente, edicion(cache, cliente))
+            mar = mascara(limites, terreno.epsg, (n, n), descarga, solo_mar=True)
+        except (requests.RequestException, RuntimeError, ValueError, DecodeError, shapely.GEOSException) as exc:
+            raise RuntimeError("No se pudo obtener la costa para el relieve. Reintenta la descarga.") from exc
+    terreno.cotas[np.asarray(mar.imagen) != 0] = 0
+    terreno.costa = {"fuente": CATALOGO, "credito": CREDITO, "edicion": descarga.version,
+                     "zoom": mar.zoom, "teselas_xy": mar.teselas}
 
 
 @dataclass
