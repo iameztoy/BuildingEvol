@@ -207,25 +207,6 @@ async function iniciar() {
   ground.position.y = -Math.max(0.04, cfg.ancho * 0.000035);
   ground.receiveShadow = true;
   scene.add(ground);
-  if (cfg.detalle) {
-    const x = cfg.ancho / 2,
-      z = cfg.altoZona / 2,
-      y = 0.08;
-    const perimetro = new T.BufferGeometry();
-    perimetro.setAttribute(
-      'position',
-      new T.BufferAttribute(
-        new Float32Array([-x, y, -z, x, y, -z, x, y, -z, x, y, z, x, y, z, -x, y, z, -x, y, z, -x, y, -z]),
-        3,
-      ),
-    );
-    scene.add(
-      new T.LineSegments(
-        perimetro,
-        new T.LineBasicMaterial({ color: 0xfff3d7, transparent: true, opacity: 0.85 }),
-      ),
-    );
-  }
 
   const [lon, lat] = cfg.centro;
   const coord = (v, p, n) => Math.abs(v).toFixed(3) + '° ' + (v < 0 ? n : p);

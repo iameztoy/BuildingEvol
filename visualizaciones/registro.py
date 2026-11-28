@@ -139,7 +139,7 @@ APLICACIONES = {
         Aplicacion(
             "edificios3d", "Edificios 3D", "La ciudad en tres dimensiones",
             "Elige un barrio y recorre sus edificios por año de construcción con una cámara en movimiento.",
-            "Gipuzkoa publica la altura media en metros. En Bizkaia y en los municipios de la DGC se estiman 3 m por planta. El color indica la época de construcción. Las partes sin altura se dibujan a ras de suelo. El perímetro marca la zona del recuento.",
+            "Gipuzkoa publica la altura media en metros. En Bizkaia y en los municipios de la DGC se estiman 3 m por planta. El color indica la época de construcción. Las partes sin altura se dibujan a ras de suelo. Los gráficos cuentan los edificios del encuadre elegido.",
             "https://b5m.gipuzkoa.eus/web5000/es/conjuntos-datos/edificios",
             RAIZ / "ejemplo/edificios3d/eixample", edificios_3d, ARCHIVOS + ("escena.html",),
             muestras={k: RAIZ / "ejemplo/edificios3d" / k for k in ("donostia", "bilbao")},

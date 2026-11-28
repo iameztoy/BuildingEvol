@@ -27,7 +27,8 @@ from .escena import Escena, crear
 from .lamina import capturar
 from .visor import guardar_visor
 
-REVISION_COLOR = 2
+# La ficha conserva esta clave para reconocer también las ediciones anteriores.
+REVISION_COLOR = 3
 
 
 @dataclass

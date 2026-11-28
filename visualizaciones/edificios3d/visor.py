@@ -73,7 +73,6 @@ def guardar_visor(
         "inicio": inicio,
         "fin": fin,
         "finParcial": anio_parcial(fin, datos.edicion),
-        "altoZona": vista.limites[3] - vista.limites[1],
         "zoom": camara.zoom,
         "barrido": camara.barrido,
         "idioma": idioma,

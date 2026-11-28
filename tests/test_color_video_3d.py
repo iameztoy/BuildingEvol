@@ -28,6 +28,55 @@ class ColorDelVideo(unittest.TestCase):
     @unittest.skipUnless(
         chrome_local(), "La prueba WebGL necesita Chrome o Chromium local"
     )
+    def test_el_encuadre_de_barrio_no_dibuja_un_marco_sobre_el_suelo(self):
+        inventario = Inventario(
+            np.array(["casa"]),
+            np.array([2000]),
+            np.array([box(500000, 4700000, 500015, 4700015)]),
+            25830,
+            {},
+        )
+        vista = encuadrar(inventario, None, 0.1)
+        escena = crear(vista, Volumenes({"casa": 12}), 2000)
+        datos = Descarga(
+            Municipio("12345", "Barrio", "", ""), "", "2025", Path("."), "", "", DGC
+        )
+        camara = Camara(trayectoria="fija", inicio=Posicion(0, 0, 25, 45, 0.45))
+        with TemporaryDirectory() as tmp:
+            carpeta = Path(tmp)
+            guardar_visor(
+                carpeta,
+                escena,
+                vista,
+                "Barrio",
+                datos,
+                1999,
+                2000,
+                "es",
+                str,
+                "",
+                camara,
+            )
+            visor = carpeta / "escena.html"
+            visor.write_text(
+                visor.read_text(encoding="utf-8").replace(
+                    "</head>",
+                    "<style>main>:not(#mapa){visibility:hidden}</style></head>",
+                ),
+                encoding="utf-8",
+            )
+            with capturar(visor, str, (640, 480)) as dibujar:
+                # El encuadre completo cabe en la cámara. Antes de 2000 sólo se ve el suelo oscuro.
+                inicio = np.asarray(dibujar(0))
+                final = np.asarray(dibujar(1))
+        self.assertFalse(
+            np.any(inicio.min(axis=2) > 140), "Aparece un trazo claro en el suelo vacío"
+        )
+        self.assertGreater(np.count_nonzero(final.max(axis=2) > 140), 100)
+
+    @unittest.skipUnless(
+        chrome_local(), "La prueba WebGL necesita Chrome o Chromium local"
+    )
     def test_huellas_cubiertas_y_fachadas_de_las_cinco_epocas(self):
         for nombre, paleta in PALETAS.items():
             with self.subTest(paleta=nombre):

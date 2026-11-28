@@ -29,11 +29,11 @@ El archivo `escena.html` se abre directamente en un navegador con WebGL 2. El vi
 | Bizkaia | Número de plantas sobre rasante del edificio multiplicado por 3 m. [Catálogo foral INSPIRE BU](https://apli.bizkaia.eus/apps/Danok/INSPIRE/buildings.xml) |
 | Catastro estatal | Se conserva el polígono de cada parte catastral con sus patios y retranqueos. Su número de plantas sobre rasante se multiplica por 3 m. [Especificación de la DGC](https://www.catastro.hacienda.gob.es/webinspire/documentos/Conjuntos%20de%20datos.pdf) |
 
-El histograma agrupa los edificios del encuadre por año o por intervalos de varios años según la duración de la serie. Una línea señala el año del fotograma. La curva opcional incluye las huellas anteriores al primer año. Las cinco épocas de la leyenda son las mismas que en Edificios 2D. En una vista de barrio, un perímetro en el suelo señala la zona del recuento. Cada cubierta, fachada, arista y huella plana toma su color del mismo año que controla su aparición. La iluminación da relieve mediante cambios de luminosidad. Las manzanas circundantes siguen la misma leyenda. La textura de las fachadas y la posición del sol son decisiones gráficas.
+El histograma agrupa los edificios del encuadre por año o por intervalos de varios años según la duración de la serie. Una línea señala el año del fotograma. La curva opcional incluye las huellas anteriores al primer año. Las cinco épocas de la leyenda son las mismas que en Edificios 2D. Cada cubierta, fachada, arista y huella plana toma su color del mismo año que controla su aparición. La iluminación da relieve mediante cambios de luminosidad. Las manzanas circundantes siguen la misma leyenda. La textura de las fachadas y la posición del sol son decisiones gráficas.
 
 La cronología muestra las edificaciones que sobreviven en el inventario. Sus volúmenes tienen cubierta plana y arrancan de un plano horizontal. Las huellas y partes fechadas sin altura conservan el color de su época y aparecen a ras de suelo. Las que carecen de año quedan fuera del recorrido. La ficha JSON recoge los recuentos, las fuentes, la orientación y la cámara. El acumulado cuenta edificios del inventario actual, con independencia del número de viviendas que contengan.
 
-En una edición personal anterior, **Generar copia con los colores actuales** vuelve a exportar el vídeo con el municipio, recuadro, periodo, cámara, duración, fps e idioma guardados. La nueva ficha identifica la edición del inventario utilizada.
+En una edición personal anterior, **Generar una copia actualizada** vuelve a exportar el vídeo con el municipio, recuadro, periodo, cámara, duración, fps e idioma guardados. La nueva ficha identifica la edición del inventario utilizada.
 
 ## Idioma de la edición
 
