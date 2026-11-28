@@ -29,6 +29,8 @@ En la terminal, usa `--paleta` o `--palette` con `atlas`, `azul-rojo` o `hielo-f
 3. Pulsa **Elegir vista inicial en 3D**. Arrastra para girar e inclinar, usa **Mover el centro** para apuntar a otra manzana y ajusta el zoom con **+** y **−**. También puedes usar las flechas con el mapa enfocado. La vista previa muestra el inventario al final del periodo para que puedas reconocer los edificios. Pulsa **Probar movimiento** y después **Usar esta vista inicial** para guardar el punto de partida.
 4. Activa **Incluir curva acumulada** si quieres seguir el total año a año. **Generar vídeo** crea el MP4 y la escena que puedes girar, ampliar o reproducir desde **Explorar en 3D**.
 
+En **Cámara del vídeo**, marca **Terminar en vista cenital (+4 s)** para añadir un plano general. Al llegar al último año, la cámara continúa desde su posición, conserva el rumbo y se aleja mientras se eleva hasta mirar el área desde arriba. El cierre funciona con cualquier movimiento, incluida la cámara fija, y puedes verlo con **Probar movimiento**. La edición habitual de 18 segundos pasa a durar 22. En la terminal se activa con `--3d --cierre-cenital`. [Ver los últimos seis segundos en Bilbao](ejemplo/edificios3d/bilbao-cierre-cenital.mp4)
+
 El archivo `escena.html` se abre directamente en un navegador con WebGL 2. El visor y el vídeo utilizan la misma escena Three.js con materiales, sombras y cámara en perspectiva. La exportación usa Chrome o Chromium local. Si hace falta, la primera exportación descarga Chromium mediante Playwright.
 
 | Cobertura | Altura utilizada |

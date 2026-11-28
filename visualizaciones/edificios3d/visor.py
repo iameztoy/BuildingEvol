@@ -69,6 +69,8 @@ def guardar_visor(
         "vertices": (3 * np.cumsum(cuentas)).tolist(),
         "serie": list(zip(anios_dato.tolist(), totales.tolist())),
         "ancho": escena.ancho,
+        "altoEncuadre": vista.limites[3] - vista.limites[1],
+        "segundosCenital": camara.segundos_cierre,
         "detalle": vista.detalle,
         "centro": vista.centro_geo,
         "inicio": inicio,

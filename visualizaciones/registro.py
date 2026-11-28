@@ -100,6 +100,7 @@ class Aplicacion:
             "mapaBase": meta.get("mapa_base", "clasico") if self.id != "clima" else None,
             "paleta": meta.get("paleta", TERMICA_INICIAL if self.id == "clima" else PREDETERMINADA),
             "revisionColor": meta.get("revision_color"),
+            "cierreCenital": (meta.get("camara") or {}).get("cierre_cenital", False),
             "acumulativo": (meta.get("opciones") or {}).get("acumulativo", False),
             "anchoKm": (meta.get("opciones") or {}).get("ancho_km"),
             "fuente": meta.get("catalogo", self.fuente),

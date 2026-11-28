@@ -16,6 +16,7 @@ function crearEditorCamara() {
       zoom: id('zoom-camara').value,
       barrido: id('barrido').value,
       trayectoria: id('trayectoria').value,
+      cierre_cenital: id('cierre-cenital').checked,
       inicio: claveGuardada === clave() ? guardada : null,
     };
   }
@@ -111,7 +112,7 @@ function crearEditorCamara() {
     marco.inert = true;
     id('ensayar').textContent = t('Volver al inicio');
     function avanzar(ahora) {
-      const t = Math.min(1, (ahora - inicio) / 3200);
+      const t = Math.min(1, (ahora - inicio) / (1000 * v.duracionEnsayo));
       v.recorrer(t, origenEnsayo);
       if (t < 1) animacion = requestAnimationFrame(avanzar);
     }

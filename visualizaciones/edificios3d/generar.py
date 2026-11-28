@@ -62,7 +62,7 @@ class Preparacion:
         )
 
 
-def preparar(op, cache, progreso=logging.info, preparado=None):
+def preparar(op, cache, progreso=logging.info, preparado=None, *, camara: Camara = Camara()):
     validar(op)
     tr = traductor(op.idioma)
     progreso(tr("Localizando el municipio y obteniendo su inventario de edificios…"))
@@ -76,7 +76,9 @@ def preparar(op, cache, progreso=logging.info, preparado=None):
     vista.fondo = cargar_fondo(vista, op.mapa_base, cache, perspectiva=True)
     ids = set(vista.ids[vista.anios <= fin])
     progreso(tr("Preparando alturas, cubiertas y fachadas…"))
-    entorno = encuadrar(inv, op.centro, 1.8 * op.ancho_km) if op.ancho_km else vista
+    # El plano general descubre más manzanas alrededor del recuadro del histograma.
+    margen = 4 if camara.cierre_cenital else 1.8
+    entorno = encuadrar(inv, op.centro, margen * op.ancho_km) if op.ancho_km else vista
     huellas = {
         i: g
         for i, g, a in zip(entorno.ids, entorno.geometria, entorno.anios)
@@ -115,7 +117,7 @@ def generar(
     preparado=None,
     *, al_avanzar: ObservadorVideo | None = None,
 ) -> Path:
-    prep = preparar(op, cache, progreso, preparado)
+    prep = preparar(op, cache, progreso, preparado, camara=camara)
     datos, vista, nombre, inicio, fin = (
         prep.datos,
         prep.vista,
@@ -128,6 +130,7 @@ def generar(
     tr = traductor(op.idioma)
     salida = salida or directorio_base / f"{clave(nombre)}-{datos.municipio.codigo}"
     pasos = pasos_animados(op.segundos, op.fps)
+    pasos_cierre = camara.segundos_cierre * op.fps
 
     def escribir(carpeta):
         prep.visor(carpeta, op, camara)
@@ -135,15 +138,20 @@ def generar(
         with capturar(
             carpeta / "escena.html", tr, dimensiones(op.orientacion)
         ) as dibujar:
+            def fotograma(i: int):
+                if i < pasos:
+                    return dibujar(i / (pasos - 1))
+                return dibujar(1 + (i - pasos + 1) / pasos_cierre)
+
             secuencia(
                 carpeta,
-                dibujar(1),
-                lambda i: dibujar(i / (pasos - 1)),
+                dibujar(2 if pasos_cierre else 1),
+                fotograma,
                 0,
-                pasos - 1,
+                pasos + pasos_cierre - 1,
                 op.segundos,
                 op.fps,
-                intro_portada=False, al_avanzar=al_avanzar,
+                intro_portada=False, segundos_extra=camara.segundos_cierre, al_avanzar=al_avanzar,
             )
         lectura = tr(
             "Cada edificio aparece en su año registrado. Se representan las huellas y alturas de la edición actual sobre un plano horizontal. Los edificios demolidos antes de la edición quedan fuera."
@@ -180,7 +188,8 @@ def generar(
             "desde": inicio,
             "hasta": fin,
             "fps": op.fps,
-            "segundos": op.segundos,
+            "segundos": op.segundos + camara.segundos_cierre,
+            "segundos_cierre_cenital": camara.segundos_cierre,
             "pixeles": dimensiones(op.orientacion),
             "orientacion": op.orientacion,
             "camara": asdict(camara),

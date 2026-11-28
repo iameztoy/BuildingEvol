@@ -194,7 +194,7 @@ class Estudio(BaseHTTPRequestHandler):
                 camara = leer_camara(valores.get("camara", {}))
                 op = Opciones(ciudad, *fechas, idioma=idioma, orientacion=orientacion, paleta=paleta, mapa_base=mapa_base, acumulativo=acumulativo,
                               centro=zona.centro if zona else None, ancho_km=zona.ancho_km if zona else None)
-                prep = preparar_3d(op, CACHE, preparado=(zona.datos, inventario(zona.datos)) if zona else None)
+                prep = preparar_3d(op, CACHE, preparado=(zona.datos, inventario(zona.datos)) if zona else None, camara=camara)
                 with TemporaryDirectory() as temporal:
                     carpeta = Path(temporal)
                     prep.visor(carpeta, op, camara)

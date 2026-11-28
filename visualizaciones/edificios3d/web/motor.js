@@ -261,6 +261,9 @@ async function iniciar() {
     north,
     animation = 0,
     drag;
+  const segundosCierre = cfg.segundosCenital || 0;
+  const anchoVisible = cfg.ancho * (cfg.detalle ? 0.8 : 1.21);
+  let espacioCenital, avanceCenital = 0, pausa = null;
   function reset() {
     situar(poseRecorrido(0));
   }
@@ -346,13 +349,24 @@ async function iniciar() {
       g.fill();
     }
   }
+  function distanciaBase(aspect) {
+    return anchoVisible / (2 * Math.tan(radians(20)) * Math.min(aspect, 1.6));
+  }
+  function medirEspacioCenital(w, h) {
+    const panel = frame.querySelector('.lectura'), cabecera = frame.querySelector('header');
+    const apaisado = matchMedia('(min-aspect-ratio: 5/4)').matches;
+    const izq = apaisado ? Math.min(0.6, (panel.offsetLeft + panel.offsetWidth) / w + 0.025) : 0.05;
+    const der = 0.95;
+    const arriba = Math.min(0.48, (cabecera.offsetTop + cabecera.offsetHeight) / h + 0.035);
+    const abajo = apaisado ? 0.94 : Math.max(arriba + 0.12, panel.offsetTop / h - 0.025);
+    return {ancho: der - izq, alto: abajo - arriba, x: (izq + der) / 2, y: (arriba + abajo) / 2};
+  }
   function render() {
     const w = frame.clientWidth,
       h = frame.clientHeight,
       aspect = w / h;
-    const visibleWidth = cfg.ancho * (cfg.detalle ? 0.8 : 1.21);
-    const d = visibleWidth / (2 * Math.tan(radians(20)) * Math.min(aspect, 1.6) * zoom);
-    const elevation = Math.min(maxHeight * 0.16, visibleWidth * 0.035);
+    const d = distanciaBase(aspect) / zoom;
+    const elevation = Math.min(maxHeight * 0.16, anchoVisible * 0.035);
     camera.aspect = aspect;
     camera.near = Math.max(0.01, d * 0.003);
     camera.far = d + cfg.ancho * 23 + maxHeight;
@@ -361,8 +375,11 @@ async function iniciar() {
       elevation + d * Math.sin(pitch),
       -north + d * Math.cos(yaw) * Math.cos(pitch),
     );
-    camera.lookAt(east, elevation, -north);
-    camera.setViewOffset(w, h, 0, h * 0.035, w, h);
+    // Conservar el rumbo también a 90°, donde lookAt pierde la referencia horizontal.
+    camera.rotation.set(-pitch, yaw, 0, 'YXZ');
+    const offsetX = avanceCenital ? (0.5 - espacioCenital.x) * avanceCenital : 0;
+    const offsetY = 0.035 + (avanceCenital ? (0.465 - espacioCenital.y) * avanceCenital : 0);
+    camera.setViewOffset(w, h, w * offsetX, h * offsetY, w, h);
     camera.updateProjectionMatrix();
     renderer.render(scene, camera);
     el('brujula').style.transform =
@@ -394,6 +411,7 @@ async function iniciar() {
     };
   }
   function situar(p) {
+    avanceCenital = p.cenital || 0;
     yaw = radians(p.azimut);
     pitch = radians(p.elevacion);
     zoom = p.aumento;
@@ -421,9 +439,31 @@ async function iniciar() {
     };
   }
   function film(t, inicio = cfg.camara.inicio) {
-    situar(poseRecorrido(t, inicio));
-    showYear(cfg.inicio + Math.floor((cfg.fin - cfg.inicio) * t + 0.0000001));
+    situar(posePelicula(t, inicio));
+    showYear(cfg.inicio + Math.floor((cfg.fin - cfg.inicio) * Math.min(t, 1) + 0.0000001));
     render();
+  }
+  // 0–1 reproduce los años; 1–2 aleja la cámara manteniendo el último inventario.
+  function posePelicula(t, inicio) {
+    const p = poseRecorrido(Math.min(t, 1), inicio);
+    if (t <= 1 || !segundosCierre) return p;
+    const k = smooth(clamp(t - 1, 0, 1)), angulo = radians(p.azimut);
+    const c = Math.abs(Math.cos(angulo)), s = Math.abs(Math.sin(angulo));
+    const aspect = frame.clientWidth / frame.clientHeight;
+    const ancho = cfg.ancho * c + cfg.altoEncuadre * s;
+    const alto = cfg.ancho * s + cfg.altoEncuadre * c;
+    const campo = Math.max(ancho / (aspect * espacioCenital.ancho), alto / espacioCenital.alto);
+    const distancia = campo / (2 * Math.tan(radians(20))) + maxHeight;
+    const zoomFinal = Math.min(p.aumento / 1.25, distanciaBase(aspect) / distancia);
+    return {
+      azimut: p.azimut, elevacion: p.elevacion + (90 - p.elevacion) * k,
+      este: p.este * (1 - k), norte: p.norte * (1 - k),
+      aumento: p.aumento * Math.pow(zoomFinal / p.aumento, k), cenital: k,
+    };
+  }
+  function tiempoPelicula(segundos, duracionRecorrido) {
+    if (segundos <= duracionRecorrido || !segundosCierre) return Math.min(1, segundos / duracionRecorrido);
+    return 1 + Math.min(1, (segundos - duracionRecorrido) / segundosCierre);
   }
   function resize() {
     const w = frame.clientWidth,
@@ -445,12 +485,14 @@ async function iniciar() {
       curva.height = Math.max(1, Math.round(curva.clientHeight * pr));
       el('rango-curva').textContent = cfg.ejeAcumulado.map((n) => fmt.format(n)).join(' – ');
     }
+    if (segundosCierre) espacioCenital = medirEspacioCenital(w, h);
     chart();
     render();
   }
-  function stop() {
+  function stop(conservarPausa = false) {
     cancelAnimationFrame(animation);
     animation = 0;
+    if (!conservarPausa) pausa = null;
     el('play').textContent = tr('Reproducir');
   }
   slider.oninput = () => {
@@ -458,19 +500,19 @@ async function iniciar() {
     showYear(+slider.value);
     render();
   };
-  el('play').disabled = cfg.inicio === cfg.fin;
+  el('play').disabled = cfg.inicio === cfg.fin && !segundosCierre;
   el('play').onclick = () => {
     if (animation) {
-      stop();
+      stop(true);
       return;
     }
-    const from = year === cfg.fin ? cfg.inicio : year,
-      start = performance.now();
+    const desde = pausa ?? (year === cfg.fin ? 0 : 16 * (year - cfg.inicio) / (cfg.fin - cfg.inicio));
+    const start = performance.now();
     el('play').textContent = tr('Pausar');
     function advance(now) {
-      const t = clamp((from - cfg.inicio) / (cfg.fin - cfg.inicio) + (now - start) / 16000, 0, 1);
-      film(t);
-      if (t < 1) animation = requestAnimationFrame(advance);
+      pausa = desde + (now - start) / 1000;
+      film(tiempoPelicula(pausa, 16));
+      if (pausa < 16 + segundosCierre) animation = requestAnimationFrame(advance);
       else stop();
     }
     animation = requestAnimationFrame(advance);
@@ -546,6 +588,7 @@ async function iniciar() {
   resize();
   if (editor) {
     window.editorCamara = {
+      duracionEnsayo: 3.2 + segundosCierre,
       leer: posicion,
       situar(p) {
         situar(p || poseRecorrido(0));
@@ -553,7 +596,7 @@ async function iniciar() {
         render();
       },
       recorrer(t, p) {
-        situar(poseRecorrido(t, p));
+        situar(posePelicula(tiempoPelicula(t * this.duracionEnsayo, 3.2), p));
         render();
       },
       herramienta(tipo) {

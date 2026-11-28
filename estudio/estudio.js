@@ -140,6 +140,7 @@ function mostrar(edicion, ejemplo) {
   if (estiloActual) el('periodo').textContent += ' · ' + t(estiloActual.nombre);
   if (edicion.anchoKm) el('periodo').textContent += ' · ' + t('Zona de') + ' ' + edicion.anchoKm.toLocaleString(locale(), {maximumFractionDigits:2}) + ' km';
   if (edicion.acumulativo) el('periodo').textContent += ' · ' + t('Con curva acumulada');
+  if (edicion.cierreCenital) el('periodo').textContent += ' · ' + t('Cierre cenital');
   if (activa.id !== 'clima') el('periodo').textContent += ' · ' + t(mapasBase[edicion.mapaBase || 'clasico']);
   const grupo = grupoPaleta();
   // Las primeras ediciones de Clima también ofrecían las paletas urbanas.

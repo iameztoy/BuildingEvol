@@ -70,11 +70,12 @@ def secuencia(
     ultimo: int,
     segundos: int,
     fps: int = FPS,
-    *, intro_portada: bool = True, al_avanzar: ObservadorVideo | None = None,
+    *, intro_portada: bool = True, segundos_extra: int = 0, al_avanzar: ObservadorVideo | None = None,
 ) -> None:
     """Compone un año por paso, conservando la portada y el cierre."""
     validar_fps(fps)
-    if portada.size not in (TAM, TAM[::-1]) or portada.mode != "RGB" or not 5 <= segundos <= 120 or primero > ultimo:
+    if (portada.size not in (TAM, TAM[::-1]) or portada.mode != "RGB" or not 5 <= segundos <= 120
+            or type(segundos_extra) is not int or segundos_extra < 0 or primero > ultimo):
         raise ValueError("Dimensiones, periodo o duración de vídeo inválidos.")
     portada.save(carpeta / "portada.jpg", quality=95, subsampling=0)
     archivo = str(carpeta / "timelapse.mp4")
@@ -89,9 +90,9 @@ def secuencia(
         ffmpeg_log_level="error",
         output_params=["-crf", "17", "-preset", "fast", "-threads", "4", "-movflags", "+faststart"],
     )
-    total = segundos * fps
+    total = (segundos + segundos_extra) * fps
     intro, cierre = fps, fps + fps // 2
-    movimiento = pasos_animados(segundos, fps)
+    movimiento = pasos_animados(segundos + segundos_extra, fps)
     dibujos_previstos = min(movimiento, ultimo - primero + 1)
     enviados = dibujos = 0
     tiempo_envio = tiempo_dibujo = 0.0

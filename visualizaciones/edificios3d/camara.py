@@ -5,6 +5,7 @@ from dataclasses import dataclass
 ZOOMS = ("acercar", "alejar", "fijo")
 BARRIDOS = ("oeste-este", "este-oeste", "fijo")
 TRAYECTORIAS = ("recorrido", "orbita-derecha", "orbita-izquierda", "fija")
+SEGUNDOS_CENITAL = 4
 
 
 @dataclass(frozen=True)
@@ -36,8 +37,15 @@ class Camara:
     barrido: str = "oeste-este"
     trayectoria: str = "recorrido"
     inicio: Posicion | None = None
+    cierre_cenital: bool = False
+
+    @property
+    def segundos_cierre(self) -> int:
+        return SEGUNDOS_CENITAL if self.cierre_cenital else 0
 
     def __post_init__(self):
+        if type(self.cierre_cenital) is not bool:
+            raise ValueError("La opción de cierre cenital debe ser verdadera o falsa.")
         if (
             self.zoom not in ZOOMS
             or self.barrido not in BARRIDOS
@@ -54,6 +62,7 @@ def leer_camara(valores):
         "barrido",
         "trayectoria",
         "inicio",
+        "cierre_cenital",
     }:
         raise ValueError("Elige un zoom y un desplazamiento válidos para la cámara.")
     campos = dict(valores)

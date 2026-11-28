@@ -101,6 +101,11 @@ class Edificios3D(unittest.TestCase):
             leer_camara({"zoom": "alejar", "barrido": "este-oeste"}),
             Camara("alejar", "este-oeste"),
         )
+        self.assertEqual(leer_camara({}).segundos_cierre, 0)
+        self.assertEqual(leer_camara({"cierre_cenital": True}).segundos_cierre, 4)
+        for invalido in (1, "true", None):
+            with self.assertRaises(ValueError):
+                leer_camara({"cierre_cenital": invalido})
         inicio = dict(este=-0.2, norte=0, azimut=25, elevacion=30, aumento=1.1)
         self.assertEqual(
             leer_camara({"trayectoria": "orbita-derecha", "inicio": inicio}).inicio,

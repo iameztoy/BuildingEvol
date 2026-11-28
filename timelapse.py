@@ -25,6 +25,8 @@ def main() -> int:
     p.add_argument("--orientacion", choices=ORIENTACIONES, default="vertical", help="vertical 9:16 u horizontal 16:9")
     p.add_argument("--fps", type=int, default=FPS, help=f"fotogramas por segundo ({FPS_MIN}–{FPS_MAX}, por defecto {FPS})")
     p.add_argument("--3d", dest="tres_d", action="store_true", help="genera el vídeo en perspectiva y el visor 3D")
+    p.add_argument("--cierre-cenital", "--overhead-ending", action="store_true",
+                   help="añade cuatro segundos de alejamiento hasta la vista cenital en 3D")
     p.add_argument("--zoom-camara", choices=("acercar", "alejar", "fijo"))
     p.add_argument("--barrido", choices=("oeste-este", "este-oeste", "fijo"))
     p.add_argument("--trayectoria", choices=("recorrido", "orbita-derecha", "orbita-izquierda", "fija"))
@@ -33,7 +35,7 @@ def main() -> int:
     p.add_argument("--acumulativo", action="store_true", help="añade al gráfico de barras la curva de edificios acumulados")
     p.add_argument("--desde", type=int, help="año inicial, incluidos los edificios anteriores")
     p.add_argument("--hasta", type=int, help="año final inclusivo")
-    p.add_argument("--segundos", type=int, default=18, help="duración del MP4 (5 a 120, por defecto 18)")
+    p.add_argument("--segundos", type=int, default=18, help="duración base del MP4 (5 a 120, por defecto 18)")
     p.add_argument("--centro", type=float, nargs=2, metavar=("LON", "LAT"), help="centro del detalle en WGS84")
     p.add_argument("--ancho-km", type=float, help="anchura del detalle en kilómetros")
     p.add_argument("--salida", type=Path, help="carpeta de exportación (por defecto salidas/municipio-código)")
@@ -46,10 +48,12 @@ def main() -> int:
         if args.tres_d:
             from visualizaciones.edificios3d.camara import Camara, Posicion
             from visualizaciones.edificios3d.generar import generar as generar_3d
-            salida = generar_3d(op, Camara(args.zoom_camara or "acercar", args.barrido or "oeste-este",
-                                           args.trayectoria or "recorrido", Posicion(*args.inicio_camara) if args.inicio_camara else None), args.salida, args.cache, al_avanzar=progreso_terminal(args.idioma))
+            camara = Camara(args.zoom_camara or "acercar", args.barrido or "oeste-este",
+                            args.trayectoria or "recorrido", Posicion(*args.inicio_camara) if args.inicio_camara else None,
+                            cierre_cenital=args.cierre_cenital)
+            salida = generar_3d(op, camara, args.salida, args.cache, al_avanzar=progreso_terminal(args.idioma))
         else:
-            if args.zoom_camara or args.barrido or args.trayectoria or args.inicio_camara:
+            if args.zoom_camara or args.barrido or args.trayectoria or args.inicio_camara or args.cierre_cenital:
                 p.error("Las opciones de cámara requieren --3d")
             salida = generar(op, args.salida, args.cache, al_avanzar=progreso_terminal(args.idioma))
     except (ValueError, OSError, RuntimeError, requests.RequestException, sqlite3.Error, ET.ParseError, zipfile.BadZipFile) as exc:
