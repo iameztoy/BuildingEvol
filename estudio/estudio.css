@@ -75,7 +75,7 @@ legend, label { display: block; font-size: 15px; font-weight: 600; margin-bottom
 .opcion:has(:checked) { border-color: var(--tinta); background: #fffaf0; box-shadow: inset 0 0 0 1px var(--tinta); }
 .opcion input { position: absolute; clip-path: inset(50%); width: 1px; height: 1px; overflow: hidden; }
 .opcion i { width: 42px; height: 35px; background-size: 98px auto; background-position: 50% 46%; border-radius: 3px; }
-form input {
+form input, #camara-form select {
   width: 100%;
   border: 1px solid #959a90;
   border-radius: 4px;
@@ -213,3 +213,6 @@ body:has(#selector[open]) { overflow: hidden; }
 #opcion-acumulado label { display: inline-flex; align-items: center; gap: 9px; cursor: pointer; margin: 0; }
 #opcion-acumulado input { width: 18px; height: 18px; padding: 0; margin: 0; accent-color: var(--acento); }
 #ayuda-acumulado { margin: 2px 0 0 27px; font-size: 14px; color: var(--suave); }
+
+#muestras-form:not([hidden]) { display:flex; align-items:center; justify-content:space-between; gap:10px; margin:0 0 9px; color:var(--suave); }
+#muestra { min-width:0; font:inherit; border:1px solid var(--linea); border-radius:4px; padding:5px; background:var(--papel); color:var(--tinta); }

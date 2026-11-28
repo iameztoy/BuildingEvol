@@ -1,0 +1,105 @@
+"""Empaqueta escena, motor, tipografía y cronología para reproducirlos sin red."""
+
+import base64
+import gzip
+import html
+import json
+import re
+from pathlib import Path
+
+import numpy as np
+
+from atlas.estilo import FONT_DIR
+from visualizaciones.edificios.mapa import ETIQUETAS
+from .escena import COLORES, GRIS
+
+WEB = Path(__file__).with_name("web")
+
+
+def guardar_visor(
+    carpeta, escena, vista, nombre, datos, inicio, fin, idioma, tr, metodo, camara
+):
+    # Las coordenadas ya están en metros locales; el formato es little-endian.
+    n = len(escena.vertices)
+    paquete = np.empty(
+        (n, 3), dtype=[("xyz", "<f4", 3), ("material", "u1"), ("pad", "u1", 3)]
+    )
+    paquete["xyz"] = escena.vertices
+    paquete["material"] = escena.materiales[:, None]
+    paquete["pad"] = 0
+    anios, cuentas = np.unique(escena.anios, return_counts=True)
+    anios_dato, totales = np.unique(vista.anios[vista.anios <= fin], return_counts=True)
+    texto = {
+        k: tr(k)
+        for k in (
+            "Reproducir",
+            "Pausar",
+            "Año de construcción",
+            "Edificios hasta ese año",
+            "Edificios por año",
+            "Explorar en 3D",
+            "Reiniciar vista",
+            "Acercar",
+            "Alejar",
+            "Sin altura",
+            "Periodo",
+            "Arrastra para girar. Mayús y arrastre para desplazar.",
+            "La vista interactiva requiere WebGL 2. Puedes reproducir el vídeo en el estudio.",
+        )
+    }
+    config = {
+        "anios": anios.tolist(),
+        "vertices": (3 * np.cumsum(cuentas)).tolist(),
+        "serie": list(zip(anios_dato.tolist(), totales.tolist())),
+        "ancho": escena.ancho,
+        "detalle": vista.detalle,
+        "centro": vista.centro_geo,
+        "inicio": inicio,
+        "fin": fin,
+        "zoom": camara.zoom,
+        "barrido": camara.barrido,
+        "idioma": idioma,
+        "textos": texto,
+        "colores": [*COLORES, GRIS, "#485763"],
+        "etiquetas": list(map(tr, ETIQUETAS)),
+        "sinAltura": bool(np.any(escena.materiales == 5)),
+    }
+    malla = base64.b64encode(gzip.compress(paquete.tobytes(), compresslevel=4, mtime=0)).decode()
+    empaquetar(carpeta, config, malla, nombre, datos.fuente.credito, datos.edicion, tr, tr(metodo))
+
+
+def empaquetar(carpeta, config, malla, nombre, credito, edicion, tr, metodo):
+    titulo, _, alias = nombre.partition("/")
+    tokens = {
+        "LANG": config["idioma"],
+        "NOMBRE": html.escape(titulo),
+        "ALIAS": html.escape(alias),
+        "TITULO": html.escape(nombre),
+        "MARCA": html.escape(tr("ATLAS URBANO")),
+        "ARQUITECTURA": html.escape(tr("Arquitectura en 3D")),
+        "METODO": html.escape(metodo),
+        "CREDITO": html.escape(credito),
+        "EDICION": html.escape(edicion[:10]),
+        "CONFIG": json.dumps(config, ensure_ascii=False).replace("<", r"\u003c"),
+        "MALLA": malla,
+        "THREE": (WEB / "three.min.js").read_text().replace("</script", r"<\/script"),
+        "MOTOR": (WEB / "motor.js").read_text(),
+        "LICENCIAS": "\n".join(
+            p.read_text()
+            for p in (
+                WEB / "THREE-LICENSE.txt",
+                FONT_DIR / "Barlow-OFL.txt",
+                FONT_DIR / "BarlowCondensed-OFL.txt",
+            )
+        ),
+        "ESTILO": (WEB / "escena.css").read_text(),
+    }
+    for key, archivo in [
+        ("FUENTE", "Barlow-Medium.ttf"),
+        ("NUMEROS", "BarlowCondensed-Medium.ttf"),
+        ("NEGRITA", "Barlow-SemiBold.ttf"),
+    ]:
+        tokens[key] = base64.b64encode((FONT_DIR / archivo).read_bytes()).decode()
+    plantilla = Path(__file__).with_name("visor.html").read_text()
+    contenido = re.sub(r"@([A-Z]+)@", lambda m: tokens[m[1]], plantilla)
+    (carpeta / "escena.html").write_text(contenido, encoding="utf-8")

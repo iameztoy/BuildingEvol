@@ -1,0 +1,9 @@
+Barcelona · 1870–2025
+Buildings by year of construction · 3D
+
+Each building appears in its recorded year. The footprints and heights come from the current inventory and are shown on level ground. Buildings demolished before this edition are absent. Year of the oldest building unit.
+
+Each building part retains its footprint and setbacks. Its height is estimated at 3 m per above-ground storey. Dated footprints without a usable height appear in grey at ground level. Lighting and facade textures are illustrative. The dark grey surroundings provide context and are excluded from the count.
+
+Dirección General del Catastro · 2026-08-21
+https://www.catastro.hacienda.gob.es/INSPIRE/buildings/ES.SDGC.BU.atom.xml

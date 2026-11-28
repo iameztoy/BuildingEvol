@@ -1,0 +1,9 @@
+Donostia/San Sebastián · 1850–2025
+Buildings by year of construction · 3D
+
+Each building appears in its recorded year. The footprints and heights come from the current inventory and are shown on level ground. Buildings demolished before this edition are absent. Construction year recorded in B5M.
+
+Published mean height in metres for each footprint. Dated footprints without a usable height appear in grey at ground level. Lighting and facade textures are illustrative. The dark grey surroundings provide context and are excluded from the count.
+
+Diputación Foral de Gipuzkoa · 2026-11-23
+https://b5m.gipuzkoa.eus/web5000/es/conjuntos-datos/edificios

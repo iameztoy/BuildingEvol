@@ -4,12 +4,13 @@ let ingles = {};
 const t = texto => idioma === 'en' ? (ingles[texto] ?? texto) : texto;
 const locale = () => idioma === 'en' ? 'en-GB' : 'es-ES';
 const ejemploLocal = ejemplo => idioma === 'en' ? ejemplo.en : ejemplo;
-const archivos = {'timelapse.mp4':'Vídeo MP4', 'portada.jpg':'Portada', 'publicacion.txt':'Texto', 'datos.json':'Ficha de datos', 'fuente.json':'Serie original'};
+const archivos = {'timelapse.mp4':'Vídeo MP4', 'portada.jpg':'Portada', 'publicacion.txt':'Texto', 'datos.json':'Ficha de datos', 'fuente.json':'Serie original', 'escena.html':'Explorar en 3D'};
 const selectorZona = crearSelectorZona();
 const catalogo = new Map();
 const ediciones = new Map();
 let activa;
 let estiloActual;
+let muestraActual;
 let fpsInicial;
 let ocupado = false;
 let viendoEjemplo = true;
@@ -21,7 +22,7 @@ function claveEdicion(app, estilo, lengua = idioma) {
 }
 
 function ejemploActual() {
-  return ejemploLocal(estiloActual?.ejemplo || activa.ejemplo);
+  return ejemploLocal(muestraActual || estiloActual?.ejemplo || activa.ejemplo);
 }
 
 async function consultar(url, opciones) {
@@ -33,6 +34,7 @@ async function consultar(url, opciones) {
 
 function mostrar(edicion, ejemplo) {
   viendoEjemplo = ejemplo;
+  if (muestraActual) el('muestra').value = ejemplo ? muestraActual.carpeta : '';
   el('fuente').href = edicion.fuente || activa.fuente;
   el('alternar').hidden = !ediciones.has(claveEdicion(activa, estiloActual?.id));
   el('alternar').textContent = ejemplo ? t('Volver a mi vídeo') : t('Ver el ejemplo de') + ' ' + ejemploActual().nombre;
@@ -57,6 +59,9 @@ function mostrar(edicion, ejemplo) {
   el('archivos').replaceChildren(...edicion.archivos.map(f => {
     const a = document.createElement('a');
     a.href = edicion.base + f; a.download = idioma === 'en' ? ({'portada.jpg':'cover.jpg','publicacion.txt':'caption.txt','datos.json':'data.json','fuente.json':'source.json'}[f] || f) : f; a.textContent = t(archivos[f] || f);
+    if (f === 'escena.html') {
+      a.removeAttribute('download'); a.target = '_blank'; a.rel = 'noopener';
+    }
     return a;
   }));
 }
@@ -69,6 +74,8 @@ function seleccionarEstilo(estilo) {
   const url = new URL(location.href);
   url.searchParams.set('vista', activa.id);
   url.searchParams.set('idioma', idioma);
+  if (muestraActual) url.searchParams.set('muestra',muestraActual.carpeta);
+  else url.searchParams.delete('muestra');
   if (estiloActual) {
     localStorage.setItem('atlas-estilo-' + activa.id, estiloActual.id);
     url.searchParams.set('estilo', estiloActual.id);
@@ -93,7 +100,16 @@ function opcion(grupo, id, nombre, ejemplo, cambiar) {
 
 function seleccionar(id, estilo, conservarPeriodo = false) {
   activa = catalogo.get(id);
-  selectorZona.activar(id === 'edificios');
+  const muestras = activa.muestras || [];
+  const muestraUrl = new URL(location.href).searchParams.get('muestra');
+  muestraActual = muestras.find(e => e.carpeta === muestraUrl) || muestras[0];
+  el('muestras-form').hidden = !muestras.length;
+  if (muestras.length) {
+    const vacia = new Option(t('Elegir ejemplo'), ''); vacia.hidden = true;
+    el('muestra').replaceChildren(vacia, ...muestras.map(e => new Option(e.nombre,e.carpeta)));
+  }
+  selectorZona.activar(id === 'edificios' || id === 'edificios3d');
+  el('camara-form').hidden = id !== 'edificios3d';
   el('opcion-acumulado').hidden = id !== 'edificios';
   el('estilo-form').hidden = !activa.estilos.length;
   el('estilos').replaceChildren(...activa.estilos.map(e => opcion('estilo', e.id, e.nombre, e.ejemplo, seleccionarEstilo)));
@@ -109,7 +125,8 @@ function bloquear(valor) {
   ocupado = valor;
   el('generar').disabled = valor;
   el('idioma').disabled = valor;
-  document.querySelectorAll('form input, #zona-form button, [name="visualizacion"]').forEach(e => e.disabled = valor);
+  el('muestra').disabled = valor;
+  document.querySelectorAll('form input, form select, #zona-form button, [name="visualizacion"]').forEach(e => e.disabled = valor);
   el('form').setAttribute('aria-busy', String(valor));
   el('estado').dataset.activo = String(valor);
 }
@@ -142,7 +159,8 @@ async function producir(pendiente) {
         const estilo = estiloActual?.id;
         const solicitud = {visualizacion:activa.id, ciudad, estilo, idioma, fps:Number(el('fps').value),
           desde:anio('desde'), hasta:anio('hasta'), acumulativo:activa.id === 'edificios' && el('acumulativo').checked,
-          zona:activa.id === 'edificios' ? selectorZona.valor() : null};
+          zona:activa.id === 'clima' ? null : selectorZona.valor()};
+        if (activa.id === 'edificios3d') solicitud.camara = {zoom:el('zoom-camara').value, barrido:el('barrido').value};
         pendiente = {app:activa.id, ciudad, estilo, idioma, solicitud, clave:crypto.randomUUID().replaceAll('-', '')};
         sessionStorage.setItem('atlas-trabajo', JSON.stringify(pendiente));
       }
@@ -163,6 +181,13 @@ el('form').addEventListener('submit', e => {
     el('estado').textContent = t('El año inicial debe ser anterior o igual al final.'); return;
   }
   producir();
+});
+
+el('muestra').addEventListener('change', () => {
+  muestraActual = activa.muestras.find(e => e.carpeta === el('muestra').value);
+  const url = new URL(location.href);
+  url.searchParams.set('muestra',muestraActual.carpeta); history.replaceState(null,'',url);
+  mostrar(ejemploActual(), true);
 });
 
 el('alternar').addEventListener('click', () => {

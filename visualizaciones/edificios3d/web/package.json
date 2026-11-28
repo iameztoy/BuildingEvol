@@ -1,0 +1,7 @@
+{
+  "name": "atlas-urbano-escena",
+  "private": true,
+  "scripts": {"build": "esbuild three-entry.js --bundle --format=iife --global-name=AtlasThree --minify --legal-comments=inline --outfile=three.min.js"},
+  "dependencies": {"three": "0.180.0"},
+  "devDependencies": {"esbuild": "0.25.10"}
+}

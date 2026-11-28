@@ -1,0 +1,9 @@
+Donostia/San Sebastián · 1850–2025
+Edificios por año de construcción · 3D
+
+Cada edificio aparece en su año registrado. Se representan las huellas y alturas de la edición actual sobre un plano horizontal. Los edificios demolidos antes de la edición quedan fuera. Año de construcción registrado en B5M.
+
+Altura media publicada en metros para cada huella. Las huellas fechadas sin altura se dibujan en gris a ras de suelo. La iluminación y la textura de las fachadas son recursos gráficos. El entorno en gris oscuro sitúa el encuadre y queda fuera del recuento.
+
+Diputación Foral de Gipuzkoa · 2026-11-23
+https://b5m.gipuzkoa.eus/web5000/es/conjuntos-datos/edificios

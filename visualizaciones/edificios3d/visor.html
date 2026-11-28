@@ -1,0 +1,22 @@
+<!doctype html><html lang="@LANG@"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="icon" href="data:,"><title>@TITULO@ · @MARCA@ 3D</title>
+<style>
+@font-face{font-family:Atlas;src:url(data:font/ttf;base64,@FUENTE@)}@font-face{font-family:Atlas;src:url(data:font/ttf;base64,@NEGRITA@);font-weight:600}@font-face{font-family:AtlasN;src:url(data:font/ttf;base64,@NUMEROS@)}
+@ESTILO@
+</style></head><body>
+<main id="escena">
+<canvas id="mapa" tabindex="0" aria-label="@TITULO@ · 3D"></canvas>
+<div class="gradiente"></div>
+<header><div class="mast"><span class="marca"><i></i>@MARCA@</span><span>@ARQUITECTURA@</span></div>
+<h1>@NOMBRE@</h1><div id="alias">@ALIAS@</div><div class="localizacion" id="coord"></div></header>
+<div class="orientacion"><span>N</span><svg id="brujula" viewBox="0 0 30 32" aria-hidden="true"><path fill="#f6e4be" d="M15 1l7 24-7-5z"/><path fill="#8a9baf" d="M15 1L8 25l7-5z"/></svg></div>
+<div class="lectura"><div class="datos"><div><div class="k" data-t="Año de construcción"></div><output id="fecha"></output></div>
+<div class="cifra"><div class="k" data-t="Edificios hasta ese año"></div><strong id="cantidad"></strong></div></div>
+<div class="serie"><div class="escala"><span id="unidad"></span><span id="maximo"></span></div><canvas id="hist"></canvas><div class="eje"><span id="ini"></span><span id="fin"></span></div></div>
+<div class="leyenda" id="leyenda"></div><div class="fuentes"><span>@METODO@</span><span>@CREDITO@ · @EDICION@</span></div></div>
+</main>
+<section class="controles"><button id="play" data-t="Reproducir"></button><label><span data-t="Año de construcción"></span><input type="range" id="anio"></label><button id="menos" data-aria="Alejar">−</button><button id="mas" data-aria="Acercar">+</button><button id="reset" data-t="Reiniciar vista"></button><small data-t="Arrastra para girar. Mayús y arrastre para desplazar."></small></section>
+<p id="error" role="alert" hidden></p>
+<script type="application/octet-stream" id="malla">@MALLA@</script><script>@THREE@</script><script>const cfg=@CONFIG@;
+@MOTOR@
+</script><script type="text/plain" id="licencias">@LICENCIAS@</script></body></html>

@@ -22,6 +22,7 @@ from atlas.exportacion import FPS, FPS_MIN, FPS_MAX, validar_fps
 from atlas.idiomas import INGLES, mensaje_error, traductor, validar_idioma
 from visualizaciones.clima.generar import validar_estilo
 from visualizaciones.edificios.generar import Opciones, generar
+from visualizaciones.edificios3d.camara import Camara
 from visualizaciones.edificios.mapa import COLORES, ETIQUETAS
 from visualizaciones.edificios.referencia import Referencia, Zona, inventario, miniatura, preparar, vista_zona
 from visualizaciones.registro import APLICACIONES, CACHE, RAIZ, SALIDAS, Aplicacion
@@ -48,7 +49,7 @@ def zona_solicitada(ciudad: str, seleccion: dict) -> Zona:
 
 def ejecutar_trabajo(ident: str, app: Aplicacion, ciudad: str, fechas: list, fps: int,
                      zona: Zona | None = None, acumulativo: bool = False, estilo: str | None = None,
-                     idioma: str = "es") -> None:
+                     idioma: str = "es", camara: Camara | None = None) -> None:
     def actualizar(**campos):
         with ESTADO:
             TRABAJOS[ident].update(campos)
@@ -56,6 +57,8 @@ def ejecutar_trabajo(ident: str, app: Aplicacion, ciudad: str, fechas: list, fps
     try:
         opciones = {"zona": zona} if zona else {}
         opciones["idioma"] = idioma
+        if camara is not None:
+            opciones["camara"] = camara
         if acumulativo:
             opciones["acumulativo"] = True
         if estilo is not None:
@@ -135,7 +138,7 @@ class Estudio(BaseHTTPRequestHandler):
                 return
             zona = None
             if self.path == "/api/edificios/vista" or valores.get("zona") is not None:
-                if self.path == "/api/trabajos" and valores.get("visualizacion") != "edificios":
+                if self.path == "/api/trabajos" and valores.get("visualizacion") not in ("edificios", "edificios3d"):
                     raise ValueError("El encuadre está disponible en Edificios.")
                 zona = zona_solicitada(ciudad, valores.get("zona"))
             if self.path == "/api/edificios/vista":
@@ -150,6 +153,12 @@ class Estudio(BaseHTTPRequestHandler):
                 app_id = valores.get("visualizacion")
                 if not isinstance(app_id, str) or app_id not in APLICACIONES:
                     raise ValueError("Elige una visualización del catálogo.")
+                camara = None
+                if "camara" in valores:
+                    c = valores["camara"]
+                    if app_id != "edificios3d" or not isinstance(c, dict) or set(c) != {"zoom", "barrido"}:
+                        raise ValueError("Elige un zoom y un desplazamiento válidos para la cámara.")
+                    camara = Camara(c["zoom"], c["barrido"])
                 estilo = None
                 if "estilo" in valores:
                     if app_id != "clima":
@@ -181,7 +190,7 @@ class Estudio(BaseHTTPRequestHandler):
                     self.respuesta_json(409, {"error": traductor(idioma)("Ya hay una exportación en curso en este estudio.")})
                     return
                 hilo = threading.Thread(
-                    target=ejecutar_trabajo, args=(ident, APLICACIONES[app_id], ciudad, fechas, fps, zona, acumulativo, estilo, idioma), daemon=True
+                    target=ejecutar_trabajo, args=(ident, APLICACIONES[app_id], ciudad, fechas, fps, zona, acumulativo, estilo, idioma, camara), daemon=True
                 )
                 try:
                     hilo.start()

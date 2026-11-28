@@ -8,6 +8,8 @@ from pathlib import Path
 from atlas.exportacion import FPS
 from .clima.generar import ESTILO_INICIAL, ESTILOS, generar as render_clima
 from .edificios.generar import Opciones, generar as render_edificios
+from .edificios3d.camara import Camara
+from .edificios3d.generar import generar as render_3d
 from .edificios.referencia import Zona, inventario
 
 RAIZ = Path(__file__).resolve().parents[1]
@@ -27,6 +29,14 @@ def edificios(ciudad: str, desde: int | None, hasta: int | None, progreso: Progr
         directorio_base=SALIDAS / "edificios",
         progreso=progreso,
     )
+
+
+def edificios_3d(ciudad: str, desde: int | None, hasta: int | None, progreso: Progreso, fps: int = FPS,
+                 *, zona: Zona | None = None, camara: Camara = Camara(), idioma: str = "es") -> Path:
+    op = Opciones(ciudad, desde, hasta, fps=fps, idioma=idioma, centro=zona.centro if zona else None,
+                  ancho_km=zona.ancho_km if zona else None)
+    return render_3d(op, camara, cache=CACHE, directorio_base=SALIDAS / "edificios3d", progreso=progreso,
+                     preparado=(zona.datos, inventario(zona.datos)) if zona else None)
 
 
 def clima(ciudad: str, desde: int | None, hasta: int | None, progreso: Progreso, fps: int = FPS,
@@ -51,9 +61,11 @@ class Aplicacion:
     anio_min: int = 1
     estilos: dict[str, str] = field(default_factory=dict)
 
+    muestras: dict[str, Path] = field(default_factory=dict)
+
     @property
     def ejemplos(self) -> dict[str, Path]:
-        rutas = {"ejemplo": self.ejemplo}
+        rutas = {"ejemplo": self.ejemplo} | {f"ejemplo-{k}": v for k,v in self.muestras.items()}
         for estilo in self.estilos:
             if estilo != ESTILO_INICIAL:
                 rutas[f"ejemplo-{estilo}"] = self.ejemplo.with_name(f"{self.ejemplo.name}-{estilo}")
@@ -100,6 +112,7 @@ class Aplicacion:
             "fuente": self.fuente,
             "anioMin": self.anio_min,
             "ejemplo": ejemplos[0],
+            "muestras": ejemplos if self.muestras else [],
             "estilos": [{"id": e["estilo"], "nombre": self.estilos[e["estilo"]], "ejemplo": e}
                         for e in ejemplos if e["estilo"]],
         }
@@ -117,6 +130,14 @@ APLICACIONES = {
             "https://www.catastro.hacienda.gob.es/webinspire/index.html",
             RAIZ / "ejemplo/barcelona",
             edificios,
+        ),
+        Aplicacion(
+            "edificios3d", "Edificios 3D", "La ciudad en tres dimensiones",
+            "Elige un barrio y recorre sus edificios por año de construcción con una cámara en movimiento.",
+            "Gipuzkoa publica la altura media en metros. En Bizkaia y en los municipios de la DGC se estiman 3 m por planta. Las cubiertas son planas y el terreno es horizontal. El gris indica una huella fechada sin altura.",
+            "https://b5m.gipuzkoa.eus/web5000/es/conjuntos-datos/edificios",
+            RAIZ / "ejemplo/edificios3d/eixample", edificios_3d, ARCHIVOS + ("escena.html",),
+            muestras={"donostia": RAIZ / "ejemplo/edificios3d/donostia"},
         ),
         Aplicacion(
             "clima",

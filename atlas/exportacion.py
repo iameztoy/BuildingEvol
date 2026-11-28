@@ -20,6 +20,10 @@ def validar_fps(fps: int) -> int:
     return fps
 
 
+def pasos_animados(segundos: int, fps: int) -> int:
+    return segundos * fps - 2 * fps - fps // 2
+
+
 def secuencia(
     carpeta: Path,
     portada: Image.Image,
@@ -28,6 +32,7 @@ def secuencia(
     ultimo: int,
     segundos: int,
     fps: int = FPS,
+    *, intro_portada: bool = True,
 ) -> None:
     """Compone un año por paso, conservando la portada y el cierre."""
     validar_fps(fps)
@@ -48,10 +53,10 @@ def secuencia(
     )
     total = segundos * fps
     intro, cierre = fps, fps + fps // 2
-    movimiento = total - intro - cierre
+    movimiento = pasos_animados(segundos, fps)
     try:
         escritor.send(None)
-        imagen = portada.tobytes()
+        imagen = (portada if intro_portada else dibujar(primero)).tobytes()
         for _ in range(intro):
             escritor.send(imagen)
         anterior = None

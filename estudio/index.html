@@ -23,6 +23,12 @@
         <div class="zona-acciones"><button type="button" id="elegir-zona">Elegir zona en el mapa</button>
           <button type="button" id="quitar-zona" hidden>Quitar zoom</button></div>
       </div>
+      <fieldset id="camara-form" hidden><legend>Cámara del vídeo</legend>
+        <div class="fechas"><div><label for="zoom-camara">Zoom</label>
+          <select id="zoom-camara"><option value="acercar">Acercar</option><option value="alejar">Alejar</option><option value="fijo">Sin zoom</option></select></div>
+        <div><label for="barrido">Desplazamiento</label><select id="barrido">
+          <option value="oeste-este">Oeste → este</option><option value="este-oeste">Este → oeste</option><option value="fijo">Sin desplazamiento</option></select></div></div>
+      </fieldset>
       <div class="frecuencia"><label for="fps">Fotogramas por segundo (fps)</label>
         <input type="number" id="fps" step="1" required list="frecuencias">
         <datalist id="frecuencias"><option value="12"></option><option value="24"></option><option value="25"></option><option value="30"></option><option value="50"></option><option value="60"></option><option value="120"></option></datalist>
@@ -41,6 +47,8 @@
     <details class="metodo"><summary>Datos y metodología</summary><p id="metodo"></p><a id="fuente">Consultar la fuente ↗</a></details>
   </section>
   <section class="resultado" aria-label="Vista previa y descargas">
+    <label id="muestras-form" for="muestra" hidden><span>Ejemplo de ciudad</span>
+      <select id="muestra"></select></label>
     <video id="video" controls playsinline preload="metadata" aria-label="Vista previa"></video>
     <div class="pie"><h2 id="nombre"></h2><span id="periodo"></span></div>
     <div class="archivos" id="archivos"></div>

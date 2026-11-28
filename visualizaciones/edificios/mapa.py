@@ -37,6 +37,7 @@ class Vista:
     centro_geo: tuple[float, float]
     detalle: bool
     sin_fecha: int
+    ids: np.ndarray | None = None
 
 
 def encuadrar(inv: Inventario, centro: tuple[float, float] | None, ancho_km: float | None,
@@ -60,7 +61,7 @@ def encuadrar(inv: Inventario, centro: tuple[float, float] | None, ancho_km: flo
         raise ValueError("No hay edificios fechados en el encuadre.")
     lonlat = Transformer.from_crs(inv.epsg, 4326, always_xy=True).transform(cx, cy)
     return Vista(inv, recortadas[con_area][fechadas], anios[fechadas], rect, lonlat,
-                 bool(centro or ancho_km), int((~fechadas).sum()))
+                 bool(centro or ancho_km), int((~fechadas).sum()), inv.ids[candidatas][con_area][fechadas])
 
 
 def escala_legible(max_metros: float) -> float:
