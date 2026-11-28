@@ -5,7 +5,7 @@ Estudio local para generar visualizaciones verticales a partir del nombre de un 
 | Aplicación | Qué muestra | Ejemplo |
 | --- | --- | --- |
 | Edificios | La aparición de las huellas actuales según el año registrado por la fuente oficial del municipio. | [Barcelona, 1850–2026](ejemplo/barcelona/timelapse.mp4) · [Bilbao con curva acumulada, 2006–2025](ejemplo/edificios/bilbao-acumulado/timelapse.mp4) |
-| Clima | Un calendario circular de anomalías mensuales de temperatura, con una curva de anomalías anuales. | [Sevilla, 1981–2025](ejemplo/clima/sevilla/timelapse.mp4) |
+| Clima | Un calendario circular de anomalías mensuales de temperatura, con una curva de anomalías anuales. | [Sevilla, enero de 1981 a octubre de 2026](ejemplo/clima/sevilla/timelapse.mp4) |
 
 ## Abrir y generar
 
@@ -23,7 +23,7 @@ La consulta a los proveedores requiere Internet. El vídeo predeterminado dura 1
 
 **Edificios** ordena las huellas actuales por el año registrado en el inventario oficial de cada municipio. La búsqueda acepta «Donostia», «San Sebastian», «Bilbao», nombres de pueblos y códigos de cinco cifras (INE en Bizkaia y Gipuzkoa, catastral en la DGC). Las demoliciones anteriores a la edición quedan fuera. [Método y fuentes de Edificios](visualizaciones/edificios/README.md)
 
-**Clima** usa CartoCiudad para ubicar el municipio y NASA POWER para obtener la temperatura regional del aire a 2 m. Cada mes se compara con su media de 1991–2020 en la misma celda. Se usa el mismo producto MERRA-2 en toda la serie y únicamente años naturales completos desde 1981. El localizador admite nombres oficiales, «municipio, provincia» y códigos INE, también de los territorios forales. [Método y fuentes de Clima](visualizaciones/clima/README.md)
+**Clima** usa CartoCiudad para ubicar el municipio y NASA POWER para obtener la temperatura regional del aire a 2 m. Cada mes se compara con su media de 1991–2020 en la misma celda de MERRA-2. Deja **Año final** en **Automático** para llegar al último mes con datos publicados. Si ese mes sigue en curso, aparece indicado en la edición. El anillo del año en curso crece mes a mes y la curva anual incorpora el año al completar los doce meses. El localizador admite nombres oficiales, «municipio, provincia» y códigos INE, también de los territorios forales. [Método y fuentes de Clima](visualizaciones/clima/README.md)
 
 ## Pueblos y territorios forales
 

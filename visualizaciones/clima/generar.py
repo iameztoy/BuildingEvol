@@ -10,7 +10,7 @@ from statistics import fmean
 from atlas.exportacion import FPS, TAM, guardar_edicion, secuencia, validar_fps
 from atlas.red import clave
 from .datos import obtener
-from .lamina import LaminaClima, grados
+from .lamina import LaminaClima, NOMBRES_MESES, grados
 
 DOC_POWER = "https://power.larc.nasa.gov/docs/services/api/temporal/monthly/"
 DOC_OMM = "https://community.wmo.int/site/knowledge-hub/programmes-and-initiatives/climate-services/wmo-climatological-normals"
@@ -38,7 +38,15 @@ def generar(
     def escribir(carpeta: Path) -> None:
         progreso("Dibujando los anillos mensuales y codificando el vídeo…")
         lamina = LaminaClima(nombre, analisis)
-        secuencia(carpeta, lamina.dibujar(fin), lamina.dibujar, inicio, fin, segundos, fps=fps)
+        pasos = []
+        for fila in serie:
+            meses = len(fila["temperaturas_c"])
+            if fila["media_anual_c"] is None or len(serie) == 1:
+                pasos.extend((fila["anio"], m) for m in range(1, meses + 1))
+            else:
+                pasos.append((fila["anio"], 12))
+        secuencia(carpeta, lamina.dibujar(fin), lambda i: lamina.dibujar(*pasos[i]),
+                  0, len(pasos) - 1, segundos, fps=fps)
         meta = {
             "nombre": nombre,
             "visualizacion": "clima",
@@ -53,31 +61,41 @@ def generar(
             "resolucion_grados_lat_lon": [0.5, 0.625],
             "documentacion": [DOC_POWER, DOC_OMM],
             "metodo": "Cada mes menos la media de ese mismo mes en los 30 años 1991–2020. La media anual pondera por días naturales. Su anomalía resta la media de las 30 medias anuales de referencia.",
-            "cobertura": "Celda de reanálisis consultada con el punto municipal de CartoCiudad. Se exigen 12 meses por año y 360 meses en la referencia.",
+            "cobertura": "Celda de reanálisis consultada con el punto municipal de CartoCiudad. La serie llega hasta el último mes con valor publicado. Un mes en curso se identifica como tal. Los indicadores anuales requieren 12 meses cerrados y la referencia requiere 360.",
             "escala_color_c": [-3, 3],
             "segundos": segundos,
             "fps": fps,
             "pixeles": TAM,
         }
         comparacion = ""
-        if len(serie) >= 20:
-            diferencia = fmean(r["media_anual_c"] for r in serie[-10:]) - fmean(
-                r["media_anual_c"] for r in serie[:10]
+        completos = [r for r in serie if r["media_anual_c"] is not None]
+        if len(completos) >= 20:
+            diferencia = fmean(r["media_anual_c"] for r in completos[-10:]) - fmean(
+                r["media_anual_c"] for r in completos[:10]
             )
             meta["diferencia_ultimos_menos_primeros_10_anios_c"] = diferencia
             comparacion = (
-                f"La diferencia entre las medias de {fin - 9}–{fin} y {inicio}–{inicio + 9} "
+                f"La diferencia entre las medias de {completos[-10]['anio']}–{completos[-1]['anio']} y {inicio}–{inicio + 9} "
                 f"fue de {grados(diferencia)}. "
             )
         (carpeta / "fuente.json").write_bytes(fuente.contenido)
         (carpeta / "datos.json").write_text(
             json.dumps(meta, ensure_ascii=False, indent=2) + "\n", encoding="utf-8"
         )
+        mes = NOMBRES_MESES[analisis["hasta_mes"] - 1]
+        hasta_texto = f"{mes} de {fin}"
+        if serie[-1]["media_anual_c"] is None:
+            cierre = (f"La anomalía de {hasta_texto} fue de {grados(serie[-1]['anomalias_c'][-1])} "
+                      f"respecto a la media de {mes} de 1991–2020.")
+            if analisis["mes_en_curso"]:
+                cierre += " El mes seguía en curso en la fecha de consulta."
+        else:
+            cierre = f"En {fin} la anomalía media anual fue de {grados(serie[-1]['anomalia_anual_c'])}."
         caption = (
             f"¿Cómo ha cambiado la temperatura en el entorno de {nombre}?\n\n"
-            f"Lee los anillos del centro hacia fuera, desde {inicio} hasta {fin}. Enero está arriba. "
+            f"Lee los anillos del centro hacia fuera, desde enero de {inicio} hasta {hasta_texto}. Enero está arriba. "
             "Cada sector compara un mes con su propia media de 1991–2020. El azul indica meses más fríos y el coral, más cálidos.\n\n"
-            f"{comparacion}En {fin} la anomalía media anual fue de {grados(serie[-1]['anomalia_anual_c'])}.\n\n"
+            f"{comparacion}{cierre}\n\n"
             "Temperatura del aire a 2 metros estimada en una celda regional de 0,5° de latitud por 0,625° de longitud. "
             "La ciudad localiza la consulta. La escala espacial limita el detalle dentro del municipio.\n\n"
             "Fuente: NASA Langley Research Center, proyecto POWER, reanálisis MERRA-2. Localización: CartoCiudad (IGN). "

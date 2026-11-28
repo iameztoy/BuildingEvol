@@ -1,14 +1,20 @@
 import calendar
+import hashlib
 import json
 import math
 import unittest
+from datetime import date
 from pathlib import Path
 from statistics import fmean
+from unittest.mock import patch
 
-from visualizaciones.clima.datos import analizar
-from visualizaciones.clima.lamina import color
+import requests
+from PIL import ImageColor
+from visualizaciones.clima.datos import Fuente, analizar, obtener
+from visualizaciones.clima.lamina import CX, CY, FONDO, LaminaClima, color
 
 RAIZ = Path(__file__).resolve().parents[1]
+FIN_2025 = date(2025, 12, 31)
 
 
 def fuente_estacional():
@@ -25,7 +31,7 @@ def fuente_estacional():
 
 class Climatologia(unittest.TestCase):
     def test_mismo_mes_y_bisiesto(self):
-        a = analizar(fuente_estacional(), 2024, 2024, 2025)
+        a = analizar(fuente_estacional(), 2024, 2024, FIN_2025)
         fila = a["serie"][0]
         self.assertEqual(fila["anomalias_c"], [0, 4] + [0] * 10)
         dias = [calendar.monthrange(2024, m)[1] for m in range(1, 13)]
@@ -39,21 +45,68 @@ class Climatologia(unittest.TestCase):
         for perdido in (None, -999, math.nan):
             d["properties"]["parameter"]["T2M"]["199302"] = perdido
             with self.assertRaisesRegex(ValueError, "360 meses"):
-                analizar(d, 2020, 2025, 2025)
+                analizar(d, 2020, 2025, FIN_2025)
         d = fuente_estacional()
         d["parameters"]["T2M"]["units"] = "K"
         with self.assertRaisesRegex(ValueError, "MERRA-2 en °C"):
-            analizar(d, 2020, 2025, 2025)
+            analizar(d, 2020, 2025, FIN_2025)
 
     def test_anio_incompleto(self):
         d = fuente_estacional()
-        del d["properties"]["parameter"]["T2M"]["202512"]
-        self.assertEqual(analizar(d, 2020, None, 2025)["hasta"], 2024)
-        with self.assertRaisesRegex(ValueError, "2025"):
-            analizar(d, 2020, 2025, 2025)
+        d["properties"]["parameter"]["T2M"]["202512"] = -999
+        for hasta in (None, 2025):
+            edicion = analizar(d, 2020, hasta, FIN_2025)
+            self.assertEqual((edicion["hasta"], edicion["hasta_mes"]), (2025, 11))
+            fila = edicion["serie"][-1]
+            self.assertEqual(fila["temperaturas_c"], list(range(1, 12)))
+            self.assertEqual(fila["anomalias_c"], [0] * 11)
+            self.assertIsNone(fila["media_anual_c"])
+            self.assertIsNone(fila["anomalia_anual_c"])
+        del d["properties"]["parameter"]["T2M"]["202509"]
+        with self.assertRaisesRegex(ValueError, "09/2025"):
+            analizar(d, 2025, None, FIN_2025)
         del d["properties"]["parameter"]["T2M"]["202206"]
-        with self.assertRaisesRegex(ValueError, "2022"):
-            analizar(d, 2020, 2024, 2025)
+        with self.assertRaisesRegex(ValueError, "06/2022"):
+            analizar(d, 2020, 2024, FIN_2025)
+
+    def test_cierre_del_mes_y_cambio_de_anio(self):
+        d = fuente_estacional()
+        for dia, en_curso in [(28, True), (30, False)]:
+            a = analizar(d, 2025, None, date(2025, 11, dia))
+            self.assertEqual((a["hasta_mes"], a["mes_en_curso"]), (11, en_curso))
+        a = analizar(d, 2025, None, date(2025, 12, 15))
+        self.assertTrue(a["mes_en_curso"])
+        self.assertIsNone(a["serie"][-1]["media_anual_c"])
+        LaminaClima("Sevilla", a).dibujar(2025)
+        for fecha in (date(2026, 1, 1), date(2026, 3, 15)):
+            a = analizar(d, 2025, 2026, fecha)
+            self.assertEqual((a["hasta"], a["hasta_mes"]), (2025, 12))
+            with self.assertRaisesRegex(ValueError, "12/2025"):
+                analizar(d, 2026, 2026, fecha)
+
+    def test_anillo_parcial_solo_colorea_meses_disponibles(self):
+        d = fuente_estacional()
+        d["properties"]["parameter"]["T2M"]["202511"] = -999
+        a = analizar(d, 2025, None, date(2025, 11, 28))
+        self.assertEqual((a["hasta_mes"], a["mes_en_curso"]), (10, False))
+        lamina = LaminaClima("Sevilla", a)
+        octubre, enero = lamina.dibujar(2025), lamina.dibujar(2025, 1)
+        self.assertEqual(octubre.getpixel((CX - 275, CY)), color(0))  # Octubre a la izquierda
+        self.assertEqual(enero.getpixel((CX - 275, CY)), ImageColor.getrgb(FONDO))
+        self.assertEqual(octubre.getpixel((CX - 238, CY - 138)), ImageColor.getrgb(FONDO))  # Noviembre
+
+    def test_consulta_actual_rechazada_al_estrenar_anio(self):
+        respuesta = requests.Response()
+        respuesta.status_code = 422
+        fuente = Fuente(json.dumps(fuente_estacional()).encode(), "url", "2026-01-03")
+        with (patch("visualizaciones.clima.datos.date") as reloj,
+              patch("visualizaciones.clima.datos.localizar"),
+              patch("visualizaciones.clima.datos.descargar", side_effect=[
+                  requests.HTTPError(response=respuesta), fuente]) as descargar):
+            reloj.today.return_value = date(2026, 1, 3)
+            _, _, a = obtener("Bilbao", Path("."), 2025, 2026, lambda _: None)
+        self.assertEqual([llamada.args[-1] for llamada in descargar.call_args_list], [2026, 2025])
+        self.assertEqual((a["hasta"], a["hasta_mes"], a["mes_en_curso"]), (2025, 12, False))
 
     def test_escala_cromatica_fija(self):
         self.assertEqual(color(-10), color(-3))
@@ -63,19 +116,31 @@ class Climatologia(unittest.TestCase):
     def test_ejemplo_contra_la_respuesta_original(self):
         p = RAIZ / "ejemplo/clima/sevilla"
         meta = json.loads((p / "datos.json").read_text())
-        raw = json.loads((p / "fuente.json").read_bytes())["properties"]["parameter"]["T2M"]
+        contenido = (p / "fuente.json").read_bytes()
+        self.assertEqual(hashlib.sha256(contenido).hexdigest(), meta["respuesta_sha256"])
+        original = json.loads(contenido)
+        raw = original["properties"]["parameter"]["T2M"]
+        ultimo = max(k for k, v in raw.items() if k[-2:] != "13" and v != original["header"]["fill_value"])
+        self.assertEqual(f"{meta['hasta']}{meta['hasta_mes']:02d}", ultimo)
+        cerrado = meta["hasta_mes"] == 12 and not meta["mes_en_curso"]
+        anio_completo = meta["hasta"] if cerrado else meta["hasta"] - 1
         # Independiente del agregador: expandir cada valor a sus días naturales.
         medias = {}
-        for a in range(1981, 2026):
+        for a in range(1981, anio_completo + 1):
             dias = [raw[f"{a}{m:02}"] for m in range(1, 13) for _ in range(calendar.monthrange(a, m)[1])]
             medias[a] = fmean(dias)
         base = fmean(medias[a] for a in range(1991, 2021))
-        self.assertEqual(len(meta["serie"]), 45)
+        self.assertEqual(len(meta["serie"]), meta["hasta"] - 1981 + 1)
         for fila in meta["serie"]:
             a = fila["anio"]
-            self.assertAlmostEqual(fila["anomalia_anual_c"], medias[a] - base)
+            if a in medias:
+                self.assertAlmostEqual(fila["anomalia_anual_c"], medias[a] - base)
+            else:
+                self.assertIsNone(fila["anomalia_anual_c"])
+                self.assertIsNone(fila["media_anual_c"])
+            self.assertEqual(len(fila["anomalias_c"]), 12 if a in medias else meta["hasta_mes"])
             for m, obs in enumerate(fila["anomalias_c"], 1):
                 ref = fmean(raw[f"{b}{m:02}"] for b in range(1991, 2021))
                 self.assertAlmostEqual(obs, raw[f"{a}{m:02}"] - ref)
-        delta = fmean(medias[a] for a in range(2016, 2026)) - fmean(medias[a] for a in range(1981, 1991))
+        delta = fmean(medias[a] for a in range(anio_completo - 9, anio_completo + 1)) - fmean(medias[a] for a in range(1981, 1991))
         self.assertAlmostEqual(delta, meta["diferencia_ultimos_menos_primeros_10_anios_c"])

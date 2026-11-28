@@ -10,7 +10,9 @@
     "url": "https://www.cartociudad.es/geocoder/api/geocoder/find?id=41091&type=Municipio"
   },
   "desde": 1981,
-  "hasta": 2025,
+  "hasta": 2026,
+  "hasta_mes": 10,
+  "mes_en_curso": false,
   "referencia": [
     1991,
     2020
@@ -1515,14 +1517,43 @@
       ],
       "media_anual_c": 18.938109589041094,
       "anomalia_anual_c": 1.0559400553933642
+    },
+    {
+      "anio": 2026,
+      "temperaturas_c": [
+        9.39,
+        12.21,
+        12.82,
+        16.74,
+        20.47,
+        27.55,
+        29.95,
+        28.38,
+        27.77,
+        20.96
+      ],
+      "anomalias_c": [
+        0.5466666666666669,
+        2.0950000000000006,
+        -0.13466666666666605,
+        1.241999999999999,
+        0.8063333333333347,
+        2.6223333333333336,
+        1.471,
+        0.09699999999999775,
+        3.8759999999999977,
+        2.335000000000001
+      ],
+      "media_anual_c": null,
+      "anomalia_anual_c": null
     }
   ],
   "fuente": "NASA POWER · MERRA-2",
   "variable": "T2M",
   "unidades": "°C",
-  "consulta": "https://power.larc.nasa.gov/api/temporal/monthly/point?parameters=T2M&community=RE&latitude=37.39219&longitude=-5.95651&start=1981&end=2025&format=JSON",
-  "descarga_utc": "2026-11-28T17:25:39.822392+00:00",
-  "respuesta_sha256": "53630b432b9dd1bf28dd8f7992faa0773dfe6ec8f38dca6bad57258e99b0845a",
+  "consulta": "https://power.larc.nasa.gov/api/temporal/monthly/point?parameters=T2M&community=RE&latitude=37.39219&longitude=-5.95651&start=1981&end=2026&format=JSON",
+  "descarga_utc": "2026-11-28T18:31:25.113714+00:00",
+  "respuesta_sha256": "7627bcd8dcac7f80ca00999a3ecf5749a7bf709d8dfb3f2756a111a483df2a61",
   "resolucion_grados_lat_lon": [
     0.5,
     0.625
@@ -1532,7 +1563,7 @@
     "https://community.wmo.int/site/knowledge-hub/programmes-and-initiatives/climate-services/wmo-climatological-normals"
   ],
   "metodo": "Cada mes menos la media de ese mismo mes en los 30 años 1991–2020. La media anual pondera por días naturales. Su anomalía resta la media de las 30 medias anuales de referencia.",
-  "cobertura": "Celda de reanálisis consultada con el punto municipal de CartoCiudad. Se exigen 12 meses por año y 360 meses en la referencia.",
+  "cobertura": "Celda de reanálisis consultada con el punto municipal de CartoCiudad. La serie llega hasta el último mes con valor publicado. Un mes en curso se identifica como tal. Los indicadores anuales requieren 12 meses cerrados y la referencia requiere 360.",
   "escala_color_c": [
     -3,
     3

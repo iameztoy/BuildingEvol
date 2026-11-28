@@ -8,7 +8,9 @@ from atlas.exportacion import TAM
 
 FONDO, PANEL, REGLA = "#11272D", "#19343A", "#40565A"
 PAPEL, SECUNDARIO, CORAL = "#F5EEDD", "#B8C9C4", "#FFA184"
-MESES = ("ENE", "FEB", "MAR", "ABR", "MAY", "JUN", "JUL", "AGO", "SEP", "OCT", "NOV", "DIC")
+NOMBRES_MESES = ("enero", "febrero", "marzo", "abril", "mayo", "junio", "julio", "agosto",
+                "septiembre", "octubre", "noviembre", "diciembre")
+MESES = tuple(nombre[:3].upper() for nombre in NOMBRES_MESES)
 PALETA = ("#407CB3", "#65ACC5", "#A4D0D1", "#EFE7CF", "#F4BB86", "#EA876A", "#D65749")
 CX, CY, R0, R1 = 540, 845, 147, 397
 
@@ -33,14 +35,20 @@ class LaminaClima:
         for i, tono in enumerate((PALETA[1], PALETA[3], PALETA[5])):
             d.arc((63 + i * 6, 92 + i * 6, 110 - i * 6, 139 - i * 6), -145, 145, fill=tono, width=4)
         rotulo(d, 126, 126, "ATLAS URBANO", PAPEL, 26)
-        texto(d, (1012, 117), f"{analisis['desde']} — {analisis['hasta']}", "normal", 32, SECUNDARIO, "rm")
+        mes_fin = len(self.serie[-1]["anomalias_c"])
+        fin = str(analisis["hasta"])
+        if self.serie[-1]["media_anual_c"] is None:
+            fin = f"{MESES[mes_fin - 1]} {fin}"
+        if analisis.get("mes_en_curso"):
+            fin += " · mes en curso"
+        texto(d, (1012, 117), f"{analisis['desde']} — {fin}", "normal", 32, SECUNDARIO, "rm")
         d.line((67, 157, 1013, 157), fill=REGLA, width=2)
         tam = 139
         while fuente("titulo", tam).getlength(nombre) > 945 and tam > 14:
             tam -= 1
         texto(d, (64, 302), nombre, "titulo", tam, PAPEL, "ls")
         texto(d, (68, 339), "El calendario de la temperatura", "cursiva", 58, CORAL)
-        # Renderizar una sola vez a doble resolución. Cada fotograma descubre anillos completos.
+        # Renderizar una sola vez a doble resolución y descubrir los sectores en cada fotograma.
         alto = R1 * 2 + 4
         discos = Image.new("RGB", (alto * 2, alto * 2), FONDO)
         p = ImageDraw.Draw(discos)
@@ -75,14 +83,19 @@ class LaminaClima:
             texto(d, (x, 1440), lab, "normal", 26, SECUNDARIO, "mt")
         d.line((67, 1501, 1013, 1501), fill=REGLA, width=2)
         rotulo(d, 68, 1548, "ANOMALÍA MEDIA ANUAL", PAPEL, 24)
-        self.escala = max(1, math.ceil(max(abs(r["anomalia_anual_c"]) for r in self.serie)))
-        for v in (-self.escala, 0, self.escala):
-            y = self.altura(v)
-            d.line((160, y, 990, y), fill=REGLA, width=2 if v == 0 else 1)
-            texto(d, (142, y), f"{v:+d}°" if v else "0°", "normal", 23, SECUNDARIO, "rm")
-        texto(d, (160, 1733), str(analisis["desde"]), "normal", 26, SECUNDARIO)
-        if len(self.serie) > 1:
-            texto(d, (990, 1733), str(analisis["hasta"]), "normal", 26, SECUNDARIO, "rt")
+        anuales = [r for r in self.serie if r["anomalia_anual_c"] is not None]
+        self.num_anuales = len(anuales)
+        if anuales:
+            self.escala = max(1, math.ceil(max(abs(r["anomalia_anual_c"]) for r in anuales)))
+            for v in (-self.escala, 0, self.escala):
+                y = self.altura(v)
+                d.line((160, y, 990, y), fill=REGLA, width=2 if v == 0 else 1)
+                texto(d, (142, y), f"{v:+d}°" if v else "0°", "normal", 23, SECUNDARIO, "rm")
+            texto(d, (160, 1733), str(anuales[0]["anio"]), "normal", 26, SECUNDARIO)
+            if len(anuales) > 1:
+                texto(d, (990, 1733), str(anuales[-1]["anio"]), "normal", 26, SECUNDARIO, "rt")
+        else:
+            texto(d, (540, 1650), "La media anual requiere los doce meses.", "normal", 34, SECUNDARIO, "mm")
         d.line((67, 1791, 1013, 1791), fill=REGLA, width=2)
         texto(d, (67, 1820), "NASA POWER · MERRA-2", "fuerte", 30, PAPEL)
         texto(d, (67, 1871), "Aire a 2 m · Celda de 0,5° lat. × 0,625° lon.", "normal", 25, SECUNDARIO)
@@ -90,25 +103,38 @@ class LaminaClima:
     def altura(self, anomalia: float) -> float:
         return 1646 - 66 * anomalia / self.escala
 
-    def dibujar(self, anio: int) -> Image.Image:
+    def dibujar(self, anio: int, mes: int | None = None) -> Image.Image:
         i = anio - self.serie[0]["anio"]
+        fila = self.serie[i]
+        mes = len(fila["anomalias_c"]) if mes is None else mes
         im = self.fondo.copy()
         mascara = Image.new("L", self.disco.size)
-        r = self.radios[i + 1] + 1
+        r = self.radios[i + 1]
         c = self.disco.width / 2
-        ImageDraw.Draw(mascara).ellipse((c - r, c - r, c + r, c + r), fill=255)
+        pincel = ImageDraw.Draw(mascara)
+        caja = (c - r, c - r, c + r, c + r)
+        if mes == 12:
+            pincel.ellipse(caja, fill=255)
+        else:
+            pincel.pieslice(caja, -105, -105 + 30 * mes, fill=255)
+            interior = self.radios[i]
+            pincel.ellipse((c - interior, c - interior, c + interior, c + interior), fill=255)
         im.paste(self.disco, self.pos, mascara)
         d = ImageDraw.Draw(im)
         texto(d, (CX, CY - 41), str(anio), "titulo", 96, PAPEL, "mm")
-        dato = self.serie[i]["anomalia_anual_c"]
+        anual = mes == 12 and fila["anomalia_anual_c"] is not None
+        dato = fila["anomalia_anual_c"] if anual else fila["anomalias_c"][mes - 1]
         texto(d, (CX, CY + 41), grados(dato), "numero", 49, color(dato), "mm")
-        texto(d, (CX, CY + 93), "anomalía anual", "normal", 23, SECUNDARIO, "mm")
+        etiqueta = "anomalía anual" if anual else f"{MESES[mes - 1]} · anomalía mensual"
+        texto(d, (CX, CY + 87), etiqueta, "normal", 21, SECUNDARIO, "mm")
+        cerradas = self.serie[: i + 1] if anual else self.serie[:i]
         puntos = [
-            (160 + 830 * j / max(1, len(self.serie) - 1), self.altura(r["anomalia_anual_c"]))
-            for j, r in enumerate(self.serie[: i + 1])
+            (160 + 830 * j / max(1, self.num_anuales - 1), self.altura(r["anomalia_anual_c"]))
+            for j, r in enumerate(cerradas)
         ]
         for j in range(1, len(puntos)):
             d.line((puntos[j - 1], puntos[j]), fill=color(self.serie[j]["anomalia_anual_c"]), width=5)
-        x, y = puntos[-1]
-        d.ellipse((x - 7, y - 7, x + 7, y + 7), fill=PAPEL)
+        if puntos:
+            x, y = puntos[-1]
+            d.ellipse((x - 7, y - 7, x + 7, y + 7), fill=PAPEL)
         return im

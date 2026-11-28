@@ -26,7 +26,14 @@ function mostrar(edicion, ejemplo) {
   v.src = edicion.base + 'timelapse.mp4';
   v.setAttribute('aria-label', activa.titulo + ' · ' + edicion.nombre);
   el('nombre').textContent = edicion.nombre;
-  el('periodo').textContent = (ejemplo ? 'Ejemplo · ' : '') + edicion.desde + '–' + edicion.hasta + ' · ' + edicion.segundos + ' s · ' + (edicion.fps ?? fpsInicial) + ' fps';
+  let periodo = edicion.desde + '–' + edicion.hasta;
+  if (activa.id === 'clima') {
+    const mes = new Date(edicion.hasta, (edicion.hastaMes ?? 12) - 1, 1).toLocaleString('es-ES', {month:'long'});
+    periodo = edicion.desde === edicion.hasta ? 'enero–' + mes + ' de ' + edicion.hasta : edicion.desde + ' – ' + mes + ' de ' + edicion.hasta;
+    if (edicion.desde === edicion.hasta && edicion.hastaMes === 1) periodo = 'enero de ' + edicion.hasta;
+    if (edicion.mesEnCurso) periodo += ' (mes en curso)';
+  }
+  el('periodo').textContent = (ejemplo ? 'Ejemplo · ' : '') + periodo + ' · ' + edicion.segundos + ' s · ' + (edicion.fps ?? fpsInicial) + ' fps';
   if (edicion.anchoKm) el('periodo').textContent += ' · Zona de ' + edicion.anchoKm.toLocaleString('es-ES', {maximumFractionDigits:2}) + ' km';
   if (edicion.acumulativo) el('periodo').textContent += ' · Con curva acumulada';
   el('archivos').replaceChildren(...edicion.archivos.map(f => {
