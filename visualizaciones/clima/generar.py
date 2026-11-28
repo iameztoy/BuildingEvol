@@ -8,7 +8,7 @@ from pathlib import Path
 from statistics import fmean
 
 from atlas.formato import dimensiones, en_columnas
-from atlas.exportacion import FPS, guardar_edicion, secuencia, validar_fps
+from atlas.exportacion import FPS, ObservadorVideo, guardar_edicion, secuencia, validar_fps
 from atlas.idiomas import MESES, traductor
 from atlas.red import clave
 from .datos import obtener
@@ -43,6 +43,7 @@ def generar(
     orientacion: str = "vertical",
     paleta: str = PREDETERMINADA,
     progreso=logging.info,
+    al_avanzar: ObservadorVideo | None = None,
 ) -> Path:
     tr = traductor(idioma)
     validar_fps(fps)
@@ -75,7 +76,7 @@ def generar(
             else:
                 pasos.append((fila["anio"], 12))
         secuencia(carpeta, componer(fin), lambda i: componer(*pasos[i]),
-                  0, len(pasos) - 1, segundos, fps=fps)
+                  0, len(pasos) - 1, segundos, fps=fps, al_avanzar=al_avanzar)
         meta = {
             "nombre": nombre,
             "visualizacion": "clima",

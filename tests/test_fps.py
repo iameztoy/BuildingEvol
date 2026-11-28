@@ -7,7 +7,7 @@ from unittest.mock import patch
 import imageio_ffmpeg
 from PIL import Image
 
-from atlas.exportacion import FPS, secuencia, validar_fps
+from atlas.exportacion import FPS, AvanceVideo, secuencia, validar_fps
 from atlas.formato import dimensiones
 
 
@@ -48,3 +48,32 @@ class FrecuenciaVideo(unittest.TestCase):
         for formato in (None, "", "cuadrado", True):
             with self.subTest(formato=formato), self.assertRaises(ValueError):
                 dimensiones(formato)
+
+    @patch("atlas.exportacion.TAM", (64, 96))
+    def test_avance_y_estimacion_miden_dibujos_y_fotogramas_repetidos(self):
+        portada = Image.new("RGB", (64, 96))
+        tiempo = 0
+        avisos = []
+
+        def dibujar(_):
+            nonlocal tiempo
+            tiempo += 1
+            return portada
+
+        def enviar(datos):
+            nonlocal tiempo
+            if datos is not None:
+                tiempo += 0.125
+
+        with (tempfile.TemporaryDirectory() as tmp, patch("atlas.exportacion.monotonic", lambda: tiempo),
+              patch("imageio_ffmpeg.write_frames") as escritor,
+              patch("imageio_ffmpeg.count_frames_and_secs", return_value=(20, 5))):
+            escritor.return_value.send.side_effect = enviar
+            secuencia(Path(tmp), portada, dibujar, 0, 9, 5, fps=4, al_avanzar=avisos.append)
+
+        self.assertEqual(avisos[0], AvanceVideo(0, 20))
+        self.assertEqual(avisos[-1], AvanceVideo(20, 20))
+        self.assertEqual([a.enviados for a in avisos], sorted({a.enviados for a in avisos}))
+        self.assertIn(AvanceVideo(4, 20), avisos)  # Introducción repetida, aún sin estimación.
+        # Tras tres dibujos quedan siete nuevos y trece envíos (7 + 13 × 0,125 s).
+        self.assertIn(AvanceVideo(7, 20, 9), avisos)

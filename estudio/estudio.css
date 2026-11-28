@@ -104,6 +104,13 @@ button:hover { background: #87351f; }
 button:disabled { opacity: .65; cursor: wait; }
 :focus-visible, .opcion:focus-within { outline: 3px solid #38738b; outline-offset: 3px; }
 #estado { font-size: 15px; color: var(--acento); margin: 12px 0; }
+#progreso-video { margin-top: 16px; color: var(--tinta); }
+#fases-video { display: flex; justify-content: space-between; gap: 8px; list-style: none; padding: 0; margin: 0; color: var(--suave); font-size: 14px; }
+#fases-video [aria-current="step"] { color: var(--acento); font-weight: 600; }
+.avance-video { display: flex; gap: 8px; align-items: center; margin: 6px 0; }
+#barra-video { flex: 1; min-width: 0; height: 9px; accent-color: var(--acento); }
+#porcentaje-video, #detalle-video { font-variant-numeric: tabular-nums; }
+#detalle-video { color: var(--suave); font-size: 14px; }
 #estado[data-activo="true"] { display: flex; gap: 10px; align-items: baseline; }
 #estado[data-activo="true"]::before { content: ""; width: 9px; height: 9px; flex: none; border-radius: 50%; background: var(--acento); }
 details { font-size: 15px; color: var(--suave); }

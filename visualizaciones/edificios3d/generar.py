@@ -8,7 +8,7 @@ from pathlib import Path
 
 from atlas.paletas import obtener_paleta
 from atlas.formato import dimensiones
-from atlas.exportacion import guardar_edicion, pasos_animados, secuencia
+from atlas.exportacion import ObservadorVideo, guardar_edicion, pasos_animados, secuencia
 from atlas.idiomas import traductor
 from atlas.red import clave
 from visualizaciones.edificios.cartografia import CREDITO, cargar_fondo
@@ -113,6 +113,7 @@ def generar(
     directorio_base: Path = Path("salidas/edificios3d"),
     progreso=logging.info,
     preparado=None,
+    *, al_avanzar: ObservadorVideo | None = None,
 ) -> Path:
     prep = preparar(op, cache, progreso, preparado)
     datos, vista, nombre, inicio, fin = (
@@ -142,7 +143,7 @@ def generar(
                 pasos - 1,
                 op.segundos,
                 op.fps,
-                intro_portada=False,
+                intro_portada=False, al_avanzar=al_avanzar,
             )
         lectura = tr(
             "Cada edificio aparece en su año registrado. Se representan las huellas y alturas de la edición actual sobre un plano horizontal. Los edificios demolidos antes de la edición quedan fuera."
@@ -238,7 +239,8 @@ def generar(
     return guardar_edicion(salida, escribir)
 
 
-def reeditar(carpeta: Path, cache: Path, progreso=logging.info, *, paleta: str | None = None, mapa_base: str | None = None) -> Path:
+def reeditar(carpeta: Path, cache: Path, progreso=logging.info, *, paleta: str | None = None, mapa_base: str | None = None,
+             al_avanzar: ObservadorVideo | None = None) -> Path:
     """Genera una copia con el estilo actual y los parámetros guardados del vídeo."""
     meta = json.loads((carpeta / "datos.json").read_text(encoding="utf-8"))
     op = Opciones(**meta["opciones"])
@@ -250,5 +252,5 @@ def reeditar(carpeta: Path, cache: Path, progreso=logging.info, *, paleta: str |
         leer_camara(meta["camara"]),
         cache=cache,
         directorio_base=carpeta.parent,
-        progreso=progreso,
+        progreso=progreso, al_avanzar=al_avanzar,
     )

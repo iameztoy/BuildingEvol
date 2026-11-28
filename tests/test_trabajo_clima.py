@@ -6,9 +6,11 @@ import unittest
 from collections import OrderedDict
 from email.message import Message
 from threading import Lock
+from time import monotonic
 from unittest.mock import Mock, patch
 
-from estudio import Estudio
+from atlas.exportacion import AvanceVideo
+from estudio import Estudio, ejecutar_trabajo
 
 
 def enviar(clave, visualizacion="clima", **opciones):
@@ -27,6 +29,25 @@ def enviar(clave, visualizacion="clima", **opciones):
 
 
 class Recarga(unittest.TestCase):
+    def test_verificacion_fallida_despues_del_ultimo_fotograma(self):
+        trabajo = {"_inicio": monotonic(), "estado": "activo", "fase": "preparacion"}
+        app = Mock(id="clima")
+
+        def exportar(*args, al_avanzar, **kwargs):
+            al_avanzar(AvanceVideo(6, 10, 2))
+            self.assertEqual((trabajo["fase"], trabajo["fotogramas"], trabajo["restanteSegundos"]), ("renderizado", 6, 2))
+            al_avanzar(AvanceVideo(10, 10))
+            self.assertEqual((trabajo["estado"], trabajo["fase"], trabajo["restanteSegundos"]), ("activo", "finalizacion", None))
+            raise RuntimeError("Vídeo incompleto")
+
+        app.ejecutar.side_effect = exportar
+        with (patch("estudio.OCUPADO"), patch("estudio.TRABAJOS", {"t": trabajo}), self.assertLogs(level="ERROR")):
+            ejecutar_trabajo("t", app, "Sevilla", [None, None], 10)
+        self.assertEqual((trabajo["estado"], trabajo["mensaje"]), ("error", "Vídeo incompleto"))
+        self.assertNotIn("resultado", trabajo)
+        self.assertNotIn("_inicio", trabajo)
+        self.assertGreaterEqual(trabajo["transcurridoSegundos"], 0)
+
     def test_reintento_durante_y_despues_de_la_exportacion(self):
         cerrojo = Lock()
         with (patch("estudio.OCUPADO", cerrojo), patch("estudio.TRABAJOS", OrderedDict()) as trabajos,

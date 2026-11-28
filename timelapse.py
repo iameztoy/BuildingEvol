@@ -10,7 +10,7 @@ import requests
 from atlas.paletas import PALETAS, PREDETERMINADA
 from atlas.formato import ORIENTACIONES
 from atlas.idiomas import IDIOMAS, mensaje_error, traductor
-from atlas.exportacion import FPS, FPS_MIN, FPS_MAX
+from atlas.exportacion import FPS, FPS_MIN, FPS_MAX, progreso_terminal
 
 from visualizaciones.edificios.cartografia import BASE_INICIAL, BASES
 from visualizaciones.edificios.generar import Opciones, generar
@@ -47,13 +47,14 @@ def main() -> int:
             from visualizaciones.edificios3d.camara import Camara, Posicion
             from visualizaciones.edificios3d.generar import generar as generar_3d
             salida = generar_3d(op, Camara(args.zoom_camara or "acercar", args.barrido or "oeste-este",
-                                           args.trayectoria or "recorrido", Posicion(*args.inicio_camara) if args.inicio_camara else None), args.salida, args.cache)
+                                           args.trayectoria or "recorrido", Posicion(*args.inicio_camara) if args.inicio_camara else None), args.salida, args.cache, al_avanzar=progreso_terminal(args.idioma))
         else:
             if args.zoom_camara or args.barrido or args.trayectoria or args.inicio_camara:
                 p.error("Las opciones de cámara requieren --3d")
-            salida = generar(op, args.salida, args.cache)
+            salida = generar(op, args.salida, args.cache, al_avanzar=progreso_terminal(args.idioma))
     except (ValueError, OSError, RuntimeError, requests.RequestException, sqlite3.Error, ET.ParseError, zipfile.BadZipFile) as exc:
         p.exit(1, traductor(args.idioma)("No se pudo generar el timelapse.") + " " + mensaje_error(str(exc), args.idioma) + "\n")
+    logging.info(traductor(args.idioma)("100 % · Vídeo listo."))
     print(salida)
     return 0
 

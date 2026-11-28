@@ -5,7 +5,7 @@ from collections.abc import Callable
 from dataclasses import dataclass, field
 from pathlib import Path
 
-from atlas.exportacion import FPS
+from atlas.exportacion import FPS, ObservadorVideo
 from atlas.paletas import PREDETERMINADA
 from .clima.paletas import PREDETERMINADA as TERMICA_INICIAL
 from .clima.generar import ESTILO_INICIAL, ESTILOS, generar as render_clima
@@ -23,31 +23,34 @@ Progreso = Callable[[str], None]
 
 
 def edificios(ciudad: str, desde: int | None, hasta: int | None, progreso: Progreso, fps: int = FPS,
-              *, zona: Zona | None = None, acumulativo: bool = False, idioma: str = "es", orientacion: str = "vertical", paleta: str = PREDETERMINADA, mapa_base: str = BASE_INICIAL) -> Path:
+              *, zona: Zona | None = None, acumulativo: bool = False, idioma: str = "es", orientacion: str = "vertical", paleta: str = PREDETERMINADA, mapa_base: str = BASE_INICIAL,
+              al_avanzar: ObservadorVideo | None = None) -> Path:
     return render_edificios(
         Opciones(ciudad, desde, hasta, fps=fps, acumulativo=acumulativo, idioma=idioma, orientacion=orientacion, paleta=paleta, mapa_base=mapa_base, centro=zona.centro if zona else None,
                  ancho_km=zona.ancho_km if zona else None),
         preparado=(zona.datos, inventario(zona.datos)) if zona else None,
         cache=CACHE,
         directorio_base=SALIDAS / "edificios",
-        progreso=progreso,
+        progreso=progreso, al_avanzar=al_avanzar,
     )
 
 
 def edificios_3d(ciudad: str, desde: int | None, hasta: int | None, progreso: Progreso, fps: int = FPS,
                  *, zona: Zona | None = None, camara: Camara = Camara(), idioma: str = "es",
-                 orientacion: str = "vertical", acumulativo: bool = False, paleta: str = PREDETERMINADA, mapa_base: str = BASE_INICIAL) -> Path:
+                 orientacion: str = "vertical", acumulativo: bool = False, paleta: str = PREDETERMINADA, mapa_base: str = BASE_INICIAL,
+              al_avanzar: ObservadorVideo | None = None) -> Path:
     op = Opciones(ciudad, desde, hasta, fps=fps, idioma=idioma, orientacion=orientacion, paleta=paleta, mapa_base=mapa_base, acumulativo=acumulativo, centro=zona.centro if zona else None,
                   ancho_km=zona.ancho_km if zona else None)
-    return render_3d(op, camara, cache=CACHE, directorio_base=SALIDAS / "edificios3d", progreso=progreso,
+    return render_3d(op, camara, cache=CACHE, directorio_base=SALIDAS / "edificios3d", progreso=progreso, al_avanzar=al_avanzar,
                      preparado=(zona.datos, inventario(zona.datos)) if zona else None)
 
 
 def clima(ciudad: str, desde: int | None, hasta: int | None, progreso: Progreso, fps: int = FPS,
-          *, estilo: str = ESTILO_INICIAL, idioma: str = "es", orientacion: str = "vertical", paleta: str = TERMICA_INICIAL) -> Path:
+          *, estilo: str = ESTILO_INICIAL, idioma: str = "es", orientacion: str = "vertical", paleta: str = TERMICA_INICIAL,
+          al_avanzar: ObservadorVideo | None = None) -> Path:
     return render_clima(
         ciudad, desde, hasta, cache=CACHE / "clima", directorio_base=SALIDAS / "clima",
-        progreso=progreso, fps=fps, estilo=estilo, idioma=idioma, orientacion=orientacion, paleta=paleta
+        progreso=progreso, al_avanzar=al_avanzar, fps=fps, estilo=estilo, idioma=idioma, orientacion=orientacion, paleta=paleta
     )
 
 

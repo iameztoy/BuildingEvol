@@ -11,7 +11,7 @@ from collections.abc import Callable
 from atlas.paletas import ATLAS, PREDETERMINADA, Paleta, obtener_paleta
 from atlas.formato import dimensiones, en_columnas
 from atlas.idiomas import traductor, validar_idioma
-from atlas.exportacion import FPS, guardar_edicion, secuencia, validar_fps
+from atlas.exportacion import FPS, ObservadorVideo, guardar_edicion, secuencia, validar_fps
 import numpy as np
 
 from .cartografia import BASE_INICIAL, CREDITO, cargar_fondo, validar_base
@@ -73,7 +73,8 @@ def periodo(vista: Vista, op: Opciones, edicion: str) -> tuple[int, int]:
 
 
 def exportar_video(destino: Path, vista: Vista, nombre: str, edicion: str, inicio: int, fin: int, segundos: int, fps: int = FPS, origen: Fuente = DGC,
-                   acumulados: list[int] | None = None, idioma: str = "es", orientacion: str = "vertical", paleta: Paleta = ATLAS) -> None:
+                   acumulados: list[int] | None = None, idioma: str = "es", orientacion: str = "vertical", paleta: Paleta = ATLAS,
+                   al_avanzar: ObservadorVideo | None = None) -> None:
     lamina = Lamina(vista, nombre, edicion, inicio, fin, origen, acumulados, idioma, paleta)
     def componer(plano, anio, portada=False):
         imagen = lamina.componer(plano.avanzar(anio), anio, portada=portada)
@@ -83,12 +84,12 @@ def exportar_video(destino: Path, vista: Vista, nombre: str, edicion: str, inici
 
     portada = componer(Plano(vista, paleta), fin, portada=True)
     plano = Plano(vista, paleta)
-    secuencia(destino, portada, lambda anio: componer(plano, anio), inicio, fin, segundos, fps=fps)
+    secuencia(destino, portada, lambda anio: componer(plano, anio), inicio, fin, segundos, fps=fps, al_avanzar=al_avanzar)
 
 
 def generar(op: Opciones, salida: Path | None = None, cache: Path = Path(".atlas-cache"),
             directorio_base: Path = Path("salidas"), progreso: Callable[[str], None] = logging.info,
-            preparado: tuple[Descarga, Inventario] | None = None) -> Path:
+            preparado: tuple[Descarga, Inventario] | None = None, *, al_avanzar: ObservadorVideo | None = None) -> Path:
     validar(op)
     tr = traductor(op.idioma)
     paleta = obtener_paleta(op.paleta)
@@ -113,7 +114,7 @@ def generar(op: Opciones, salida: Path | None = None, cache: Path = Path(".atlas
     salida = salida or directorio_base / f"{clave(nombre)}-{datos.municipio.codigo}"
     def escribir(carpeta: Path) -> None:
         progreso(tr("Dibujando los edificios y codificando el vídeo…"))
-        exportar_video(carpeta, vista, nombre, datos.edicion, inicio, fin, op.segundos, fps=op.fps, origen=origen, acumulados=totales, idioma=op.idioma, orientacion=op.orientacion, paleta=paleta)
+        exportar_video(carpeta, vista, nombre, datos.edicion, inicio, fin, op.segundos, fps=op.fps, origen=origen, acumulados=totales, idioma=op.idioma, orientacion=op.orientacion, paleta=paleta, al_avanzar=al_avanzar)
         anual = {str(a): n for a, n in sorted(Counter(map(int, vista.anios)).items())}
         meta = {
             "nombre": nombre, "idioma": op.idioma,

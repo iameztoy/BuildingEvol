@@ -57,6 +57,18 @@
       </details>
       <button id="generar" type="submit" disabled>Generar vídeo <span aria-hidden="true">↗</span></button>
     </form>
+    <div id="progreso-video" hidden>
+      <ol id="fases-video" aria-label="Fases de la exportación">
+        <li data-fase="preparacion">Preparación</li>
+        <li data-fase="renderizado">Renderizado</li>
+        <li data-fase="finalizacion">Finalización</li>
+      </ol>
+      <div class="avance-video">
+        <progress id="barra-video" max="100" aria-label="Progreso del vídeo"></progress>
+        <strong id="porcentaje-video"></strong>
+      </div>
+      <div id="detalle-video"></div>
+    </div>
     <p id="estado" aria-live="polite" role="status"></p>
     <details class="metodo"><summary>Datos y metodología</summary><p id="metodo"></p><a id="fuente">Consultar la fuente ↗</a></details>
   </section>

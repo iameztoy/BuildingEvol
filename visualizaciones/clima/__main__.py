@@ -7,7 +7,7 @@ from pathlib import Path
 import requests
 from atlas.formato import ORIENTACIONES
 from atlas.idiomas import IDIOMAS, mensaje_error, traductor
-from atlas.exportacion import FPS, FPS_MIN, FPS_MAX
+from atlas.exportacion import FPS, FPS_MIN, FPS_MAX, progreso_terminal
 from .paletas import PALETAS_TERMICAS, PREDETERMINADA
 from .generar import ESTILO_INICIAL, ESTILOS, generar
 
@@ -27,9 +27,13 @@ def main() -> None:
     a = p.parse_args()
     logging.basicConfig(format="%(message)s", level=logging.INFO)
     try:
-        print(generar(a.ciudad, a.desde, a.hasta, estilo=a.estilo, idioma=a.idioma, segundos=a.segundos, fps=a.fps, orientacion=a.orientacion, paleta=a.paleta, salida=a.salida))
+        salida = generar(a.ciudad, a.desde, a.hasta, estilo=a.estilo, idioma=a.idioma, segundos=a.segundos,
+                         fps=a.fps, orientacion=a.orientacion, paleta=a.paleta, salida=a.salida,
+                         al_avanzar=progreso_terminal(a.idioma))
     except (ValueError, RuntimeError, OSError, requests.RequestException) as exc:
         p.exit(1, traductor(a.idioma)("No se pudo generar el calendario.") + " " + mensaje_error(str(exc), a.idioma) + "\n")
+    logging.info(traductor(a.idioma)("100 % · Vídeo listo."))
+    print(salida)
 
 
 if __name__ == "__main__":

@@ -173,6 +173,7 @@ function seleccionarEstilo(estilo) {
   }
   history.replaceState(null, '', url);
   mostrar(pideEjemplo || !ultima ? ejemploActual() : ultima, pideEjemplo || !ultima);
+  el('progreso-video').hidden = true;
   el('estado').textContent = '';
 }
 
@@ -224,15 +225,43 @@ function bloquear(valor) {
   el('estado').dataset.activo = String(valor);
 }
 
+function duracion(segundos) {
+  const h = Math.floor(segundos / 3600), m = Math.floor(segundos / 60) % 60, s = segundos % 60;
+  if (h) return h + ' h ' + m + ' min';
+  return m ? m + ' min ' + s + ' s' : s + ' s';
+}
+
+function mostrarProgreso(trabajo) {
+  const barra = el('barra-video'), listo = trabajo.estado === 'listo';
+  const fase = listo ? 'finalizacion' : trabajo.fase;
+  el('progreso-video').hidden = false;
+  for (const paso of el('fases-video').children) {
+    if (paso.dataset.fase === fase) paso.setAttribute('aria-current', 'step');
+    else paso.removeAttribute('aria-current');
+  }
+  const porcentaje = listo ? 100 : fase === 'renderizado' ?
+    Math.floor(100 * trabajo.fotogramas / trabajo.totalFotogramas) : null;
+  if (porcentaje === null) barra.removeAttribute('value');
+  else barra.value = porcentaje;
+  el('porcentaje-video').textContent = porcentaje === null ? '' : porcentaje.toLocaleString(locale()) + ' %';
+  const detalle = [];
+  if (trabajo.totalFotogramas) detalle.push(t('{hechos}/{total} fotogramas')
+    .replace('{hechos}', trabajo.fotogramas.toLocaleString(locale())).replace('{total}', trabajo.totalFotogramas.toLocaleString(locale())));
+  if (trabajo.restanteSegundos != null) detalle.push(t('Tiempo de renderizado restante') + ' ≈ ' + duracion(trabajo.restanteSegundos));
+  if (trabajo.transcurridoSegundos != null) detalle.push(t('Tiempo transcurrido') + ' ' + duracion(trabajo.transcurridoSegundos));
+  el('detalle-video').textContent = detalle.join(' · ');
+}
+
 async function seguir(id) {
   let trabajo;
   while (true) {
     trabajo = await consultar('/api/trabajos/' + encodeURIComponent(id));
+    if (trabajo.estado === 'error') throw new Error(trabajo.mensaje);
+    mostrarProgreso(trabajo);
     if (trabajo.estado !== 'activo') break;
-    el('estado').textContent = trabajo.mensaje;
+    if (el('estado').textContent !== trabajo.mensaje) el('estado').textContent = trabajo.mensaje;
     await new Promise(resolve => setTimeout(resolve, 800));
   }
-  if (trabajo.estado === 'error') throw new Error(trabajo.mensaje);
   const clave = claveEdicion(activa, trabajo.resultado.estilo, trabajo.resultado.idioma || 'es');
   ediciones.set(clave, trabajo.resultado);
   localStorage.setItem('atlas-ultima-' + clave, JSON.stringify(trabajo.resultado));
@@ -242,6 +271,7 @@ async function seguir(id) {
 
 async function producir(pendiente) {
   bloquear(true);
+  mostrarProgreso({fase:'preparacion'});
   try {
     let id = pendiente?.id;
     if (!id) {
@@ -264,7 +294,10 @@ async function producir(pendiente) {
       sessionStorage.setItem('atlas-trabajo', JSON.stringify({id, app:pendiente.app, ciudad:pendiente.ciudad, estilo:pendiente.estilo, idioma:pendiente.idioma}));
     }
     await seguir(id);
-  } catch (e) { el('estado').textContent = e.message; }
+  } catch (e) {
+    el('progreso-video').hidden = true;
+    el('estado').textContent = e.message;
+  }
   finally { sessionStorage.removeItem('atlas-trabajo'); bloquear(false); }
 }
 

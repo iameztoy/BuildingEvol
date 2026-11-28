@@ -16,11 +16,12 @@ import zipfile
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from tempfile import TemporaryDirectory
+from time import monotonic
 from urllib.parse import unquote, urlsplit
 
 import requests
 
-from atlas.exportacion import FPS, FPS_MIN, FPS_MAX, validar_fps
+from atlas.exportacion import FPS, FPS_MIN, FPS_MAX, AvanceVideo, validar_fps
 from atlas.formato import dimensiones
 from atlas.paletas import PALETAS, PREDETERMINADA, obtener_paleta
 from atlas.idiomas import INGLES, mensaje_error, traductor, validar_idioma
@@ -60,7 +61,17 @@ def ejecutar_trabajo(ident: str, app: Aplicacion, ciudad: str, fechas: list, fps
                      anterior: Path | None = None, paleta: str | None = None, mapa_base: str | None = None) -> None:
     def actualizar(**campos):
         with ESTADO:
-            TRABAJOS[ident].update(campos)
+            trabajo = TRABAJOS[ident]
+            if "estado" in campos:
+                campos["transcurridoSegundos"] = int(monotonic() - trabajo.pop("_inicio"))
+            trabajo.update(campos)
+
+    def al_avanzar(avance: AvanceVideo):
+        campos = dict(fotogramas=avance.enviados, totalFotogramas=avance.total,
+                      restanteSegundos=avance.segundos_restantes, fase="renderizado")
+        if avance.enviados == avance.total:
+            campos.update(fase="finalizacion", mensaje=traductor(idioma)("Comprobando el vídeo y guardando los archivos…"))
+        actualizar(**campos)
 
     try:
         opciones = {"zona": zona} if zona else {}
@@ -79,13 +90,14 @@ def ejecutar_trabajo(ident: str, app: Aplicacion, ciudad: str, fechas: list, fps
         def progreso(mensaje):
             actualizar(mensaje=mensaje)
         if anterior is not None:
-            ruta = reeditar(anterior, CACHE, progreso, paleta=paleta, mapa_base=mapa_base)
+            ruta = reeditar(anterior, CACHE, progreso, paleta=paleta, mapa_base=mapa_base, al_avanzar=al_avanzar)
         else:
-            ruta = app.ejecutar(ciudad, *fechas, progreso, fps, **opciones)
-        actualizar(estado="listo", resultado=app.edicion(ruta))
+            ruta = app.ejecutar(ciudad, *fechas, progreso, fps, al_avanzar=al_avanzar, **opciones)
+        actualizar(estado="listo", fase="listo", restanteSegundos=None, resultado=app.edicion(ruta))
     except Exception as exc:
         logging.exception("No se ha podido terminar la edición de %s", app.id)
-        actualizar(estado="error", mensaje=mensaje_error(str(exc) or "La generación se ha interrumpido.", idioma))
+        actualizar(estado="error", fase="error", restanteSegundos=None,
+                   mensaje=mensaje_error(str(exc) or "La generación se ha interrumpido.", idioma))
     finally:
         OCUPADO.release()
 
@@ -230,6 +242,7 @@ class Estudio(BaseHTTPRequestHandler):
                             TRABAJOS[ident] = {
                                 "id": ident, "visualizacion": app_id, "ciudad": ciudad,
                                 "estado": "activo", "mensaje": traductor(idioma)("Preparando la consulta…"),
+                                "fase": "preparacion", "_inicio": monotonic(),
                             }
                 if existe:
                     self.respuesta_json(202, {"id": ident})
@@ -304,6 +317,8 @@ class Estudio(BaseHTTPRequestHandler):
         if ruta.startswith("/api/trabajos/"):
             with ESTADO:
                 trabajo = TRABAJOS.get(ruta.rsplit("/", 1)[1], {}).copy()
+            if "_inicio" in trabajo:
+                trabajo["transcurridoSegundos"] = int(monotonic() - trabajo.pop("_inicio"))
             self.respuesta_json(
                 200 if trabajo else 404, trabajo or {"error": "Esta tarea ya no está en el estudio."}
             )
