@@ -310,3 +310,4 @@ button {
 }
 .hidrografia { display:flex; align-items:center; gap:.45em; color:var(--muted); font-size:calc(18 * var(--u)); margin-top:.3em; }
 .hidrografia i { width:1.3em; height:.65em; border:1px solid #a3afb5; border-radius:2px; }
+.ambito { position:absolute; right:3.6%; bottom:.8%; font-size:clamp(9px, calc(18 * var(--u)), 20px); color:#b4bfc2; text-shadow:0 1px 3px #101a22; pointer-events:none; }

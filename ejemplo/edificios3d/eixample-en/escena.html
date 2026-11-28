@@ -314,6 +314,7 @@ button {
 }
 .hidrografia { display:flex; align-items:center; gap:.45em; color:var(--muted); font-size:calc(18 * var(--u)); margin-top:.3em; }
 .hidrografia i { width:1.3em; height:.65em; border:1px solid #a3afb5; border-radius:2px; }
+.ambito { position:absolute; right:3.6%; bottom:.8%; font-size:clamp(9px, calc(18 * var(--u)), 20px); color:#b4bfc2; text-shadow:0 1px 3px #101a22; pointer-events:none; }
 
 </style></head><body>
 <main id="escena">
@@ -326,6 +327,7 @@ button {
 <div class="cifra"><div class="k" id="cuenta-etiqueta"></div><strong id="cantidad"></strong></div></div>
 <div class="serie"><div class="escala"><span id="unidad"></span><span id="maximo"></span></div><canvas id="hist"></canvas><div id="curva-panel" hidden><div class="escala"><span data-t="Total acumulado"></span><span id="rango-curva"></span></div><canvas id="curva"></canvas></div><div class="eje"><span id="ini"></span><span id="fin"></span></div></div>
 <div class="titulo-leyenda" data-t="AÑO DE CONSTRUCCIÓN"></div><div class="leyenda" id="leyenda"></div><div class="fuentes"><span>Height by building part · storeys × 3 m</span><span>Dirección General del Catastro · 2026-08-21</span></div></div>
+<small class="ambito">Counts for the selected area</small>
 </main>
 <section class="controles"><button id="play" data-t="Reproducir"></button><label><span data-t="Año de construcción"></span><input type="range" id="anio"></label><button id="menos" data-aria="Alejar">−</button><button id="mas" data-aria="Acercar">+</button><button id="reset" data-t="Reiniciar vista"></button><small data-t="Arrastra para girar. Mayús y arrastre para desplazar."></small></section>
 <p id="error" role="alert" hidden></p>

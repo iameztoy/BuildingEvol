@@ -58,13 +58,13 @@ def preparar(ciudad: str, cache: Path) -> tuple[Referencia, Vista]:
     return Referencia(ciudad, datos, vista.limites, inv.epsg), vista
 
 
-def miniatura(vista: Vista, paleta: Paleta = ATLAS) -> dict:
-    imagen = Plano(vista, paleta).avanzar(9999)
+def miniatura(vista: Vista, paleta: Paleta = ATLAS, *, hasta: int = 9999) -> dict:
+    imagen = Plano(vista, paleta).avanzar(hasta)
     memoria = BytesIO()
     imagen.save(memoria, format="PNG", compress_level=2)
     return {
         "imagen": "data:image/png;base64," + base64.b64encode(memoria.getvalue()).decode("ascii"),
-        "fechados": len(vista.anios),
+        "fechados": int(vista.anios.searchsorted(hasta, side="right")),
         "limites": vista.limites,
         "creditoAgua": CREDITO if vista.fondo else None,
         "leyenda": dict(zip(ETIQUETAS, paleta.epocas)),

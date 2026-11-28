@@ -1,5 +1,6 @@
 """Regresiones del relieve, la cronología y los controles de cámara."""
 
+import json
 import unittest
 import zipfile
 from pathlib import Path
@@ -199,8 +200,17 @@ class Edificios3D(unittest.TestCase):
                 self.assertEqual(edicion["idioma"], idioma)
                 self.assertEqual(edicion["revisionColor"], REVISION_COLOR)
                 visor = app.ejemplos[edicion["carpeta"]] / "escena.html"
-                self.assertTrue(motor in visor.read_text(encoding="utf-8"),
+                html = visor.read_text(encoding="utf-8")
+                self.assertTrue(motor in html,
                                 f"El visor de {edicion['nombre']} ({idioma}) usa un motor antiguo")
+                datos = json.loads(visor.with_name("datos.json").read_text(encoding="utf-8"))
+                seleccion = datos["opciones"]["ancho_km"] is not None
+                if idioma == "es":
+                    nota = "Recuentos del área seleccionada" if seleccion else "Recuentos del municipio completo"
+                else:
+                    nota = "Counts for the selected area" if seleccion else "Counts for the whole municipality"
+                self.assertTrue(f'<small class="ambito">{nota}</small>' in html,
+                                f"Nota de ámbito incorrecta en {edicion['nombre']} ({idioma})")
                 self.assertTrue(
                     all(
                         (app.ejemplos[edicion["carpeta"]] / f).is_file()

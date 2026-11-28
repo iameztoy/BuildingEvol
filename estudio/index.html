@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
   <link rel="icon" href="data:,"><title>Atlas urbano · Estudio de visualizaciones</title>
-  <link rel="stylesheet" href="/estudio.css"><script defer src="/encuadre.js"></script><script defer src="/camara.js"></script><script defer src="/estudio.js"></script>
+  <link rel="stylesheet" href="/estudio.css"><script defer src="/encuadre.js"></script><script defer src="/plano.js"></script><script defer src="/camara.js"></script><script defer src="/estudio.js"></script>
 </head>
 <body>
 <header><div class="marca"><i class="manzana" aria-hidden="true"></i>Atlas urbano</div><span class="submarca">Estudio de visualizaciones</span>
@@ -40,7 +40,7 @@
           <select id="zoom-camara"><option value="acercar">Acercar</option><option value="alejar">Alejar</option><option value="fijo">Sin zoom</option></select></div>
         <div id="grupo-barrido"><label for="barrido">Desplazamiento</label><select id="barrido">
           <option value="oeste-este">Oeste → este</option><option value="este-oeste">Este → oeste</option><option value="fijo">Sin desplazamiento</option></select></div></div>
-        <div id="opcion-cenital"><label><input type="checkbox" id="cierre-cenital">Terminar en vista cenital (+4 s)</label></div>
+        <div id="opcion-cenital"><label><input type="checkbox" id="cierre-cenital"><span id="nombre-cierre">Terminar en vista cenital (+4 s)</span></label></div>
         <div class="zona-acciones"><button type="button" id="editar-camara">Elegir vista inicial en 3D</button>
           <button type="button" id="quitar-camara" hidden>Restablecer inicio automático</button></div>
       </fieldset>
@@ -118,6 +118,16 @@
       <button type="button" id="acercar-camara" aria-label="Acercar">+</button><button type="button" id="alejar-camara" aria-label="Alejar">−</button></div>
     <p>Arrastra la escena o usa las flechas sobre el mapa. La vista elegida será el primer encuadre del vídeo.</p>
     <div class="botones-camara"><button type="button" id="ensayar">Probar movimiento</button><button type="button" id="guardar-camara">Usar esta vista inicial</button></div>
+  </div>
+</dialog>
+<dialog id="editor-plano" aria-labelledby="titulo-plano">
+  <div class="mapa-cabecera"><h2 id="titulo-plano">Vista inicial del plano</h2><button type="button" id="cerrar-plano" aria-label="Cerrar">×</button></div>
+  <p id="estado-plano" role="status"></p>
+  <div id="controles-plano" hidden>
+    <div id="mira-plano" tabindex="0" aria-describedby="ayuda-plano"><img id="imagen-plano" alt=""><i id="marco-plano"></i></div>
+    <p id="ayuda-plano">Elige el centro en el mapa o usa las flechas.</p>
+    <label for="zoom-plano">Zoom inicial</label> <input type="range" id="zoom-plano" min="1" max="3" step="0.05"><output id="aumento-plano" for="zoom-plano"></output>
+    <div class="botones-camara"><button type="button" id="ensayar-plano">Probar movimiento</button><button type="button" id="guardar-plano">Usar esta vista inicial</button></div>
   </div>
 </dialog>
 </body></html>

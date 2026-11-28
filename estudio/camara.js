@@ -8,6 +8,8 @@ function crearEditorCamara() {
     version = 0,
     animacion,
     origenEnsayo;
+  const movimientos = {edificios:'fija', edificios3d:'recorrido'};
+  let modulo;
   function clave() {
     return JSON.stringify([id('ciudad').value.trim(), selectorZona.valor(), id('orientacion').value]);
   }
@@ -17,15 +19,26 @@ function crearEditorCamara() {
       barrido: id('barrido').value,
       trayectoria: id('trayectoria').value,
       cierre_cenital: id('cierre-cenital').checked,
-      inicio: claveGuardada === clave() ? guardada : null,
+      inicio: activa?.id === 'edificios' ? editorPlano.inicio() : claveGuardada === clave() ? guardada : null,
     };
   }
   function actualizar() {
+    if (!activa || activa.id === 'clima') return;
+    const plano = activa.id === 'edificios', movimientosUI = id('trayectoria');
+    if (modulo !== activa.id) {
+      modulo = activa.id;
+      for (const opcion of movimientosUI.options) {
+        opcion.hidden = opcion.disabled = plano && opcion.value.startsWith('orbita-');
+      }
+      movimientosUI.value = movimientos[modulo];
+    }
+    id('nombre-cierre').textContent = t(plano ? 'Terminar con una vista general (+4 s)' : 'Terminar en vista cenital (+4 s)');
     const c = valor();
     id('grupo-zoom').hidden = c.trayectoria === 'fija';
     id('grupo-barrido').hidden = c.trayectoria !== 'recorrido';
     id('editar-camara').textContent = t(
-      c.inicio ? 'Editar vista inicial en 3D' : 'Elegir vista inicial en 3D',
+      plano ? (c.inicio ? 'Editar vista inicial en 2D' : 'Elegir vista inicial en 2D')
+            : (c.inicio ? 'Editar vista inicial en 3D' : 'Elegir vista inicial en 3D'),
     );
     id('quitar-camara').hidden = !c.inicio;
   }
@@ -45,6 +58,7 @@ function crearEditorCamara() {
   }
   id('editar-camara').onclick = async () => {
     if (!id('ciudad').reportValidity()) return;
+    if (activa.id === 'edificios') { await editorPlano.abrir(); return; }
     const token = ++version;
     id('camara-controles').hidden = true;
     id('camara-estado').textContent = t('Preparando la vista 3D del municipio…');
@@ -126,7 +140,8 @@ function crearEditorCamara() {
     dialogo.close();
   };
   id('quitar-camara').onclick = () => {
-    guardada = claveGuardada = null;
+    if (activa.id === 'edificios') editorPlano.quitar();
+    else guardada = claveGuardada = null;
     actualizar();
   };
   id('cerrar-camara').onclick = () => dialogo.close();
@@ -135,7 +150,10 @@ function crearEditorCamara() {
     detener();
     marco.removeAttribute('srcdoc');
   });
-  id('trayectoria').addEventListener('change', actualizar);
+  id('trayectoria').addEventListener('change', () => {
+    movimientos[modulo] = id('trayectoria').value;
+    actualizar();
+  });
   id('orientacion').addEventListener('change', actualizar);
   id('ciudad').addEventListener('input', actualizar);
   id('selector').addEventListener('close', actualizar);

@@ -6,6 +6,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 from atlas.exportacion import FPS, ObservadorVideo
+from atlas.camara import CamaraPlana
 from atlas.paletas import PREDETERMINADA
 from .clima.paletas import PREDETERMINADA as TERMICA_INICIAL
 from .clima.generar import ESTILO_INICIAL, ESTILOS, generar as render_clima
@@ -24,14 +25,14 @@ Progreso = Callable[[str], None]
 
 def edificios(ciudad: str, desde: int | None, hasta: int | None, progreso: Progreso, fps: int = FPS,
               *, zona: Zona | None = None, acumulativo: bool = False, idioma: str = "es", orientacion: str = "vertical", paleta: str = PREDETERMINADA, mapa_base: str = BASE_INICIAL,
-              al_avanzar: ObservadorVideo | None = None) -> Path:
+              al_avanzar: ObservadorVideo | None = None, camara: CamaraPlana = CamaraPlana()) -> Path:
     return render_edificios(
         Opciones(ciudad, desde, hasta, fps=fps, acumulativo=acumulativo, idioma=idioma, orientacion=orientacion, paleta=paleta, mapa_base=mapa_base, centro=zona.centro if zona else None,
                  ancho_km=zona.ancho_km if zona else None),
         preparado=(zona.datos, inventario(zona.datos)) if zona else None,
         cache=CACHE,
         directorio_base=SALIDAS / "edificios",
-        progreso=progreso, al_avanzar=al_avanzar,
+        progreso=progreso, al_avanzar=al_avanzar, camara=camara,
     )
 
 

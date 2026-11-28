@@ -25,8 +25,10 @@ def main() -> int:
     p.add_argument("--orientacion", choices=ORIENTACIONES, default="vertical", help="vertical 9:16 u horizontal 16:9")
     p.add_argument("--fps", type=int, default=FPS, help=f"fotogramas por segundo ({FPS_MIN}–{FPS_MAX}, por defecto {FPS})")
     p.add_argument("--3d", dest="tres_d", action="store_true", help="genera el vídeo en perspectiva y el visor 3D")
-    p.add_argument("--cierre-cenital", "--overhead-ending", action="store_true",
-                   help="añade cuatro segundos de alejamiento hasta la vista cenital en 3D")
+    p.add_argument("--cierre-cenital", "--cierre-general", "--overhead-ending", action="store_true",
+                   help="añade cuatro segundos de alejamiento hasta la vista general del área")
+    p.add_argument("--inicio-plano", nargs=3, type=float, metavar=("X", "Y", "AUMENTO"),
+                   help="centro relativo en 2D (0–1 desde arriba a la izquierda) y aumento de 1 a 3")
     p.add_argument("--zoom-camara", choices=("acercar", "alejar", "fijo"))
     p.add_argument("--barrido", choices=("oeste-este", "este-oeste", "fijo"))
     p.add_argument("--trayectoria", choices=("recorrido", "orbita-derecha", "orbita-izquierda", "fija"))
@@ -46,6 +48,8 @@ def main() -> int:
         op = Opciones(args.ciudad, args.desde, args.hasta, args.segundos,
                       tuple(args.centro) if args.centro else None, args.ancho_km, fps=args.fps, acumulativo=args.acumulativo, idioma=args.idioma, orientacion=args.orientacion, paleta=args.paleta, mapa_base=args.mapa_base)
         if args.tres_d:
+            if args.inicio_plano:
+                p.error("--inicio-plano se utiliza en 2D")
             from visualizaciones.edificios3d.camara import Camara, Posicion
             from visualizaciones.edificios3d.generar import generar as generar_3d
             camara = Camara(args.zoom_camara or "acercar", args.barrido or "oeste-este",
@@ -53,9 +57,13 @@ def main() -> int:
                             cierre_cenital=args.cierre_cenital)
             salida = generar_3d(op, camara, args.salida, args.cache, al_avanzar=progreso_terminal(args.idioma))
         else:
-            if args.zoom_camara or args.barrido or args.trayectoria or args.inicio_camara or args.cierre_cenital:
-                p.error("Las opciones de cámara requieren --3d")
-            salida = generar(op, args.salida, args.cache, al_avanzar=progreso_terminal(args.idioma))
+            from atlas.camara import CamaraPlana, InicioPlano
+            if args.inicio_camara:
+                p.error("Usa --inicio-plano para la vista inicial en 2D")
+            movimiento = args.trayectoria or ("recorrido" if args.zoom_camara or args.barrido else "fija")
+            camara = CamaraPlana(args.zoom_camara or "acercar", args.barrido or "oeste-este", movimiento,
+                                 InicioPlano(*args.inicio_plano) if args.inicio_plano else None, args.cierre_cenital)
+            salida = generar(op, args.salida, args.cache, camara=camara, al_avanzar=progreso_terminal(args.idioma))
     except (ValueError, OSError, RuntimeError, requests.RequestException, sqlite3.Error, ET.ParseError, zipfile.BadZipFile) as exc:
         p.exit(1, traductor(args.idioma)("No se pudo generar el timelapse.") + " " + mensaje_error(str(exc), args.idioma) + "\n")
     logging.info(traductor(args.idioma)("100 % · Vídeo listo."))

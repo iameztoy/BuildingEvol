@@ -21,6 +21,7 @@ from urllib.parse import unquote, urlsplit
 
 import requests
 
+from atlas.camara import Camara, leer_camara
 from atlas.exportacion import FPS, FPS_MIN, FPS_MAX, AvanceVideo, validar_fps
 from atlas.formato import dimensiones
 from atlas.paletas import PALETAS, PREDETERMINADA, obtener_paleta
@@ -31,7 +32,6 @@ from visualizaciones.edificios.cartografia import BASE_INICIAL, BASES, CREDITO, 
 from visualizaciones.edificios.generar import Opciones, generar
 from visualizaciones.edificios.mapa import ETIQUETAS
 from visualizaciones.edificios.referencia import Referencia, Zona, inventario, miniatura, preparar, vista_zona
-from visualizaciones.edificios3d.camara import Camara, leer_camara
 from visualizaciones.edificios3d.generar import preparar as preparar_3d, reeditar
 from visualizaciones.registro import APLICACIONES, CACHE, RAIZ, SALIDAS, Aplicacion
 
@@ -112,7 +112,7 @@ class Estudio(BaseHTTPRequestHandler):
         self.wfile.write(cuerpo)
 
     def do_POST(self) -> None:
-        es_mapa = self.path in ("/api/edificios/referencia", "/api/edificios/vista", "/api/edificios3d/previsualizar")
+        es_mapa = self.path in ("/api/edificios/referencia", "/api/edificios/vista", "/api/edificios/recorrido", "/api/edificios3d/previsualizar")
         if not es_mapa and self.path not in ("/generar", "/api/trabajos"):
             self.send_error(404)
             return
@@ -163,6 +163,18 @@ class Estudio(BaseHTTPRequestHandler):
                 raise ValueError("Los años deben ser números enteros.")
             if not ciudad:
                 raise ValueError("Escribe un municipio.")
+            if self.path == "/api/edificios/recorrido":
+                camara = leer_camara(valores.get("camara", {}), plana=True)
+                resultado = {"extremos": camara.extremos(), "segundosCierre": camara.segundos_cierre}
+                if valores.get("conMapa"):
+                    if valores.get("zona") is not None:
+                        vista = vista_zona(zona_solicitada(ciudad, valores["zona"]))
+                    else:
+                        _, vista = preparar(ciudad, CACHE)
+                    vista.fondo = cargar_fondo(vista, mapa_base, CACHE)
+                    resultado.update(miniatura(vista, colores, hasta=fechas[1] if fechas[1] is not None else 9999))
+                self.respuesta_json(200, resultado)
+                return
             if self.path == "/api/edificios/referencia":
                 ref, vista = preparar(ciudad, CACHE)
                 vista.fondo = cargar_fondo(vista, mapa_base, CACHE)
@@ -216,9 +228,9 @@ class Estudio(BaseHTTPRequestHandler):
                 camara = None
                 if "camara" in valores:
                     c = valores["camara"]
-                    if app_id != "edificios3d":
+                    if app_id not in ("edificios", "edificios3d"):
                         raise ValueError("Elige un zoom y un desplazamiento válidos para la cámara.")
-                    camara = leer_camara(c)
+                    camara = leer_camara(c, plana=app_id == "edificios")
                 estilo = None
                 if "estilo" in valores:
                     if app_id != "clima":
@@ -265,6 +277,7 @@ class Estudio(BaseHTTPRequestHandler):
             opciones_edificios = Opciones(ciudad, *fechas, fps=fps, idioma=idioma, orientacion=orientacion, paleta=paleta, mapa_base=mapa_base, acumulativo=acumulativo, centro=zona.centro if zona else None,
                                          ancho_km=zona.ancho_km if zona else None)
             destino = generar(opciones_edificios, cache=CACHE, directorio_base=SALIDAS,
+                              camara=leer_camara(valores.get("camara", {}), plana=True),
                               preparado=(zona.datos, inventario(zona.datos)) if zona else None)
             meta = json.loads((destino / "datos.json").read_text(encoding="utf-8"))
             self.respuesta_json(
@@ -323,7 +336,7 @@ class Estudio(BaseHTTPRequestHandler):
                 200 if trabajo else 404, trabajo or {"error": "Esta tarea ya no está en el estudio."}
             )
             return
-        if ruta in ("/", "/estudio.css", "/estudio.js", "/encuadre.js", "/camara.js"):
+        if ruta in ("/", "/estudio.css", "/estudio.js", "/encuadre.js", "/camara.js", "/plano.js"):
             archivo = RAIZ / "estudio" / ("index.html" if ruta == "/" else ruta[1:])
         elif re.fullmatch(r"/paletas/(edificios|edificios3d|anillos|pulso)/[a-z]+(?:-[a-z]+)?\.webp", ruta):
             archivo = RAIZ / "ejemplo" / ruta.lstrip("/")

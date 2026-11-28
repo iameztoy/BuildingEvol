@@ -6,6 +6,7 @@ const locale = () => idioma === 'en' ? 'en-GB' : 'es-ES';
 const ejemploLocal = ejemplo => idioma === 'en' ? ejemplo.en : ejemplo;
 const archivos = {'timelapse.mp4':'Vídeo MP4', 'portada.jpg':'Portada', 'publicacion.txt':'Texto', 'datos.json':'Ficha de datos', 'fuente.json':'Serie original', 'escena.html':'Explorar en 3D'};
 const selectorZona = crearSelectorZona();
+const editorPlano = crearEditorPlano();
 const editorCamara = crearEditorCamara();
 const catalogo = new Map();
 const ediciones = new Map();
@@ -140,7 +141,7 @@ function mostrar(edicion, ejemplo) {
   if (estiloActual) el('periodo').textContent += ' · ' + t(estiloActual.nombre);
   if (edicion.anchoKm) el('periodo').textContent += ' · ' + t('Zona de') + ' ' + edicion.anchoKm.toLocaleString(locale(), {maximumFractionDigits:2}) + ' km';
   if (edicion.acumulativo) el('periodo').textContent += ' · ' + t('Con curva acumulada');
-  if (edicion.cierreCenital) el('periodo').textContent += ' · ' + t('Cierre cenital');
+  if (edicion.cierreCenital) el('periodo').textContent += ' · ' + t(activa.id === 'edificios' ? 'Cierre con vista general' : 'Cierre cenital');
   if (activa.id !== 'clima') el('periodo').textContent += ' · ' + t(mapasBase[edicion.mapaBase || 'clasico']);
   const grupo = grupoPaleta();
   // Las primeras ediciones de Clima también ofrecían las paletas urbanas.
@@ -191,6 +192,7 @@ function opcion(grupo, id, nombre, ejemplo, cambiar) {
 }
 
 function seleccionar(id, estilo, conservarPeriodo = false) {
+  conservarPeriodo ||= !!activa && activa.id !== 'clima' && id !== 'clima';
   activa = catalogo.get(id);
   const muestras = activa.muestras || [];
   const muestraUrl = new URL(location.href).searchParams.get('muestra');
@@ -202,7 +204,7 @@ function seleccionar(id, estilo, conservarPeriodo = false) {
   }
   el('base-form').hidden = id === 'clima';
   selectorZona.activar(id === 'edificios' || id === 'edificios3d');
-  el('camara-form').hidden = id !== 'edificios3d';
+  el('camara-form').hidden = id === 'clima';
   el('opcion-acumulado').hidden = id === 'clima';
   editorCamara.actualizar();
   el('estilo-form').hidden = !activa.estilos.length;
@@ -285,7 +287,7 @@ async function producir(pendiente) {
           desde:anio('desde'), hasta:anio('hasta'), acumulativo:activa.id !== 'clima' && el('acumulativo').checked,
           zona:activa.id === 'clima' ? null : selectorZona.valor()};
         if (activa.id !== 'clima') solicitud.mapaBase = baseActual();
-        if (activa.id === 'edificios3d') solicitud.camara = editorCamara.valor();
+        if (activa.id !== 'clima') solicitud.camara = editorCamara.valor();
         pendiente = {app:activa.id, ciudad, estilo, idioma, solicitud, clave:crypto.randomUUID().replaceAll('-', '')};
       }
       sessionStorage.setItem('atlas-trabajo', JSON.stringify(pendiente));

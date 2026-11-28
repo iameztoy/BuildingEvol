@@ -32,6 +32,10 @@ def cifra(valor: int, idioma: str = "es") -> str:
     return f"{valor:,}" if idioma == "en" else f"{valor:,}".replace(",", ".")
 
 
+def nota_recuentos(detalle: bool, idioma: str) -> str:
+    return traductor(idioma)("Recuentos del área seleccionada" if detalle else "Recuentos del municipio completo")
+
+
 @dataclass
 class Vista:
     inventario: Inventario
@@ -118,12 +122,17 @@ class Plano:
                 pincel.polygon([(x - ox, y - oy) for x, y in self.puntos(hueco)], fill=0)
             self.imagen.paste(color, (ox, oy, ox + mask.width, oy + mask.height), mask)
 
-    def avanzar(self, anio: int) -> Image.Image:
+    def avanzar(self, anio: int, ventana: tuple[float, ...] | None = None) -> Image.Image:
         fin = self.vista.anios.searchsorted(anio, side="right")
         for i in range(self.siguiente, fin):
             self.dibujar(self.vista.geometria[i], self.paleta.epocas[bisect_right(LIMITES, self.vista.anios[i])])
         self.siguiente = fin
-        return self.imagen.resize((W, MAP_H), Image.Resampling.LANCZOS)
+        caja = None
+        if ventana is not None:
+            x0, y0, x1, y1 = ventana
+            ancho, alto = self.imagen.size
+            caja = (x0 * ancho, y0 * alto, x1 * ancho, y1 * alto)
+        return self.imagen.resize((W, MAP_H), Image.Resampling.LANCZOS, box=caja)
 
 
 def localizador(d: ImageDraw.ImageDraw, vista: Vista, idioma: str = "es", paleta: Paleta = ATLAS) -> None:
@@ -145,6 +154,31 @@ def localizador(d: ImageDraw.ImageDraw, vista: Vista, idioma: str = "es", paleta
     texto(d, (936, 304), traductor(idioma)("MUNICIPIO"), "fuerte", 19, SUAVE, "mt")
 
 
+def pie_mapa(d: ImageDraw.ImageDraw, vista: Vista, paleta: Paleta, idioma: str,
+             aumento: float = 1, centro_geo: tuple[float, float] | None = None) -> None:
+    tr = traductor(idioma)
+    d.rectangle((0, MAP_Y + MAP_H, W, MAP_Y + MAP_H + 70), fill=paleta.fondo_mapa)
+    y = MAP_Y + MAP_H + 35
+    d.line((68, y-12, 68, y+11), fill=PAPEL, width=2)
+    d.polygon(((68,y-16),(62,y-4),(74,y-4)), fill=PAPEL)
+    texto(d, (84, y), "N", "fuerte", 22, PAPEL, "lm")
+    escala = aumento * W / (vista.limites[2] - vista.limites[0])
+    dist = escala_legible(210 / escala)
+    ancho = round(dist * escala)
+    d.line((135,y+4,135+ancho,y+4), fill=PAPEL, width=3)
+    for x in (135, 135+ancho):
+        d.line((x,y-4,x,y+5), fill=PAPEL, width=3)
+    unidad = f"{dist/1000:g} km" if dist >= 1000 else f"{dist:g} m"
+    texto(d, (151+ancho, y), unidad, "normal", 25, PAPEL, "lm")
+    if vista.fondo:
+        _, agua = colores_base(vista.fondo.estilo, paleta.fondo_mapa)
+        d.rounded_rectangle((437, y-9, 461, y+8), radius=3, fill=agua, outline="#8E9DA1")
+        texto(d, (470, y), tr("Agua"), "normal", 22, PAPEL, "lm")
+    lon, lat = centro_geo or vista.centro_geo
+    coords = f"{abs(lat):.3f}° {'N' if lat >= 0 else 'S'}   {abs(lon):.3f}° {'E' if lon >= 0 else ('W' if idioma == 'en' else 'O')}"
+    texto(d, (1013, y), coords if idioma == "en" else coords.replace(".", ","), "normal", 25, "#BCCBCD", "rm")
+
+
 def base(vista: Vista, nombre: str, edicion: str, origen: Fuente = DGC, *, acumulativo: bool = False, idioma: str = "es", paleta: Paleta = ATLAS) -> Image.Image:
     tr = traductor(idioma)
     img = Image.new("RGB", (W, H), PAPEL)
@@ -163,26 +197,8 @@ def base(vista: Vista, nombre: str, edicion: str, origen: Fuente = DGC, *, acumu
     texto(d, (68, 343), tr("Edificios por año de construcción"), "cursiva", 53, paleta.acento_papel)
     localizador(d, vista, idioma, paleta)
     d.rectangle((0, MAP_Y, W, MAP_Y + MAP_H + 70), fill=paleta.fondo_mapa)
-    y = MAP_Y + MAP_H + 35
-    d.line((68, y-12, 68, y+11), fill=PAPEL, width=2)
-    d.polygon(((68,y-16),(62,y-4),(74,y-4)), fill=PAPEL)
-    texto(d, (84, y), "N", "fuerte", 22, PAPEL, "lm")
-    escala = W / (vista.limites[2] - vista.limites[0])
-    dist = escala_legible(210 / escala)
-    ancho = round(dist * escala)
-    d.line((135,y+4,135+ancho,y+4), fill=PAPEL, width=3)
-    for x in (135, 135+ancho):
-        d.line((x,y-4,x,y+5), fill=PAPEL, width=3)
-    unidad = f"{dist/1000:g} km" if dist >= 1000 else f"{dist:g} m"
-    texto(d, (151+ancho, y), unidad, "normal", 25, PAPEL, "lm")
-    if vista.fondo:
-        _, agua = colores_base(vista.fondo.estilo, paleta.fondo_mapa)
-        d.rounded_rectangle((437, y-9, 461, y+8), radius=3, fill=agua, outline="#8E9DA1")
-        texto(d, (470, y), tr("Agua"), "normal", 22, PAPEL, "lm")
-    lon, lat = vista.centro_geo
-    coords = f"{abs(lat):.3f}° {'N' if lat >= 0 else 'S'}   {abs(lon):.3f}° {'E' if lon >= 0 else ('W' if idioma == 'en' else 'O')}"
-    texto(d, (1013, y), coords if idioma == "en" else coords.replace(".", ","), "normal", 25, "#BCCBCD", "rm")
-    rotulo(d, 575, 1374 if acumulativo else 1397, tr("EDIFICIOS EN VISTA" if vista.detalle else "EDIFICIOS FECHADOS"), tam=23)
+    pie_mapa(d, vista, paleta, idioma)
+    rotulo(d, 575, 1374 if acumulativo else 1397, tr("EDIFICIOS FECHADOS"), tam=23)
     rotulo(d, 67, 1696, tr("AÑO DE CONSTRUCCIÓN"), tam=23)
     for i, (etiqueta, color) in enumerate(zip(ETIQUETAS, paleta.epocas)):
         x = 67 + i * 190
@@ -195,6 +211,7 @@ def base(vista: Vista, nombre: str, edicion: str, origen: Fuente = DGC, *, acumu
     texto(d, (1013, 1865), f"EPSG:{vista.inventario.epsg}", "normal", 22, SUAVE, "rt")
     if vista.fondo:
         texto(d, (67, 1895), CREDITO, "normal", 19, SUAVE)
+    texto(d, (1013, 1895), nota_recuentos(vista.detalle, idioma), "normal", 19, SUAVE, "rt")
     return img
 
 

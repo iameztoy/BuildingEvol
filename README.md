@@ -22,7 +22,17 @@ En **Edificios 2D y 3D** los colores identifican cinco épocas de construcción.
 
 En la terminal, usa `--paleta` o `--palette` con `atlas`, `azul-rojo` o `hielo-fuego` para Clima y con `atlas`, `terracota`, `cyberpunk`, `pastel` o `atlantico` para Edificios. La ficha JSON de cada exportación guarda la paleta y sus colores.
 
-## Recorrido en 3D
+## Área de recuento y cámara en 2D y 3D
+
+El contador, el histograma y la curva acumulada usan el área elegida en **Elegir zona en el mapa**. Entran los edificios fechados del inventario cuya huella ocupa alguna superficie dentro del recuadro. Si un edificio cruza el borde, cuenta una sola vez. Con el municipio completo se usa su inventario municipal. Una nota en la esquina inferior derecha del vídeo indica el ámbito en el idioma elegido. El zoom y el barrido mantienen ese ámbito durante toda la animación.
+
+En **Edificios 2D** la cámara empieza fija. Si quieres movimiento, elige un recorrido en **Cámara del vídeo**, pulsa **Elegir vista inicial en 2D**, ajusta el zoom y señala en el mapa dónde debe empezar. Puedes ensayar el recorrido antes de guardarlo. Activa **Terminar con una vista general (+4 s)** para volver suavemente al encuadre completo del área elegida mientras se mantiene el último año. En la terminal puedes reproducir un recorrido así:
+
+```bash
+python timelapse.py Bilbao --centro -2.9332 43.2649 --ancho-km 1.8 --inicio-plano 0.45 0.5 1.7 --trayectoria recorrido --barrido este-oeste --cierre-general --paleta atlantico
+```
+
+### Recorrido en 3D
 
 1. Elige **Edificios 3D**, escribe el municipio y, si quieres trabajar con un barrio, pulsa **Elegir zona en el mapa**. Este recuadro delimita los edificios que cuentan para el histograma y la curva.
 2. Elige el formato del vídeo. En **Cámara del vídeo** puedes usar el recorrido suave con barrido hacia el este u oeste, orbitar hacia la derecha o la izquierda, o dejar la cámara fija. El recorrido y las órbitas admiten acercamiento, alejamiento o zoom constante.

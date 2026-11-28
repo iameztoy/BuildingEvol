@@ -18,6 +18,7 @@ from visualizaciones.edificios.mapa import (
     LIMITES,
     anio_parcial,
     limites_acumulados,
+    nota_recuentos,
     serie_acumulada,
 )
 
@@ -119,6 +120,7 @@ def empaquetar(carpeta, config, malla, nombre, credito, edicion, tr, metodo):
         "TITULO": html.escape(nombre),
         "MARCA": html.escape(tr("ATLAS URBANO")),
         "ARQUITECTURA": html.escape(tr("Arquitectura en 3D")),
+        "AMBITO": html.escape(nota_recuentos(config["detalle"], config["idioma"])),
         "METODO": html.escape(metodo),
         "CREDITO": html.escape(credito),
         "EDICION": html.escape(edicion[:10]),
