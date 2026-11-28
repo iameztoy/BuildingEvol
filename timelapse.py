@@ -1,0 +1,39 @@
+"""Genera un timelapse de las huellas actuales de un municipio español."""
+import argparse
+import logging
+import sqlite3
+import xml.etree.ElementTree as ET
+import zipfile
+from pathlib import Path
+
+import requests
+from atlas.exportacion import FPS, FPS_MIN, FPS_MAX
+
+from visualizaciones.edificios.generar import Opciones, generar
+
+
+def main() -> int:
+    p = argparse.ArgumentParser(description=__doc__)
+    p.add_argument("ciudad", help="nombre del municipio o código catastral de cinco cifras")
+    p.add_argument("--fps", type=int, default=FPS, help=f"fotogramas por segundo ({FPS_MIN}–{FPS_MAX}, por defecto {FPS})")
+    p.add_argument("--desde", type=int, help="año inicial, incluidos los edificios anteriores")
+    p.add_argument("--hasta", type=int, help="año final inclusivo")
+    p.add_argument("--segundos", type=int, default=18, help="duración del MP4 (5 a 120, por defecto 18)")
+    p.add_argument("--centro", type=float, nargs=2, metavar=("LON", "LAT"), help="centro del detalle en WGS84")
+    p.add_argument("--ancho-km", type=float, help="anchura del detalle en kilómetros")
+    p.add_argument("--salida", type=Path, help="carpeta de exportación (por defecto salidas/municipio-código)")
+    p.add_argument("--cache", type=Path, default=Path(".atlas-cache"), help="almacén local de descargas")
+    args = p.parse_args()
+    logging.basicConfig(format="%(message)s", level=logging.INFO)
+    try:
+        op = Opciones(args.ciudad, args.desde, args.hasta, args.segundos,
+                      tuple(args.centro) if args.centro else None, args.ancho_km, fps=args.fps)
+        salida = generar(op, args.salida, args.cache)
+    except (ValueError, OSError, RuntimeError, requests.RequestException, sqlite3.Error, ET.ParseError, zipfile.BadZipFile) as exc:
+        p.exit(1, f"No se pudo generar el timelapse. {exc}\n")
+    print(salida)
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

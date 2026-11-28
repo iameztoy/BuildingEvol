@@ -1,0 +1,119 @@
+"""Exportación de vídeo, portada y procedencia en un único directorio."""
+from __future__ import annotations
+
+import json
+import logging
+from collections import Counter
+from dataclasses import asdict, dataclass
+from pathlib import Path
+from collections.abc import Callable
+
+from atlas.exportacion import FPS, guardar_edicion, secuencia, validar_fps
+import numpy as np
+
+from .catalogo import CATALOGO, LICENCIA, adquirir, clave
+from .edificios import cargar
+from .mapa import COLORES, ETIQUETAS, H, W, Lamina, Plano, Vista, cifra, encuadrar
+
+
+
+@dataclass(frozen=True)
+class Opciones:
+    ciudad: str
+    desde: int | None = None
+    hasta: int | None = None
+    segundos: int = 18
+    centro: tuple[float, float] | None = None
+    ancho_km: float | None = None
+    fps: int = FPS
+
+
+def validar(op: Opciones) -> None:
+    validar_fps(op.fps)
+    if not op.ciudad.strip():
+        raise ValueError("Escribe un nombre o un código catastral.")
+    if not 5 <= op.segundos <= 120:
+        raise ValueError("La duración debe estar entre 5 y 120 segundos.")
+    if (op.centro is None) != (op.ancho_km is None):
+        raise ValueError("Indica tanto --centro LON LAT como --ancho-km.")
+    if op.ancho_km is not None and not 0.05 <= op.ancho_km <= 500:
+        raise ValueError("La anchura debe estar entre 0,05 y 500 km.")
+    if op.centro and not (-180 <= op.centro[0] <= 180 and -85 <= op.centro[1] <= 85):
+        raise ValueError("Centro geográfico inválido.")
+    for anio in (op.desde, op.hasta):
+        if anio is not None and not 1 <= anio <= 9999:
+            raise ValueError("Indica años entre 1 y 9999.")
+
+
+def periodo(vista: Vista, op: Opciones, edicion: str) -> tuple[int, int]:
+    fin = op.hasta if op.hasta is not None else int(vista.anios[-1])
+    disponibles = vista.anios[vista.anios <= fin]
+    if not disponibles.size:
+        raise ValueError("No hay edificios fechados antes del final solicitado.")
+    inicio = op.desde if op.desde is not None else max(1, int(np.quantile(disponibles, 0.01)) // 10 * 10)
+    if inicio > fin or fin > int(edicion[:4]):
+        raise ValueError(f"El periodo debe ser ascendente y terminar como máximo en {edicion[:4]}.")
+    return inicio, fin
+
+
+def exportar_video(destino: Path, vista: Vista, nombre: str, edicion: str, inicio: int, fin: int, segundos: int, fps: int = FPS) -> None:
+    lamina = Lamina(vista, nombre, edicion, inicio, fin)
+    logging.info("Componiendo la portada y el vídeo vertical…")
+    portada = lamina.componer(Plano(vista).avanzar(fin), fin, portada=True)
+    plano = Plano(vista)
+    secuencia(destino, portada, lambda anio: lamina.componer(plano.avanzar(anio), anio), inicio, fin, segundos, fps=fps)
+
+
+def generar(op: Opciones, salida: Path | None = None, cache: Path = Path(".atlas-cache"),
+            directorio_base: Path = Path("salidas"), progreso: Callable[[str], None] = logging.info) -> Path:
+    validar(op)
+    progreso("Localizando el municipio y obteniendo su descarga del Catastro…")
+    datos = adquirir(op.ciudad, cache)
+    nombre = datos.municipio.nombre.title()
+    if clave(op.ciudad) == clave(nombre) and not op.ciudad.isupper() and not op.ciudad.islower():
+        nombre = op.ciudad.strip()
+    progreso("Leyendo las huellas y comprobando los años de construcción…")
+    inv = cargar(datos)
+    vista = encuadrar(inv, op.centro, op.ancho_km)
+    inicio, fin = periodo(vista, op, datos.edicion)
+    acumulado = int(vista.anios.searchsorted(fin, side="right"))
+    inicio_n = int(vista.anios.searchsorted(inicio, side="right"))
+    logging.info("%s: %s huellas fechadas hasta %d; %s sin año en el encuadre.",
+                 nombre, cifra(acumulado), fin, cifra(vista.sin_fecha))
+    salida = salida or directorio_base / f"{clave(nombre)}-{datos.municipio.codigo}"
+    def escribir(carpeta: Path) -> None:
+        progreso("Dibujando los edificios y codificando el vídeo…")
+        exportar_video(carpeta, vista, nombre, datos.edicion, inicio, fin, op.segundos, fps=op.fps)
+        anual = {str(a): n for a, n in sorted(Counter(map(int, vista.anios)).items())}
+        meta = {
+            "nombre": nombre,
+            "municipio": asdict(datos.municipio), "opciones": asdict(op),
+            "fuente": "Dirección General del Catastro, INSPIRE Buildings", "catalogo": CATALOGO,
+            "licencia": LICENCIA, "zip_url": datos.url, "zip_sha256": datos.sha256,
+            "edicion_atom": datos.edicion, "descarga_utc": datos.descargado, "capa": "Building",
+            "campo_temporal": "dateOfConstruction/DateOfEvent/beginning",
+            "interpretacion": "Huella de la edición actual, asignada al año de su unidad constructiva más antigua. Las demoliciones anteriores a la edición no están representadas.",
+            "crs": f"EPSG:{inv.epsg}", "bbox_m": vista.limites, "centro_lonlat": vista.centro_geo,
+            "encuadre": "detalle" if vista.detalle else "municipio completo",
+            "control_municipal": inv.control,
+            "encuadre_fechados": len(vista.anios), "encuadre_sin_anio": vista.sin_fecha,
+            "encuadre_por_anio": anual, "recuento_al_inicio": inicio_n, "recuento_al_final": acumulado,
+            "desde": inicio, "hasta": fin, "segundos": op.segundos, "fps": op.fps, "pixeles": [W, H],
+            "leyenda": dict(zip(ETIQUETAS, COLORES)),
+        }
+        (carpeta / "datos.json").write_text(json.dumps(meta, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+        ambito = "este encuadre de" if vista.detalle else "el municipio de"
+        caption = (
+            f"¿Cuándo se construyeron los edificios que hoy ves en {nombre}?\n\n"
+            f"En {ambito} {nombre}, {cifra(inicio_n)} de las huellas actuales tienen un año registrado "
+            f"de {inicio} o anterior. Sigue el plano hasta {fin} y verás aparecer {cifra(acumulado)} en total. "
+            "Cada color corresponde a una época.\n\n"
+            "La fecha es la de la unidad constructiva más antigua de cada edificio. El plano usa las huellas "
+            "del inventario actual. Los edificios desaparecidos antes de esa edición quedan fuera, "
+            "y algunas fechas catastrales son aproximadas. "
+            f"Huellas sin año utilizable en la vista: {cifra(vista.sin_fecha)}.\n\n"
+            f"Elaboración: Atlas urbano. Fuente: Dirección General del Catastro, INSPIRE Edificios "
+            f"(edición {datos.edicion[:10]}).\n"
+        )
+        (carpeta / "publicacion.txt").write_text(caption, encoding="utf-8")
+    return guardar_edicion(salida, escribir)

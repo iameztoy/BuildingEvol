@@ -1,0 +1,10 @@
+¿Cómo ha cambiado la temperatura en el entorno de Sevilla?
+
+Lee los anillos del centro hacia fuera, desde 1981 hasta 2025. Enero está arriba. Cada sector compara un mes con su propia media de 1991–2020. El azul indica meses más fríos y el coral, más cálidos.
+
+La diferencia entre las medias de 2016–2025 y 1981–1990 fue de +0,95 °C. En 2025 la anomalía media anual fue de +1,06 °C.
+
+Temperatura del aire a 2 metros estimada en una celda regional de 0,5° de latitud por 0,625° de longitud. La ciudad localiza la consulta. La escala espacial limita el detalle dentro del municipio.
+
+Fuente: NASA Langley Research Center, proyecto POWER, reanálisis MERRA-2. Localización: CartoCiudad (IGN). Elaboración: Atlas urbano.
+https://power.larc.nasa.gov/docs/services/api/temporal/monthly/

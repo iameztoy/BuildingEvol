@@ -1,0 +1,38 @@
+"""Verifica la frecuencia real, la duración y el último año en el MP4."""
+import tempfile
+import unittest
+from pathlib import Path
+from unittest.mock import patch
+
+import imageio_ffmpeg
+from PIL import Image
+
+from atlas.exportacion import FPS, secuencia, validar_fps
+
+
+class FrecuenciaVideo(unittest.TestCase):
+    def test_valores_de_formulario_y_api(self):
+        self.assertEqual(validar_fps(FPS), 30)
+        self.assertEqual(validar_fps(120), 120)
+        for valor in (0, -2, 121, 23.976, True, None, "24"):
+            with self.subTest(valor=valor), self.assertRaises(ValueError):
+                validar_fps(valor)
+
+    @patch("atlas.exportacion.TAM", (64, 96))
+    def test_mp4_a_frecuencias_distintas(self):
+        portada = Image.new("RGB", (64, 96))
+        for fps in (1, 25, 60):
+            with self.subTest(fps=fps), tempfile.TemporaryDirectory() as tmp:
+                anios = []
+                def dibujar(anio):
+                    anios.append(anio)
+                    return portada
+                secuencia(Path(tmp), portada, dibujar, 1990, 2025, 5, fps=fps)
+                ruta = str(Path(tmp) / "timelapse.mp4")
+                lector = imageio_ffmpeg.read_frames(ruta)
+                try:
+                    self.assertEqual(next(lector)["fps"], fps)
+                finally:
+                    lector.close()
+                self.assertEqual(imageio_ffmpeg.count_frames_and_secs(ruta), (fps * 5, 5.0))
+                self.assertEqual((anios[0], anios[-1]), (1990, 2025))

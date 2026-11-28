@@ -1,0 +1,9 @@
+.venv/
+__pycache__/
+.atlas-cache/
+.DS_Store
+salidas/
+.ruff_cache/
+.playwright-cli/
+*.pyc
+.env

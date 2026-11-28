@@ -1,0 +1,221 @@
+"""Composición editorial de un Reel vertical. Todas las distancias están en metros."""
+from __future__ import annotations
+
+import math
+from bisect import bisect_right
+from dataclasses import dataclass
+
+import numpy as np
+import shapely
+from PIL import Image, ImageDraw
+from atlas.estilo import fuente, rotulo, texto
+from pyproj import Transformer
+
+from .edificios import Inventario, poligonos
+
+W, H = 1080, 1920
+MAP_Y, MAP_H = 421, 850
+AA = 2
+PAPEL, TINTA, SUAVE = "#F3EEE3", "#202A2D", "#535D5B"
+OCEANO, CUADRICULA = "#162630", "#25363D"
+ACENTO, REGLA = "#B4472B", "#C4C0B4"
+LIMITES = (1900, 1940, 1970, 2000)
+ETIQUETAS = ("Antes de 1900", "1900–1939", "1940–1969", "1970–1999", "Desde 2000")
+COLORES = ("#FFD592", "#F39975", "#CFACD6", "#90B6E4", "#68D8CC")
+def cifra(valor: int) -> str:
+    return f"{valor:,}".replace(",", ".")
+
+
+@dataclass
+class Vista:
+    inventario: Inventario
+    geometria: np.ndarray
+    anios: np.ndarray
+    limites: tuple[float, float, float, float]
+    centro_geo: tuple[float, float]
+    detalle: bool
+    sin_fecha: int
+
+
+def encuadrar(inv: Inventario, centro: tuple[float, float] | None, ancho_km: float | None) -> Vista:
+    bounds = shapely.total_bounds(inv.geometrias)
+    cx, cy = (bounds[0] + bounds[2]) / 2, (bounds[1] + bounds[3]) / 2
+    if centro:
+        cx, cy = Transformer.from_crs(4326, inv.epsg, always_xy=True).transform(*centro)
+    span = ancho_km * 1000 if ancho_km else max(bounds[2] - bounds[0], (bounds[3] - bounds[1]) * W / MAP_H, 10) * 1.05
+    alto = span * MAP_H / W
+    rect = (cx - span / 2, cy - alto / 2, cx + span / 2, cy + alto / 2)
+    caja = shapely.box(*rect)
+    candidatas = shapely.intersects(inv.geometrias, caja)
+    recortadas = inv.geometrias[candidatas]
+    if ancho_km or centro:
+        recortadas = shapely.intersection(recortadas, caja)
+    con_area = shapely.area(recortadas) > 0
+    anios = inv.anios[candidatas][con_area]
+    fechadas = anios > 0
+    if not np.any(fechadas):
+        raise ValueError("No hay edificios fechados en el encuadre.")
+    lonlat = Transformer.from_crs(inv.epsg, 4326, always_xy=True).transform(cx, cy)
+    return Vista(inv, recortadas[con_area][fechadas], anios[fechadas], rect, lonlat,
+                 bool(centro or ancho_km), int((~fechadas).sum()))
+
+
+def escala_legible(max_metros: float) -> float:
+    base = 10 ** math.floor(math.log10(max_metros))
+    return max(paso * base for paso in (1, 2, 5) if paso * base <= max_metros)
+
+
+class Plano:
+    def __init__(self, vista: Vista):
+        self.vista = vista
+        x0, y0, x1, y1 = vista.limites
+        self.escala = W / (x1 - x0)
+        self.imagen = Image.new("RGB", (W * AA, MAP_H * AA), OCEANO)
+        self.d = ImageDraw.Draw(self.imagen)
+        self.siguiente = 0
+        self.metros = escala_legible(210 / self.escala)
+        for x in np.arange(math.ceil(x0 / self.metros) * self.metros, x1, self.metros):
+            px = round((x - x0) * self.escala * AA)
+            self.d.line((px, 0, px, MAP_H * AA), fill=CUADRICULA, width=1)
+        for y in np.arange(math.ceil(y0 / self.metros) * self.metros, y1, self.metros):
+            py = round((y1 - y) * self.escala * AA)
+            self.d.line((0, py, W * AA, py), fill=CUADRICULA, width=1)
+        self.origen = np.array([x0, y1])
+        self.factor = np.array([self.escala * AA, -self.escala * AA])
+
+    def puntos(self, ring) -> list[tuple[int, int]]:
+        coords = np.rint((np.asarray(ring.coords)[:, :2] - self.origen) * self.factor).astype(int)
+        return list(map(tuple, coords.tolist()))
+
+    def dibujar(self, geom, color: str) -> None:
+        for p in poligonos(geom):
+            ext = self.puntos(p.exterior)
+            if len(p.interiors) == 0:
+                self.d.polygon(ext, fill=color)
+                continue
+            # Una máscara local mantiene visibles otros edificios dentro de un patio.
+            xs, ys = zip(*ext)
+            ox, oy = min(xs), min(ys)
+            mask = Image.new("1", (max(xs) - ox + 1, max(ys) - oy + 1))
+            pincel = ImageDraw.Draw(mask)
+            pincel.polygon([(x - ox, y - oy) for x, y in ext], fill=1)
+            for hueco in p.interiors:
+                pincel.polygon([(x - ox, y - oy) for x, y in self.puntos(hueco)], fill=0)
+            self.imagen.paste(color, (ox, oy, ox + mask.width, oy + mask.height), mask)
+
+    def avanzar(self, anio: int) -> Image.Image:
+        fin = self.vista.anios.searchsorted(anio, side="right")
+        for i in range(self.siguiente, fin):
+            self.dibujar(self.vista.geometria[i], COLORES[bisect_right(LIMITES, self.vista.anios[i])])
+        self.siguiente = fin
+        return self.imagen.resize((W, MAP_H), Image.Resampling.LANCZOS)
+
+
+def localizador(d: ImageDraw.ImageDraw, vista: Vista) -> None:
+    """Miniatura de las huellas municipales con el recuadro del mapa principal."""
+    bounds = shapely.bounds(vista.inventario.geometrias)
+    xs, ys = (bounds[:, 0] + bounds[:, 2]) / 2, (bounds[:, 1] + bounds[:, 3]) / 2
+    x0, y0, x1, y1 = shapely.total_bounds(vista.inventario.geometrias)
+    escala = min(144 / max(x1 - x0, 1), 103 / max(y1 - y0, 1))
+    def pos(x, y):
+        return 936 + (x - (x0 + x1) / 2) * escala, 230 - (y - (y0 + y1) / 2) * escala
+    xx, yy = pos(xs, ys)
+    coords = np.unique(np.column_stack((xx, yy)).astype(int), axis=0)
+    d.point(list(map(tuple, coords.tolist())), fill="#718280")
+    if vista.detalle:
+        a, b, c, e = vista.limites
+        izq, sup = pos(a, e)
+        der, inf = pos(c, b)
+        d.rectangle((max(861, izq), max(175, sup), min(1011, der), min(285, inf)), outline=ACENTO, width=2)
+    texto(d, (936, 304), "MUNICIPIO", "fuerte", 19, SUAVE, "mt")
+
+
+def base(vista: Vista, nombre: str, edicion: str) -> Image.Image:
+    img = Image.new("RGB", (W, H), PAPEL)
+    d = ImageDraw.Draw(img)
+    # Marca de la serie inspirada en una manzana con patio.
+    for dx, dy in ((0, 0), (19, 0), (0, 19), (19, 19)):
+        x, y = 67 + dx, 104 + dy
+        d.polygon([(x+4,y),(x+14,y),(x+17,y+3),(x+17,y+14),(x+14,y+17),(x+3,y+17),(x,y+14),(x,y+4)], fill=ACENTO)
+    rotulo(d, 120, 131, "ATLAS URBANO", TINTA, 28)
+    texto(d, (1013, 115), "ESPAÑA", "fuerte", 25, SUAVE, "rt")
+    d.line((67, 157, 1013, 157), fill=REGLA, width=2)
+    tam = 152
+    while fuente("titulo", tam).getlength(nombre) > 765 and tam > 24:
+        tam -= 1
+    texto(d, (62, 313), nombre, "titulo", tam, TINTA, "ls")
+    texto(d, (68, 343), "La edad de sus edificios", "cursiva", 53, ACENTO)
+    localizador(d, vista)
+    d.rectangle((0, MAP_Y, W, MAP_Y + MAP_H + 70), fill=OCEANO)
+    y = MAP_Y + MAP_H + 35
+    d.line((68, y-12, 68, y+11), fill=PAPEL, width=2)
+    d.polygon(((68,y-16),(62,y-4),(74,y-4)), fill=PAPEL)
+    texto(d, (84, y), "N", "fuerte", 22, PAPEL, "lm")
+    escala = W / (vista.limites[2] - vista.limites[0])
+    dist = escala_legible(210 / escala)
+    ancho = round(dist * escala)
+    d.line((135,y+4,135+ancho,y+4), fill=PAPEL, width=3)
+    for x in (135, 135+ancho):
+        d.line((x,y-4,x,y+5), fill=PAPEL, width=3)
+    unidad = f"{dist/1000:g} km" if dist >= 1000 else f"{dist:g} m"
+    texto(d, (151+ancho, y), unidad, "normal", 25, PAPEL, "lm")
+    lon, lat = vista.centro_geo
+    coords = f"{abs(lat):.3f}° {'N' if lat >= 0 else 'S'}   {abs(lon):.3f}° {'E' if lon >= 0 else 'O'}"
+    texto(d, (1013, y), coords.replace(".", ","), "normal", 25, "#BCCBCD", "rm")
+    rotulo(d, 575, 1397, "EDIFICIOS EN VISTA" if vista.detalle else "EDIFICIOS FECHADOS", tam=23)
+    rotulo(d, 67, 1696, "AÑO DE CONSTRUCCIÓN", tam=23)
+    for i, (etiqueta, color) in enumerate(zip(ETIQUETAS, COLORES)):
+        x = 67 + i * 190
+        d.rounded_rectangle((x, 1717, x+173, 1728), radius=3, fill=color, outline="#939A95", width=1)
+        texto(d, (x, 1743), etiqueta, "normal", 27)
+    d.line((67, 1802, 1013, 1802), fill=REGLA, width=2)
+    texto(d, (67, 1825), "Fuente: Dirección General del Catastro", "normal", 25, SUAVE)
+    texto(d, (1013, 1825), f"INSPIRE BU · {edicion[:7]}", "normal", 25, SUAVE, "rt")
+    texto(d, (67, 1865), "Huellas actuales · Año de la unidad más antigua", "normal", 22, SUAVE)
+    texto(d, (1013, 1865), f"EPSG:{vista.inventario.epsg}", "normal", 22, SUAVE, "rt")
+    return img
+
+
+class Lamina:
+    def __init__(self, vista: Vista, nombre: str, edicion: str, inicio: int, fin: int):
+        self.vista, self.inicio, self.fin = vista, inicio, fin
+        self.fondo = base(vista, nombre, edicion)
+        # Histograma del periodo, con un máximo de 95 columnas para su lectura en móvil.
+        self.paso = max(1, math.ceil((fin - inicio + 1) / 95))
+        bordes = sorted({*range(inicio, fin + 1, self.paso), *(a for a in LIMITES if inicio < a <= fin), fin + 1})
+        self.bins = list(zip(bordes[:-1], bordes[1:]))
+        self.alturas = [int(vista.anios.searchsorted(b) - vista.anios.searchsorted(a)) for a, b in self.bins]
+
+    def componer(self, mapa: Image.Image, anio: int, portada: bool = False) -> Image.Image:
+        img = self.fondo.copy()
+        img.paste(mapa, (0, MAP_Y))
+        d = ImageDraw.Draw(img)
+        rotulo(d, 67, 1397, "PERIODO" if portada else "HASTA EL AÑO", tam=23)
+        texto(d, (63, 1512), f"{self.inicio}–{self.fin}" if portada else str(anio),
+              "titulo", 86 if portada else 124, ACENTO, "ls")
+        texto(d, (572, 1512), cifra(int(self.vista.anios.searchsorted(anio, side="right"))),
+              "numero", 103, TINTA, "ls")
+        self.histograma(d, anio)
+        return img
+
+    def histograma(self, d: ImageDraw.ImageDraw, anio: int) -> None:
+        unidad = 946 / (self.fin - self.inicio + 1)
+        maximo = max(max(self.alturas), 1)
+        for (a, b), n in zip(self.bins, self.alturas):
+            x = 67 + (a - self.inicio) * unidad
+            dx = max(1, (b - a) * unidad - 2)
+            h = 62 * n / maximo
+            color = COLORES[bisect_right(LIMITES, a)]
+            if n:
+                d.rectangle((x, 1603-h, x+dx, 1603), fill="#D4D0C5")
+                activos = int(self.vista.anios.searchsorted(min(anio + 1, b)) - self.vista.anios.searchsorted(a))
+                if activos > 0:
+                    d.rectangle((x, 1603-h*activos/n, x+dx, 1603), fill=color)
+        x = 67 + 946 * (anio - self.inicio) / max(1, self.fin - self.inicio)
+        d.line((67, 1607, 1013, 1607), fill=REGLA, width=2)
+        d.line((x, 1540, x, 1609), fill=ACENTO, width=2)
+        d.polygon(((x-4,1538),(x+4,1538),(x,1544)), fill=ACENTO)
+        texto(d, (67, 1621), str(self.inicio), "normal", 24, SUAVE)
+        texto(d, (540, 1621), f"Edificios por {'año' if self.paso == 1 else f'periodo de {self.paso} años'}",
+              "normal", 24, SUAVE, "mt")
+        texto(d, (1013, 1621), str(self.fin), "normal", 24, SUAVE, "rt")
