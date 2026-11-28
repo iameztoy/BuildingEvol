@@ -11,9 +11,9 @@ from collections.abc import Callable
 from atlas.exportacion import FPS, guardar_edicion, secuencia, validar_fps
 import numpy as np
 
-from .catalogo import adquirir, clave
+from .catalogo import Descarga, adquirir, clave
 from .fuentes import DGC, GIPUZKOA, Fuente
-from .edificios import cargar
+from .edificios import Inventario, cargar
 from .mapa import COLORES, ETIQUETAS, H, W, Lamina, Plano, Vista, cifra, encuadrar
 
 
@@ -66,16 +66,17 @@ def exportar_video(destino: Path, vista: Vista, nombre: str, edicion: str, inici
 
 
 def generar(op: Opciones, salida: Path | None = None, cache: Path = Path(".atlas-cache"),
-            directorio_base: Path = Path("salidas"), progreso: Callable[[str], None] = logging.info) -> Path:
+            directorio_base: Path = Path("salidas"), progreso: Callable[[str], None] = logging.info,
+            preparado: tuple[Descarga, Inventario] | None = None) -> Path:
     validar(op)
     progreso("Localizando el municipio y obteniendo su inventario de edificios…")
-    datos = adquirir(op.ciudad, cache)
+    datos = preparado[0] if preparado else adquirir(op.ciudad, cache)
     origen = datos.fuente
     nombre = datos.municipio.nombre.title() if origen == DGC else datos.municipio.nombre
     if origen == DGC and clave(op.ciudad) == clave(nombre) and not op.ciudad.isupper() and not op.ciudad.islower():
         nombre = op.ciudad.strip()
     progreso("Leyendo las huellas y comprobando los años de construcción…")
-    inv = cargar(datos)
+    inv = preparado[1] if preparado else cargar(datos)
     vista = encuadrar(inv, op.centro, op.ancho_km)
     inicio, fin = periodo(vista, op, datos.edicion)
     acumulado = int(vista.anios.searchsorted(fin, side="right"))

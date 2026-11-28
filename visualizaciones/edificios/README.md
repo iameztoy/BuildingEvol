@@ -2,6 +2,14 @@
 
 Introduce un municipio en el estudio, por ejemplo «Bilbao», «Donostia», «San Sebastián», «Getaria» o «Maderuelo». También puedes ejecutar `python timelapse.py "Donostia" --fps 24` con el entorno del proyecto activado. El estudio consulta la edición vigente y conserva en caché el archivo original y las huellas procesadas por municipio y hash.
 
+## Elegir una zona en el estudio
+
+Introduce el municipio y pulsa **Elegir zona en el mapa**. El plano inicial muestra las huellas fechadas. Haz doble clic o usa la rueda para acercarte a un punto. También puedes usar los botones **+** y **−**, arrastrar con el dedo o el ratón y desplazarte con las flechas del teclado. **Ver todo** recupera la extensión inicial. El ancho mínimo del detalle es de 50 metros.
+
+**Callejero** permite localizar calles y barrios sobre el mismo encuadre usando el Mapa Base del Instituto Geográfico Nacional. La elaboración del vídeo utiliza las huellas de la edición municipal cargada al abrir el selector. El recuento previo incluye todas las huellas fechadas de la zona. Un año final anterior puede reducir el total que aparece en el vídeo. [Callejero del Sistema Cartográfico Nacional · CC BY 4.0](https://www.ign.es/wms-inspire/ign-base?SERVICE=WMS&REQUEST=GetCapabilities)
+
+Pulsa **Usar este encuadre** y después **Generar vídeo**. El centro geográfico, el ancho en kilómetros y los límites proyectados quedan en `datos.json` para reproducir el recorte.
+
 ## Qué representa la animación
 
 Cada huella aparece en el año que registra su fuente. Se conserva el contorno de la edición actual, con sus partes y patios. Una ampliación puede aparecer antes de su construcción real y los edificios demolidos antes de esa edición quedan fuera. Algunas fechas están redondeadas. El inicio automático toma el percentil 1 de los años válidos y lo redondea hacia abajo a la década. El primer fotograma del recorrido incluye las huellas anteriores.

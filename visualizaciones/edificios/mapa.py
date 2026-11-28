@@ -38,7 +38,8 @@ class Vista:
     sin_fecha: int
 
 
-def encuadrar(inv: Inventario, centro: tuple[float, float] | None, ancho_km: float | None) -> Vista:
+def encuadrar(inv: Inventario, centro: tuple[float, float] | None, ancho_km: float | None,
+              *, permitir_vacia: bool = False) -> Vista:
     bounds = shapely.total_bounds(inv.geometrias)
     cx, cy = (bounds[0] + bounds[2]) / 2, (bounds[1] + bounds[3]) / 2
     if centro:
@@ -54,7 +55,7 @@ def encuadrar(inv: Inventario, centro: tuple[float, float] | None, ancho_km: flo
     con_area = shapely.area(recortadas) > 0
     anios = inv.anios[candidatas][con_area]
     fechadas = anios > 0
-    if not np.any(fechadas):
+    if not permitir_vacia and not np.any(fechadas):
         raise ValueError("No hay edificios fechados en el encuadre.")
     lonlat = Transformer.from_crs(inv.epsg, 4326, always_xy=True).transform(cx, cy)
     return Vista(inv, recortadas[con_area][fechadas], anios[fechadas], rect, lonlat,

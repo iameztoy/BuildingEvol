@@ -1,5 +1,6 @@
 const el = id => document.getElementById(id);
 const archivos = {'timelapse.mp4':'Vídeo MP4', 'portada.jpg':'Portada', 'publicacion.txt':'Texto', 'datos.json':'Ficha de datos', 'fuente.json':'Serie original'};
+const selectorZona = crearSelectorZona();
 const catalogo = new Map();
 const ediciones = new Map();
 let activa;
@@ -26,6 +27,7 @@ function mostrar(edicion, ejemplo) {
   v.setAttribute('aria-label', activa.titulo + ' · ' + edicion.nombre);
   el('nombre').textContent = edicion.nombre;
   el('periodo').textContent = (ejemplo ? 'Ejemplo · ' : '') + edicion.desde + '–' + edicion.hasta + ' · ' + edicion.segundos + ' s · ' + (edicion.fps ?? fpsInicial) + ' fps';
+  if (edicion.anchoKm) el('periodo').textContent += ' · Zona de ' + edicion.anchoKm.toLocaleString('es-ES', {maximumFractionDigits:2}) + ' km';
   el('archivos').replaceChildren(...edicion.archivos.map(f => {
     const a = document.createElement('a');
     a.href = edicion.base + f; a.download = f; a.textContent = archivos[f] || f;
@@ -35,6 +37,7 @@ function mostrar(edicion, ejemplo) {
 
 function seleccionar(id) {
   activa = catalogo.get(id);
+  selectorZona.activar(id === 'edificios');
   document.querySelectorAll('[name="visualizacion"]').forEach(r => r.checked = r.value === id);
   el('titulo').textContent = activa.titulo;
   el('descripcion').textContent = activa.descripcion;
@@ -49,7 +52,7 @@ function seleccionar(id) {
 function bloquear(valor) {
   ocupado = valor;
   el('generar').disabled = valor;
-  document.querySelectorAll('form input, [name="visualizacion"]').forEach(e => e.disabled = valor);
+  document.querySelectorAll('form input, #zona-form button, [name="visualizacion"]').forEach(e => e.disabled = valor);
   el('form').setAttribute('aria-busy', String(valor));
   el('estado').dataset.activo = String(valor);
 }
@@ -77,7 +80,8 @@ async function producir(pendiente) {
       el('estado').textContent = 'Preparando la edición…';
       const anio = k => el(k).value === '' ? null : Number(el(k).value);
       const data = await consultar('/api/trabajos', {method:'POST',headers:{'Content-Type':'application/json'},
-        body:JSON.stringify({visualizacion:activa.id, ciudad:el('ciudad').value, fps:Number(el('fps').value), desde:anio('desde'), hasta:anio('hasta')})});
+        body:JSON.stringify({visualizacion:activa.id, ciudad:el('ciudad').value, fps:Number(el('fps').value), desde:anio('desde'), hasta:anio('hasta'),
+          zona:activa.id === 'edificios' ? selectorZona.valor() : null})});
       id = data.id;
       sessionStorage.setItem('atlas-trabajo', JSON.stringify({id, app:activa.id, ciudad:el('ciudad').value}));
     }

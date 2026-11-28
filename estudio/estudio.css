@@ -151,3 +151,53 @@ video {
 .frecuencia { display: flex; align-items: center; justify-content: space-between; gap: 15px; margin: 13px 0; }
 .frecuencia label { margin: 0; }
 .frecuencia input { width: 95px; }
+
+[hidden] { display: none !important; }
+#zona-form { margin: 12px 0 18px; border-left: 2px solid var(--linea); padding: 1px 0 1px 13px; }
+.zona-resumen, .zona-acciones, .mapa-cabecera, .mapa-barra, .mapa-notas, .mapa-pie, .capas { display: flex; align-items: center; }
+.zona-resumen, .zona-acciones { gap: 12px; flex-wrap: wrap; }
+.zona-resumen { font-size: 15px; color: var(--suave); }
+.zona-resumen strong { color: var(--tinta); font-weight: 600; }
+.zona-acciones button, #selector button { width: auto; margin: 0; align-items: center; justify-content: center; }
+.zona-acciones button, #mapa-todo, #cancelar-zona {
+  background: transparent; color: var(--acento); text-decoration: underline; text-underline-offset: 3px;
+}
+.zona-acciones button { padding: 5px 0; font-size: 15px; }
+#selector {
+  color: var(--tinta); background: var(--papel); border: 1px solid var(--linea); border-radius: 10px;
+  width: min(660px, calc(100vw - 24px), calc(60dvh + 48px)); max-height: 94dvh; padding: clamp(14px, 3vw, 24px);
+  box-shadow: 0 12px 70px #10201f42; overflow-y: auto; overscroll-behavior: contain;
+}
+#selector::backdrop { background: #14222699; }
+body:has(#selector[open]) { overflow: hidden; }
+.mapa-cabecera, .mapa-barra, .mapa-notas, .mapa-pie { justify-content: space-between; gap: 10px; }
+.mapa-cabecera p { font-size: 14px; color: var(--suave); }
+.mapa-cabecera h2 { font: 400 clamp(30px, 4vw, 45px)/1.1 Instrument, serif; }
+#cerrar-mapa, .capas button { color: var(--tinta); background: transparent; }
+#cerrar-mapa { font-size: 25px; padding: 0; width: 36px !important; height: 36px; }
+#mapa-carga:not(:empty) { padding: 14px 0; }
+#reintentar-mapa { margin-top: 8px; padding: 9px 15px; }
+.mapa-barra { margin: 12px 0 8px; }
+.capas { gap: 2px; border: 1px solid var(--linea); border-radius: 5px; padding: 2px; }
+.capas button, #mapa-todo, #cancelar-zona { padding: 6px 10px; font-size: 15px; }
+.capas button[aria-pressed="true"] { background: var(--tinta); color: white; }
+#mapa-ventana {
+  position: relative; overflow: hidden; isolation: isolate; touch-action: none; user-select: none;
+  width: 100%; aspect-ratio: 1080/850; margin: auto; background: #162630; cursor: grab; border-radius: 4px;
+}
+#mapa-ventana:active { cursor: grabbing; }
+#mapa-ventana img { position: absolute; transform: translate(-50%,-50%); max-width: none; height: auto; pointer-events: none; }
+.mapa-zoom { display: flex; flex-direction: column; gap: 3px; position: absolute; top: 9px; right: 9px; }
+.mapa-zoom button { width: 36px !important; height: 36px; padding: 0; font-size: 23px; background: #f9f7ef; color: var(--tinta); box-shadow: 0 1px 5px #16263044; }
+#escala-mapa { position: absolute; bottom: 10px; left: 10px; text-align: center; border-bottom: 2px solid;
+  background: #fffcf2dd; font-size: 12px; color: #1b2b2c; white-space: nowrap; }
+.mapa-notas { margin-top: 6px; color: var(--suave); font-size: 13px; }
+#mapa-ayuda, #mapa-estado { font-size: 15px; margin-top: 8px; }
+#mapa-ayuda { color: var(--suave); }
+#mapa-estado { min-height: 1.42em; }
+.mapa-pie { justify-content: flex-end; margin-top: 10px; border-top: 1px solid var(--linea); padding-top: 12px; }
+#usar-zona { padding: 11px 18px; }
+
+#mapa-leyenda { display: grid; grid-template-columns: repeat(5,minmax(0,1fr)); gap: 5px; margin: 8px 0 0; padding: 0; list-style: none; }
+#mapa-leyenda li { font-size: clamp(10px,2.5vw,12px); color: var(--suave); }
+#mapa-leyenda li::before { content: ""; display: block; height: 3px; background: var(--periodo); border: 1px solid #26383c30; border-radius: 2px; }

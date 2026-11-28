@@ -19,23 +19,39 @@ import requests
 
 from atlas.exportacion import FPS, FPS_MIN, FPS_MAX, validar_fps
 from visualizaciones.edificios.generar import Opciones, generar
+from visualizaciones.edificios.mapa import COLORES, ETIQUETAS
+from visualizaciones.edificios.referencia import Referencia, Zona, inventario, miniatura, preparar, vista_zona
 from visualizaciones.registro import APLICACIONES, CACHE, RAIZ, SALIDAS, Aplicacion
 
 PUBLICABLES = {"timelapse.mp4", "portada.jpg", "datos.json", "publicacion.txt"}
 OCUPADO = threading.Lock()
 
 
+REFERENCIAS: OrderedDict[str, Referencia] = OrderedDict()
+MAPA_OCUPADO = threading.Lock()
 TRABAJOS = OrderedDict()
 ESTADO = threading.Lock()
 
 
-def ejecutar_trabajo(ident: str, app: Aplicacion, ciudad: str, fechas: list, fps: int) -> None:
+def zona_solicitada(ciudad: str, seleccion: dict) -> Zona:
+    if not isinstance(seleccion, dict) or not isinstance(seleccion.get("referencia"), str):
+        raise ValueError("Vuelve a elegir la zona en el mapa.")
+    with ESTADO:
+        ref = REFERENCIAS.get(seleccion["referencia"])
+    if not ref or ref.consulta != ciudad:
+        raise ValueError("La referencia del municipio ha cambiado. Abre el mapa y elige la zona de nuevo.")
+    return ref.zona(seleccion)
+
+
+def ejecutar_trabajo(ident: str, app: Aplicacion, ciudad: str, fechas: list, fps: int,
+                     zona: Zona | None = None) -> None:
     def actualizar(**campos):
         with ESTADO:
             TRABAJOS[ident].update(campos)
 
     try:
-        ruta = app.ejecutar(ciudad, *fechas, lambda mensaje: actualizar(mensaje=mensaje), fps)
+        opciones = {"zona": zona} if zona else {}
+        ruta = app.ejecutar(ciudad, *fechas, lambda mensaje: actualizar(mensaje=mensaje), fps, **opciones)
         actualizar(estado="listo", resultado=app.edicion(ruta))
     except Exception as exc:
         logging.exception("No se ha podido terminar la edición de %s", app.id)
@@ -54,7 +70,8 @@ class Estudio(BaseHTTPRequestHandler):
         self.wfile.write(cuerpo)
 
     def do_POST(self) -> None:
-        if self.path not in ("/generar", "/api/trabajos"):
+        es_mapa = self.path in ("/api/edificios/referencia", "/api/edificios/vista")
+        if not es_mapa and self.path not in ("/generar", "/api/trabajos"):
             self.send_error(404)
             return
         puerto = self.server.server_port
@@ -69,8 +86,10 @@ class Estudio(BaseHTTPRequestHandler):
             self.send_error(415)
             return
         delegado = False
-        if not OCUPADO.acquire(blocking=False):
-            self.respuesta_json(409, {"error": "Ya hay una exportación en curso en este estudio."})
+        cerrojo = MAPA_OCUPADO if es_mapa else OCUPADO
+        if not cerrojo.acquire(timeout=60 if es_mapa else 0):
+            mensaje = "El mapa está cargando otra vista. Vuelve a intentarlo." if es_mapa else "Ya hay una exportación en curso en este estudio."
+            self.respuesta_json(409, {"error": mensaje})
             return
         try:
             longitud = int(self.headers.get("Content-Length", "0"))
@@ -88,6 +107,26 @@ class Estudio(BaseHTTPRequestHandler):
                 raise ValueError("Los años deben ser números enteros.")
             if not ciudad:
                 raise ValueError("Escribe un municipio.")
+            if self.path == "/api/edificios/referencia":
+                ref, vista = preparar(ciudad, CACHE)
+                resultado = miniatura(vista)
+                ident = secrets.token_hex(12)
+                with ESTADO:
+                    if len(REFERENCIAS) >= 16:
+                        REFERENCIAS.popitem(last=False)
+                    REFERENCIAS[ident] = ref
+                self.respuesta_json(200, {**resultado, "referencia": ident, "epsg": ref.epsg,
+                                          "nombre": ref.datos.municipio.nombre, "credito": ref.datos.fuente.credito,
+                                          "leyenda": dict(zip(ETIQUETAS, COLORES))})
+                return
+            zona = None
+            if self.path == "/api/edificios/vista" or valores.get("zona") is not None:
+                if self.path == "/api/trabajos" and valores.get("visualizacion") != "edificios":
+                    raise ValueError("El encuadre está disponible en Edificios.")
+                zona = zona_solicitada(ciudad, valores.get("zona"))
+            if self.path == "/api/edificios/vista":
+                self.respuesta_json(200, miniatura(vista_zona(zona)))
+                return
             if self.path == "/api/trabajos":
                 app_id = valores.get("visualizacion")
                 if not isinstance(app_id, str) or app_id not in APLICACIONES:
@@ -104,13 +143,16 @@ class Estudio(BaseHTTPRequestHandler):
                         "mensaje": "Preparando la consulta…",
                     }
                 hilo = threading.Thread(
-                    target=ejecutar_trabajo, args=(ident, APLICACIONES[app_id], ciudad, fechas, fps), daemon=True
+                    target=ejecutar_trabajo, args=(ident, APLICACIONES[app_id], ciudad, fechas, fps, zona), daemon=True
                 )
                 hilo.start()
                 delegado = True
                 self.respuesta_json(202, {"id": ident})
                 return
-            destino = generar(Opciones(ciudad, *fechas, fps=fps), cache=CACHE, directorio_base=SALIDAS)
+            opciones_edificios = Opciones(ciudad, *fechas, fps=fps, centro=zona.centro if zona else None,
+                                         ancho_km=zona.ancho_km if zona else None)
+            destino = generar(opciones_edificios, cache=CACHE, directorio_base=SALIDAS,
+                              preparado=(zona.datos, inventario(zona.datos)) if zona else None)
             meta = json.loads((destino / "datos.json").read_text(encoding="utf-8"))
             self.respuesta_json(
                 200,
@@ -136,7 +178,7 @@ class Estudio(BaseHTTPRequestHandler):
             self.respuesta_json(502, {"error": f"No se ha podido completar la exportación. {exc}"})
         finally:
             if not delegado:
-                OCUPADO.release()
+                cerrojo.release()
 
     def do_GET(self) -> None:
         ruta = unquote(urlsplit(self.path).path)
@@ -157,7 +199,7 @@ class Estudio(BaseHTTPRequestHandler):
                 200 if trabajo else 404, trabajo or {"error": "Esta tarea ya no está en el estudio."}
             )
             return
-        if ruta in ("/", "/estudio.css", "/estudio.js"):
+        if ruta in ("/", "/estudio.css", "/estudio.js", "/encuadre.js"):
             archivo = RAIZ / "estudio" / ("index.html" if ruta == "/" else ruta[1:])
         elif re.fullmatch(r"/fuentes/[A-Za-z-]+\.ttf", ruta):
             archivo = RAIZ / "assets" / "fonts" / ruta.rsplit("/", 1)[1]

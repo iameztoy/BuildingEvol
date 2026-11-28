@@ -12,8 +12,9 @@ Estudio local para generar visualizaciones verticales a partir del nombre de un 
 Descarga o clona el repositorio. En macOS haz doble clic en **Abrir Atlas.command**. El lanzador prepara las dependencias la primera vez, abre el navegador y reutiliza el estudio si ya está funcionando. Para iniciarlo desde la terminal ejecuta `python3 iniciar.py` dentro del proyecto. Requiere Python 3.11 o superior. En Windows se puede usar `py -3.11 iniciar.py`.
 
 1. Abre [el estudio](http://127.0.0.1:8765), elige **Edificios** o **Clima** y escribe la ciudad. Elige los **fotogramas por segundo** (cualquier entero de 1 a 120, inicialmente 30). La elección se conserva al cambiar de visualización. El periodo se calcula automáticamente y puede cambiarse en **Ajustar el periodo**.
-2. Pulsa **Generar vídeo**. El estudio localiza el municipio, obtiene la fuente, valida los datos y muestra el progreso. Puedes recargar la pestaña durante el proceso.
-3. Reproduce el resultado y descarga el MP4, la portada JPG, el texto de publicación o la ficha JSON. Clima incluye también la respuesta original de NASA. Los archivos quedan en `salidas/edificios/` o `salidas/clima/`. Cada ejecución crea su propia carpeta. El estudio permite volver a la última edición de cada aplicación desde el mismo navegador.
+2. En **Edificios**, puedes pulsar **Elegir zona en el mapa**. Haz doble clic sobre el barrio o usa **+** y arrastra el mapa. **Callejero** muestra nombres de calles para orientarte. Pulsa **Usar este encuadre** para guardar la selección. **Quitar zoom** recupera el municipio completo.
+3. Pulsa **Generar vídeo**. El estudio localiza el municipio, obtiene la fuente, valida los datos y muestra el progreso. Puedes recargar la pestaña durante el proceso.
+4. Reproduce el resultado y descarga el MP4, la portada JPG, el texto de publicación o la ficha JSON. Clima incluye también la respuesta original de NASA. Los archivos quedan en `salidas/edificios/` o `salidas/clima/`. Cada ejecución crea su propia carpeta. El estudio permite volver a la última edición de cada aplicación desde el mismo navegador.
 
 La consulta a los proveedores requiere Internet. El vídeo predeterminado dura 18 segundos y se exporta a 1080 × 1920, 30 fps, H.264. Cambiar los fps mantiene la duración y el intervalo de años. El estudio comprueba el número de fotogramas antes de publicar la edición. Para cerrarlo pulsa Ctrl+C en su terminal.
 
@@ -25,7 +26,7 @@ La consulta a los proveedores requiere Internet. El vídeo predeterminado dura 1
 
 ## Pueblos y territorios forales
 
-La búsqueda trabaja por municipio, sin umbral de población. En Maderuelo (Segovia) se comprobó una exportación de Edificios con 287 huellas fechadas. Para una aldea, pedanía o barrio que pertenece a otro ayuntamiento, selecciona el municipio y acota la vista de Edificios con `--centro` y `--ancho-km`. El encuadre es rectangular. En Clima, la resolución del reanálisis se mantiene aunque el pueblo sea muy pequeño.
+La búsqueda trabaja por municipio, sin umbral de población. En Maderuelo (Segovia) se comprobó una exportación de Edificios con 287 huellas fechadas. Para una aldea, pedanía o barrio que pertenece a otro ayuntamiento, selecciona el municipio y acota la vista de Edificios desde el selector del estudio o con `--centro` y `--ancho-km` en la terminal. El encuadre es rectangular. En Clima, la resolución del reanálisis se mantiene aunque el pueblo sea muy pequeño.
 
 En **Edificios**, escribe el municipio y pulsa **Generar vídeo**. Puedes añadir la provincia, por ejemplo «Getaria, Gipuzkoa» o «Ea, Bizkaia». La primera consulta a Gipuzkoa descarga un GeoPackage provincial de unos 81 MB. El estudio reutiliza el archivo para todos sus municipios mientras esté vigente.
 

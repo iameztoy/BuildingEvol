@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
   <link rel="icon" href="data:,"><title>Atlas urbano · Estudio de visualizaciones</title>
-  <link rel="stylesheet" href="/estudio.css"><script defer src="/estudio.js"></script>
+  <link rel="stylesheet" href="/estudio.css"><script defer src="/encuadre.js"></script><script defer src="/estudio.js"></script>
 </head>
 <body>
 <header><div class="marca"><i class="manzana" aria-hidden="true"></i>Atlas urbano</div><span>Estudio de visualizaciones</span></header>
@@ -14,6 +14,11 @@
     <form id="form">
       <label for="ciudad">Municipio</label>
       <input type="text" id="ciudad" placeholder="Ej. Valencia" maxlength="100" required autocomplete="off">
+      <div id="zona-form" hidden>
+        <div class="zona-resumen"><span>Encuadre</span><strong id="zona-actual">Municipio completo</strong></div>
+        <div class="zona-acciones"><button type="button" id="elegir-zona">Elegir zona en el mapa</button>
+          <button type="button" id="quitar-zona" hidden>Quitar zoom</button></div>
+      </div>
       <div class="frecuencia"><label for="fps">Fotogramas por segundo (fps)</label>
         <input type="number" id="fps" step="1" required list="frecuencias">
         <datalist id="frecuencias"><option value="12"></option><option value="24"></option><option value="25"></option><option value="30"></option><option value="50"></option><option value="60"></option><option value="120"></option></datalist>
@@ -34,4 +39,29 @@
     <button id="alternar" type="button" hidden></button>
   </section>
 </main>
+<dialog id="selector" aria-labelledby="mapa-titulo">
+  <div class="mapa-cabecera"><div><p>Encuadre del vídeo</p><h2 id="mapa-titulo">Elegir zona</h2></div>
+    <button id="cerrar-mapa" type="button" aria-label="Cerrar mapa">×</button></div>
+  <p id="mapa-carga" role="status"></p>
+  <button id="reintentar-mapa" type="button" hidden>Reintentar</button>
+  <div id="mapa-editor" hidden>
+    <div class="mapa-barra"><div class="capas" aria-label="Capa del mapa" role="group">
+      <button id="capa-huellas" type="button" aria-pressed="true">Edificios</button>
+      <button id="capa-calles" type="button" aria-pressed="false">Callejero</button></div>
+      <button type="button" id="mapa-todo">Ver todo</button></div>
+    <div id="mapa-ventana" tabindex="0" role="group" aria-label="Mapa del encuadre" aria-describedby="mapa-ayuda">
+      <img id="mapa-base" alt="" draggable="false"><img id="mapa-detalle" alt="" draggable="false" hidden>
+      <img id="mapa-calles" alt="" draggable="false" hidden>
+      <div class="mapa-zoom"><button type="button" id="mapa-mas" aria-label="Acercar">+</button>
+        <button type="button" id="mapa-menos" aria-label="Alejar">−</button></div>
+      <div id="escala-mapa"></div>
+    </div>
+    <div class="mapa-notas"><span id="mapa-medida"></span><span id="mapa-credito"></span></div>
+    <ul id="mapa-leyenda" aria-label="Año de construcción"></ul>
+    <p id="mapa-ayuda">Doble clic o + para acercar. Arrastra o usa las flechas para mover el encuadre.</p>
+    <p id="mapa-estado" aria-live="polite"></p>
+    <div class="mapa-pie"><button type="button" id="cancelar-zona">Cancelar</button>
+      <button type="button" id="usar-zona">Usar este encuadre</button></div>
+  </div>
+</dialog>
 </body></html>
