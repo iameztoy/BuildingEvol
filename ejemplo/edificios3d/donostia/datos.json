@@ -1,5 +1,6 @@
 {
   "motor": "Three.js r180 · WebGL 2",
+  "revision_color": 2,
   "representacion": "El color indica el año de construcción. Los gráficos cuentan los edificios del encuadre elegido. La escena incluye también los edificios fechados del entorno. La iluminación y las fachadas son ilustrativas.",
   "partes_con_altura": 0,
   "fechados_entorno_fuera_del_recuento": 1424,

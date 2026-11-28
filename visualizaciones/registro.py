@@ -91,6 +91,7 @@ class Aplicacion:
             "fps": meta.get("fps", FPS),
             "archivos": self.archivos,
             "orientacion": meta.get("orientacion", "vertical"),
+            "revisionColor": meta.get("revision_color"),
             "acumulativo": (meta.get("opciones") or {}).get("acumulativo", False),
             "anchoKm": (meta.get("opciones") or {}).get("ancho_km"),
             "fuente": meta.get("catalogo", self.fuente),
@@ -139,7 +140,7 @@ APLICACIONES = {
             "Gipuzkoa publica la altura media en metros. En Bizkaia y en los municipios de la DGC se estiman 3 m por planta. El color indica la época de construcción. Las partes sin altura se dibujan a ras de suelo. El perímetro marca la zona del recuento.",
             "https://b5m.gipuzkoa.eus/web5000/es/conjuntos-datos/edificios",
             RAIZ / "ejemplo/edificios3d/eixample", edificios_3d, ARCHIVOS + ("escena.html",),
-            muestras={"donostia": RAIZ / "ejemplo/edificios3d/donostia"},
+            muestras={k: RAIZ / "ejemplo/edificios3d" / k for k in ("donostia", "bilbao")},
         ),
         Aplicacion(
             "clima",

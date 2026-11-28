@@ -1,5 +1,6 @@
 {
   "motor": "Three.js r180 · WebGL 2",
+  "revision_color": 2,
   "representacion": "Colour shows construction year. The charts count buildings in the selected area. The scene also includes dated buildings around it. Lighting and facade textures are illustrative.",
   "partes_con_altura": 0,
   "fechados_entorno_fuera_del_recuento": 1424,

@@ -18,7 +18,8 @@ from visualizaciones.edificios.mapa import COLORES, ETIQUETAS, encuadrar
 from visualizaciones.edificios3d.alturas import Volumenes, leer_volumenes
 from visualizaciones.edificios3d.camara import Camara, Posicion, leer_camara
 from visualizaciones.edificios3d.escena import crear
-from visualizaciones.edificios3d.visor import guardar_visor
+from visualizaciones.edificios3d.generar import REVISION_COLOR
+from visualizaciones.edificios3d.visor import WEB, guardar_visor
 
 
 class Edificios3D(unittest.TestCase):
@@ -86,7 +87,6 @@ class Edificios3D(unittest.TestCase):
         self.assertAlmostEqual(cubierta.area, 875.0, places=3)
         self.assertEqual(len(cubierta.interiors), 1)
         self.assertTrue(np.all(escena.vertices[escena.anios == 1990, :, 2] == 0))
-        self.assertTrue(np.all(escena.materiales[escena.anios == 1990] == 3))
 
         self.assertTrue(np.all(np.diff(escena.anios) >= 0))
 
@@ -127,8 +127,7 @@ class Edificios3D(unittest.TestCase):
         inv = Inventario(np.array(list("abcde")), anios, geometrias, 25830, {})
         entorno = encuadrar(inv, None, None)
         escena = crear(entorno, Volumenes({"a": 5, "c": 6, "d": 7, "e": 8}), 2000)
-        for indice, anio in enumerate(anios):
-            self.assertEqual(set(escena.materiales[escena.anios == anio]), {indice})
+        self.assertEqual(set(escena.anios), set(anios))
 
         centro = Transformer.from_crs(25830, 4326, always_xy=True).transform(
             500035, 4700005
@@ -158,6 +157,11 @@ class Edificios3D(unittest.TestCase):
                 self.assertEqual(cfg["etiquetas"], list(ETIQUETAS))
                 self.assertNotIn((1940, 1), cfg["serie"])
                 self.assertIn(1940, cfg["anios"])
+                # El color y la aparición de todas las superficies comparten estos cortes.
+                np.testing.assert_array_equal(
+                    np.repeat(cfg["anios"], np.diff([0, *cfg["vertices"]]) // 3),
+                    escena.anios,
+                )
                 if activar:
                     self.assertEqual(cfg["acumulado"], [2] + [3] * 30 + [4])
                 else:
@@ -180,13 +184,18 @@ class Edificios3D(unittest.TestCase):
         from visualizaciones.registro import APLICACIONES
 
         app = APLICACIONES["edificios3d"]
+        motor = (WEB / "motor.js").read_text(encoding="utf-8")
         muestras = app.ficha()["muestras"]
         self.assertEqual(
-            [m["nombre"] for m in muestras], ["Barcelona", "Donostia/San Sebastián"]
+            [m["nombre"] for m in muestras], ["Barcelona", "Donostia/San Sebastián", "Bilbao"]
         )
         for m in muestras:
             for idioma, edicion in [("es", m), ("en", m["en"])]:
                 self.assertEqual(edicion["idioma"], idioma)
+                self.assertEqual(edicion["revisionColor"], REVISION_COLOR)
+                visor = app.ejemplos[edicion["carpeta"]] / "escena.html"
+                self.assertTrue(motor in visor.read_text(encoding="utf-8"),
+                                f"El visor de {edicion['nombre']} ({idioma}) usa un motor antiguo")
                 self.assertTrue(
                     all(
                         (app.ejemplos[edicion["carpeta"]] / f).is_file()

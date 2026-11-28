@@ -5,14 +5,13 @@ import numpy as np
 import shapely
 
 from visualizaciones.edificios.edificios import poligonos
-from visualizaciones.edificios.mapa import LIMITES, Vista
+from visualizaciones.edificios.mapa import Vista
 from .alturas import Volumenes
 
 
 @dataclass
 class Escena:
     vertices: np.ndarray  # (triángulos, 3, 3), este/norte/altura en metros locales
-    materiales: np.ndarray  # índice de época por triángulo
     anios: np.ndarray
     ancho: float
 
@@ -20,15 +19,13 @@ class Escena:
 def crear(vista: Vista, volumenes: Volumenes, fin: int) -> Escena:
     oeste, sur, este, norte = vista.limites
     origen = np.array([(oeste + este) / 2, (sur + norte) / 2])
-    vertices, materiales, anios = [], [], []
+    vertices, anios = [], []
 
-    def agregar(v, material, anio):
+    def agregar(v, anio):
         vertices.append(v.astype(np.float32))
-        materiales.append(np.full(len(v), material, np.uint8))
         anios.append(np.full(len(v), anio, np.int16))
 
     def extruir(geom, h, anio):
-        material = np.searchsorted(LIMITES, anio, side="right")
         for pol in poligonos(geom):
             pol = shapely.orient_polygons(pol)
             techos = shapely.get_parts(shapely.constrained_delaunay_triangles(pol))
@@ -41,7 +38,7 @@ def crear(vista: Vista, volumenes: Volumenes, fin: int) -> Escena:
             xy[invertir] = xy[invertir, ::-1]
             techo = np.empty((*xy.shape[:2], 3))
             techo[:, :, :2], techo[:, :, 2] = xy, h
-            agregar(techo, material, anio)
+            agregar(techo, anio)
             if h <= 0:
                 continue
             for anillo in (pol.exterior, *pol.interiors):
@@ -51,7 +48,7 @@ def crear(vista: Vista, volumenes: Volumenes, fin: int) -> Escena:
                     (p[:-1], p[1:], p[1:], p[:-1], p[1:], p[:-1]), axis=1
                 )
                 paredes[:, :, 2] = [0, 0, h, 0, h, h]
-                agregar(paredes.reshape(-1, 3, 3), material, anio)
+                agregar(paredes.reshape(-1, 3, 3), anio)
 
     for ident, anio, geom in zip(vista.ids, vista.anios, vista.geometria):
         if anio > fin:
@@ -67,7 +64,6 @@ def crear(vista: Vista, volumenes: Volumenes, fin: int) -> Escena:
             extruir(geom, volumenes.alturas.get(ident, 0), anio)
     return Escena(
         np.concatenate(vertices),
-        np.concatenate(materiales),
         np.concatenate(anios),
         este - oeste,
     )

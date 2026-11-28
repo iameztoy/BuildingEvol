@@ -22,10 +22,12 @@ from visualizaciones.edificios.mapa import (
     serie_acumulada,
 )
 from .alturas import METODOS, METROS_PLANTA, leer_volumenes
-from .camara import Camara
+from .camara import Camara, leer_camara
 from .escena import Escena, crear
 from .lamina import capturar
 from .visor import guardar_visor
+
+REVISION_COLOR = 2
 
 
 @dataclass
@@ -160,6 +162,7 @@ def generar(
         )
         meta = {
             "motor": "Three.js r180 · WebGL 2",
+            "revision_color": REVISION_COLOR,
             "representacion": detalle,
             "partes_con_altura": prep.partes,
             "fechados_entorno_fuera_del_recuento": prep.edificios_entorno,
@@ -222,3 +225,18 @@ def generar(
         (carpeta / "publicacion.txt").write_text(caption, encoding="utf-8")
 
     return guardar_edicion(salida, escribir)
+
+
+def reeditar(carpeta: Path, cache: Path, progreso=logging.info) -> Path:
+    """Genera una copia con el estilo actual y los parámetros guardados del vídeo."""
+    meta = json.loads((carpeta / "datos.json").read_text(encoding="utf-8"))
+    op = Opciones(**meta["opciones"])
+    # Un periodo que se eligió en automático ya tiene extremos concretos en el MP4.
+    op = replace(op, desde=meta["desde"], hasta=meta["hasta"])
+    return generar(
+        op,
+        leer_camara(meta["camara"]),
+        cache=cache,
+        directorio_base=carpeta.parent,
+        progreso=progreso,
+    )

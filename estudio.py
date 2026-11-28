@@ -28,7 +28,7 @@ from visualizaciones.edificios.generar import Opciones, generar
 from visualizaciones.edificios.mapa import COLORES, ETIQUETAS
 from visualizaciones.edificios.referencia import Referencia, Zona, inventario, miniatura, preparar, vista_zona
 from visualizaciones.edificios3d.camara import Camara, leer_camara
-from visualizaciones.edificios3d.generar import preparar as preparar_3d
+from visualizaciones.edificios3d.generar import preparar as preparar_3d, reeditar
 from visualizaciones.registro import APLICACIONES, CACHE, RAIZ, SALIDAS, Aplicacion
 
 PUBLICABLES = {"timelapse.mp4", "portada.jpg", "datos.json", "publicacion.txt"}
@@ -53,7 +53,8 @@ def zona_solicitada(ciudad: str, seleccion: dict) -> Zona:
 
 def ejecutar_trabajo(ident: str, app: Aplicacion, ciudad: str, fechas: list, fps: int,
                      zona: Zona | None = None, acumulativo: bool = False, estilo: str | None = None,
-                     idioma: str = "es", camara: Camara | None = None, orientacion: str = "vertical") -> None:
+                     idioma: str = "es", camara: Camara | None = None, orientacion: str = "vertical",
+                     anterior: Path | None = None) -> None:
     def actualizar(**campos):
         with ESTADO:
             TRABAJOS[ident].update(campos)
@@ -68,7 +69,12 @@ def ejecutar_trabajo(ident: str, app: Aplicacion, ciudad: str, fechas: list, fps
             opciones["acumulativo"] = True
         if estilo is not None:
             opciones["estilo"] = estilo
-        ruta = app.ejecutar(ciudad, *fechas, lambda mensaje: actualizar(mensaje=mensaje), fps, **opciones)
+        def progreso(mensaje):
+            actualizar(mensaje=mensaje)
+        if anterior is not None:
+            ruta = reeditar(anterior, CACHE, progreso)
+        else:
+            ruta = app.ejecutar(ciudad, *fechas, progreso, fps, **opciones)
         actualizar(estado="listo", resultado=app.edicion(ruta))
     except Exception as exc:
         logging.exception("No se ha podido terminar la edición de %s", app.id)
@@ -170,6 +176,15 @@ class Estudio(BaseHTTPRequestHandler):
                 app_id = valores.get("visualizacion")
                 if not isinstance(app_id, str) or app_id not in APLICACIONES:
                     raise ValueError("Elige una visualización del catálogo.")
+                anterior = None
+                if "reeditar" in valores:
+                    carpeta = valores["reeditar"]
+                    if (app_id != "edificios3d" or not isinstance(carpeta, str)
+                            or not re.fullmatch(r"[a-z0-9][a-z0-9_-]{0,127}", carpeta)):
+                        raise ValueError("La edición 3D guardada no está disponible.")
+                    anterior = SALIDAS / app_id / carpeta
+                    if not (anterior / "datos.json").is_file() or anterior.is_symlink():
+                        raise ValueError("La edición 3D guardada no está disponible.")
                 camara = None
                 if "camara" in valores:
                     c = valores["camara"]
@@ -207,7 +222,7 @@ class Estudio(BaseHTTPRequestHandler):
                     self.respuesta_json(409, {"error": traductor(idioma)("Ya hay una exportación en curso en este estudio.")})
                     return
                 hilo = threading.Thread(
-                    target=ejecutar_trabajo, args=(ident, APLICACIONES[app_id], ciudad, fechas, fps, zona, acumulativo, estilo, idioma, camara, orientacion), daemon=True
+                    target=ejecutar_trabajo, args=(ident, APLICACIONES[app_id], ciudad, fechas, fps, zona, acumulativo, estilo, idioma, camara, orientacion, anterior), daemon=True
                 )
                 try:
                     hilo.start()

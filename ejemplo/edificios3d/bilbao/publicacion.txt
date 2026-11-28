@@ -1,0 +1,9 @@
+Bilbao · 1870–2026
+Edificios por año de construcción · 3D
+
+Cada edificio aparece en su año registrado. Se representan las huellas y alturas de la edición actual sobre un plano horizontal. Los edificios demolidos antes de la edición quedan fuera. Año de fin de construcción.
+
+Se estima la altura a partir de las plantas sobre rasante de cada edificio, a 3 m por planta. Las huellas fechadas sin altura conservan el color de su época y se dibujan a ras de suelo. El color indica el año de construcción. Los gráficos cuentan los edificios del encuadre elegido. La escena incluye también los edificios fechados del entorno. La iluminación y las fachadas son ilustrativas.
+
+©Bizkaiko Foru Aldundia · 2026-11-01
+https://apli.bizkaia.eus/apps/Danok/INSPIRE/buildings.xml

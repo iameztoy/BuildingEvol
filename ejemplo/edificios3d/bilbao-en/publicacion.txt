@@ -1,0 +1,9 @@
+Bilbao · 1870–2026
+Buildings by year of construction · 3D
+
+Each building appears in its recorded year. The footprints and heights come from the current inventory and are shown on level ground. Buildings demolished before this edition are absent. Year construction was completed.
+
+Height is estimated from the above-ground storey count of each building, at 3 m per storey. Dated footprints without a usable height keep their period colour and appear at ground level. Colour shows construction year. The charts count buildings in the selected area. The scene also includes dated buildings around it. Lighting and facade textures are illustrative.
+
+©Bizkaiko Foru Aldundia · 2026-11-01
+https://apli.bizkaia.eus/apps/Danok/INSPIRE/buildings.xml

@@ -58,42 +58,39 @@ async function iniciar() {
   const stream = new Blob(blocks).stream().pipeThrough(new DecompressionStream('gzip'));
   const raw = await new Response(stream).arrayBuffer();
   const floats = new Float32Array(raw),
-    bytes = new Uint8Array(raw),
-    count = bytes.length / 16;
+    count = floats.length / 3;
   const points = new Float32Array(count * 3),
     colors = new Uint8Array(count * 3),
     tops = new Float32Array(count);
   const palette = cfg.colores.map((code) => new T.Color(code).toArray().map((c) => Math.round(c * 255)));
-  // Cubiertas delineadas sólo en sus bordes exteriores y en los patios.
-  const outline = new Float32Array(count * 2),
+  // La aparición y el color de cada superficie proceden del mismo año, también en el entorno.
+  const cohortColors = cfg.anios.map((year) => palette[upperBound(cfg.limitesEpoca, year)]);
+  // Las aristas reutilizan los vértices y colores de la pared que las contiene.
+  const outline = new Uint32Array((count / 3) * 2),
     lineCounts = [];
   let maxHeight = 0,
     lineOffset = 0,
     cohort = 0;
   for (let i = 0; i < count; i += 3) {
-    const top = Math.max(floats[i * 4 + 2], floats[i * 4 + 6], floats[i * 4 + 10]);
+    const z0 = floats[i * 3 + 2],
+      z1 = floats[i * 3 + 5],
+      z2 = floats[i * 3 + 8];
+    const top = Math.max(z0, z1, z2);
     maxHeight = Math.max(maxHeight, top);
     for (let j = i; j < i + 3; j++) {
-      const f = j * 4,
-        k = j * 3;
-      points[k] = floats[f];
-      points[k + 1] = floats[f + 2];
-      points[k + 2] = -floats[f + 1];
-      colors.set(palette[bytes[j * 16 + 12]], k);
+      const k = j * 3;
+      points[k] = floats[k];
+      points[k + 1] = floats[k + 2];
+      points[k + 2] = -floats[k + 1];
+      colors.set(cohortColors[cohort], k);
       tops[j] = top;
     }
-    const z0 = floats[i * 4 + 2],
-      z1 = floats[i * 4 + 6],
-      z2 = floats[i * 4 + 10];
     if (top > 0 && z0 === 0 && z1 === top && z2 === top) {
-      for (const j of [i + 1, i + 2]) {
-        outline[lineOffset++] = points[j * 3];
-        outline[lineOffset++] = top + 0.045;
-        outline[lineOffset++] = points[j * 3 + 2];
-      }
+      outline[lineOffset++] = i + 1;
+      outline[lineOffset++] = i + 2;
     }
     if (i + 3 === cfg.vertices[cohort]) {
-      lineCounts.push(lineOffset / 3);
+      lineCounts.push(lineOffset);
       cohort++;
     }
   }
@@ -102,7 +99,7 @@ async function iniciar() {
   geometry.setAttribute('color', new T.BufferAttribute(colors, 3, true));
   geometry.setAttribute('roofHeight', new T.BufferAttribute(tops, 1));
   geometry.computeVertexNormals();
-  const material = new T.MeshStandardMaterial({ vertexColors: true, roughness: 0.88, metalness: 0.04 });
+  const material = new T.MeshStandardMaterial({ vertexColors: true, roughness: 0.88, fog: false });
   // Material detailing is symbolic. Silhouettes and setbacks come exclusively from the inventory.
   material.onBeforeCompile = (s) => {
     s.vertexShader =
@@ -128,16 +125,38 @@ async function iniciar() {
         diffuseColor.rgb*=1.+.17*lip*detail;
       }`,
     );
+    // Relieve y sombras modulan la luminosidad. El tono sigue siendo el de la leyenda.
+    s.fragmentShader = s.fragmentShader.replace(
+      '#include <opaque_fragment>',
+      `
+      vec3 weights = vec3(0.2126, 0.7152, 0.0722);
+      float lightRatio = dot(outgoingLight, weights) / max(dot(vColor, weights), 0.001);
+      vec3 ink = sRGBTransferOETF(vec4(vColor, 1.0)).rgb;
+      float peak = max(ink.r, max(ink.g, ink.b));
+      float saturation = 1.0 - min(ink.r, min(ink.g, ink.b)) / peak;
+      float gain = 1.0 + 0.65 * (1.0 - smoothstep(0.20, 0.55, saturation));
+      ink = max(vec3(0.0), peak - (peak - ink) * gain);
+      outgoingLight = sRGBTransferEOTF(vec4(ink, 1.0)).rgb * clamp(lightRatio, 0.32, 1.0);
+      #include <opaque_fragment>`,
+    );
   };
   const city = new T.Mesh(geometry, material);
   city.castShadow = true;
   city.receiveShadow = true;
   scene.add(city);
   const rimGeometry = new T.BufferGeometry();
-  rimGeometry.setAttribute('position', new T.BufferAttribute(outline.subarray(0, lineOffset), 3));
+  rimGeometry.setAttribute('position', geometry.getAttribute('position'));
+  rimGeometry.setAttribute('color', geometry.getAttribute('color'));
+  rimGeometry.setIndex(new T.BufferAttribute(outline.subarray(0, lineOffset), 1));
   const rims = new T.LineSegments(
     rimGeometry,
-    new T.LineBasicMaterial({ color: 0xeed5b3, transparent: true, opacity: 0.32, depthWrite: false }),
+    new T.LineBasicMaterial({
+      vertexColors: true,
+      fog: false,
+      transparent: true,
+      opacity: 0.32,
+      depthWrite: false,
+    }),
   );
   scene.add(rims);
   const hemi = new T.HemisphereLight(0xe4f2ff, 0x7f8385, 1.13);
@@ -160,7 +179,13 @@ async function iniciar() {
   shadow.normalBias = Math.min(0.7, cfg.ancho * 0.00021);
   shadow.bias = -0.00007;
   scene.add(sun);
-  const groundMat = new T.MeshStandardMaterial({ color: 0x28353b, roughness: 1 });
+  const groundMat = new T.MeshStandardMaterial({
+    color: 0x28353b,
+    roughness: 1,
+    polygonOffset: true,
+    polygonOffsetFactor: 1,
+    polygonOffsetUnits: 2,
+  });
   groundMat.onBeforeCompile = (s) => {
     s.vertexShader = 'varying vec2 vGround;\n' + s.vertexShader;
     s.vertexShader = s.vertexShader.replace(

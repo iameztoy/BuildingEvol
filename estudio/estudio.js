@@ -33,8 +33,19 @@ async function consultar(url, opciones) {
   return data;
 }
 
+function archivoEdicion(edicion, nombre) {
+  const url = edicion.base + nombre;
+  return edicion.revisionColor ? url + '?color=' + encodeURIComponent(edicion.revisionColor) : url;
+}
+
 function mostrar(edicion, ejemplo) {
   viendoEjemplo = ejemplo;
+  el('reeditar-color').hidden = ejemplo || activa.id !== 'edificios3d' ||
+    edicion.revisionColor === activa.ejemplo.revisionColor;
+  const url = new URL(location.href);
+  if (muestraActual && ejemplo) url.searchParams.set('muestra', muestraActual.carpeta);
+  else url.searchParams.delete('muestra');
+  history.replaceState(null, '', url);
   if (muestraActual) el('muestra').value = ejemplo ? muestraActual.carpeta : '';
   el('fuente').href = edicion.fuente || activa.fuente;
   el('alternar').hidden = !ediciones.has(claveEdicion(activa, estiloActual?.id));
@@ -42,8 +53,8 @@ function mostrar(edicion, ejemplo) {
   const v = el('video');
   v.pause();
   v.parentElement.classList.toggle('apaisado', edicion.orientacion === 'horizontal');
-  v.poster = edicion.base + 'portada.jpg';
-  v.src = edicion.base + 'timelapse.mp4';
+  v.poster = archivoEdicion(edicion, 'portada.jpg');
+  v.src = archivoEdicion(edicion, 'timelapse.mp4');
   v.setAttribute('aria-label', t(estiloActual?.nombre || activa.titulo) + ' · ' + edicion.nombre);
   el('nombre').textContent = edicion.nombre;
   let periodo = edicion.desde + '–' + edicion.hasta;
@@ -61,7 +72,7 @@ function mostrar(edicion, ejemplo) {
   if (edicion.acumulativo) el('periodo').textContent += ' · ' + t('Con curva acumulada');
   el('archivos').replaceChildren(...edicion.archivos.map(f => {
     const a = document.createElement('a');
-    a.href = edicion.base + f; a.download = idioma === 'en' ? ({'portada.jpg':'cover.jpg','publicacion.txt':'caption.txt','datos.json':'data.json','fuente.json':'source.json'}[f] || f) : f; a.textContent = t(archivos[f] || f);
+    a.href = archivoEdicion(edicion, f); a.download = idioma === 'en' ? ({'portada.jpg':'cover.jpg','publicacion.txt':'caption.txt','datos.json':'data.json','fuente.json':'source.json'}[f] || f) : f; a.textContent = t(archivos[f] || f);
     if (f === 'escena.html') {
       a.removeAttribute('download'); a.target = '_blank'; a.rel = 'noopener';
     }
@@ -73,12 +84,11 @@ function seleccionarEstilo(estilo) {
   estiloActual = activa.estilos.find(e => e.id === estilo) || activa.estilos[0];
   document.querySelectorAll('[name="estilo"]').forEach(r => r.checked = r.value === estiloActual?.id);
   const ultima = ediciones.get(claveEdicion(activa, estiloActual?.id));
-  mostrar(ultima || ejemploActual(), !ultima);
   const url = new URL(location.href);
+  const pideEjemplo = muestraActual && url.searchParams.get('vista') === activa.id &&
+    url.searchParams.get('muestra') === muestraActual.carpeta;
   url.searchParams.set('vista', activa.id);
   url.searchParams.set('idioma', idioma);
-  if (muestraActual) url.searchParams.set('muestra',muestraActual.carpeta);
-  else url.searchParams.delete('muestra');
   if (estiloActual) {
     localStorage.setItem('atlas-estilo-' + activa.id, estiloActual.id);
     url.searchParams.set('estilo', estiloActual.id);
@@ -86,6 +96,7 @@ function seleccionarEstilo(estilo) {
     url.searchParams.delete('estilo');
   }
   history.replaceState(null, '', url);
+  mostrar(pideEjemplo || !ultima ? ejemploActual() : ultima, pideEjemplo || !ultima);
   el('estado').textContent = '';
 }
 
@@ -96,7 +107,7 @@ function opcion(grupo, id, nombre, ejemplo, cambiar) {
   radio.type = 'radio'; radio.name = grupo; radio.value = id;
   radio.addEventListener('change', () => cambiar(id));
   const mini = document.createElement('i'); mini.setAttribute('aria-hidden','true');
-  mini.style.backgroundImage = 'url(' + ejemploLocal(ejemplo).base + 'portada.jpg)';
+  mini.style.backgroundImage = 'url(' + archivoEdicion(ejemploLocal(ejemplo), 'portada.jpg') + ')';
   label.append(radio,mini,t(nombre));
   return label;
 }
@@ -130,6 +141,7 @@ function bloquear(valor) {
   el('generar').disabled = valor;
   el('idioma').disabled = valor;
   el('muestra').disabled = valor;
+  el('reeditar-color').disabled = valor;
   document.querySelectorAll('form input, form select, #zona-form button, #camara-form button, [name="visualizacion"]').forEach(e => e.disabled = valor);
   el('form').setAttribute('aria-busy', String(valor));
   el('estado').dataset.activo = String(valor);
@@ -166,8 +178,8 @@ async function producir(pendiente) {
           zona:activa.id === 'clima' ? null : selectorZona.valor()};
         if (activa.id === 'edificios3d') solicitud.camara = editorCamara.valor();
         pendiente = {app:activa.id, ciudad, estilo, idioma, solicitud, clave:crypto.randomUUID().replaceAll('-', '')};
-        sessionStorage.setItem('atlas-trabajo', JSON.stringify(pendiente));
       }
+      sessionStorage.setItem('atlas-trabajo', JSON.stringify(pendiente));
       const data = await consultar('/api/trabajos', {method:'POST',
         headers:{'Content-Type':'application/json', 'Idempotency-Key':pendiente.clave}, body:JSON.stringify(pendiente.solicitud)});
       id = data.id;
@@ -189,14 +201,19 @@ el('form').addEventListener('submit', e => {
 
 el('muestra').addEventListener('change', () => {
   muestraActual = activa.muestras.find(e => e.carpeta === el('muestra').value);
-  const url = new URL(location.href);
-  url.searchParams.set('muestra',muestraActual.carpeta); history.replaceState(null,'',url);
   mostrar(ejemploActual(), true);
 });
 
 el('alternar').addEventListener('click', () => {
   const siguiente = viendoEjemplo ? ediciones.get(claveEdicion(activa, estiloActual?.id)) : ejemploActual();
   if (siguiente) mostrar(siguiente, !viendoEjemplo);
+});
+
+el('reeditar-color').addEventListener('click', () => {
+  if (ocupado || viendoEjemplo || activa.id !== 'edificios3d') return;
+  const anterior = ediciones.get(claveEdicion(activa));
+  const solicitud = {visualizacion:activa.id, ciudad:anterior.nombre, idioma, reeditar:anterior.carpeta};
+  producir({app:activa.id, ciudad:anterior.nombre, idioma, solicitud, clave:crypto.randomUUID().replaceAll('-', '')});
 });
 
 async function restaurar(app, estilo, lengua) {
@@ -206,8 +223,12 @@ async function restaurar(app, estilo, lengua) {
     const edicion = JSON.parse(localStorage.getItem(clave));
     if (!edicion || (edicion.idioma || 'es') !== lengua || !/^[a-z0-9][a-z0-9_-]{0,127}$/.test(edicion.carpeta)) return;
     edicion.base = '/ediciones/' + app.id + '/' + edicion.carpeta + '/';
-    const r = await fetch(edicion.base + 'datos.json', {headers:{Range:'bytes=0-1'}});
-    if (r.ok) ediciones.set(id, edicion);
+    const es3D = app.id === 'edificios3d';
+    const r = await fetch(edicion.base + 'datos.json', {cache:'no-store', headers:es3D ? {} : {Range:'bytes=0-1'}});
+    if (r.ok) {
+      if (es3D) edicion.revisionColor = (await r.json()).revision_color;
+      ediciones.set(id, edicion);
+    }
     else localStorage.removeItem(clave);
   } catch { localStorage.removeItem(clave); }
 }

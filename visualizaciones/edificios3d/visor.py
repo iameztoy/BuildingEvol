@@ -38,13 +38,7 @@ def guardar_visor(
     acumulativo=False,
 ):
     # Las coordenadas ya están en metros locales; el formato es little-endian.
-    n = len(escena.vertices)
-    paquete = np.empty(
-        (n, 3), dtype=[("xyz", "<f4", 3), ("material", "u1"), ("pad", "u1", 3)]
-    )
-    paquete["xyz"] = escena.vertices
-    paquete["material"] = escena.materiales[:, None]
-    paquete["pad"] = 0
+    paquete = np.asarray(escena.vertices, dtype="<f4")
     anios, cuentas = np.unique(escena.anios, return_counts=True)
     anios_dato, totales = np.unique(vista.anios[vista.anios <= fin], return_counts=True)
     texto = {
