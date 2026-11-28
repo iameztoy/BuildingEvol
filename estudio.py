@@ -21,7 +21,7 @@ from urllib.parse import unquote, urlsplit
 
 import requests
 
-from atlas.camara import Camara, leer_camara
+from atlas.camara import Camara, leer_camara, PAUSA_MUNICIPAL, SEGUNDOS_CENITAL, ZOOM_MUNICIPAL
 from atlas.exportacion import FPS, FPS_MIN, FPS_MAX, AvanceVideo, validar_fps
 from atlas.formato import dimensiones
 from atlas.paletas import PALETAS, PREDETERMINADA, obtener_paleta
@@ -31,6 +31,7 @@ from visualizaciones.clima.paletas import PALETAS_TERMICAS, PREDETERMINADA as TE
 from visualizaciones.edificios.cartografia import BASE_INICIAL, BASES, CREDITO, cargar_fondo, validar_base
 from visualizaciones.edificios.generar import Opciones, generar
 from visualizaciones.edificios.mapa import ETIQUETAS
+from visualizaciones.edificios.municipal import vistas_municipales, rectangulo_relativo
 from visualizaciones.edificios.referencia import Referencia, Zona, inventario, miniatura, preparar, vista_zona
 from visualizaciones.edificios3d.generar import preparar as preparar_3d, reeditar, vista_cenital
 from visualizaciones.registro import APLICACIONES, CACHE, RAIZ, SALIDAS, Aplicacion
@@ -175,11 +176,20 @@ class Estudio(BaseHTTPRequestHandler):
                 resultado = {"extremos": camara.extremos(), "segundosCierre": camara.segundos_cierre}
                 if valores.get("conMapa"):
                     if valores.get("zona") is not None:
-                        vista = vista_zona(zona_solicitada(ciudad, valores["zona"]))
+                        ref = zona_solicitada(ciudad, valores["zona"])
+                        vista = vista_zona(ref)
                     else:
-                        _, vista = preparar(ciudad, CACHE)
+                        ref, vista = preparar(ciudad, CACHE)
+                    hasta = fechas[1] if fechas[1] is not None else 9999
+                    if camara.cierre_municipal:
+                        vista, municipio, _ = vistas_municipales(ref.datos, vista, CACHE)
+                        municipio.fondo = cargar_fondo(municipio, mapa_base, CACHE)
+                        resultado["municipal"] = {"imagen": miniatura(municipio, colores, hasta=hasta)["imagen"],
+                                                   "barrio": rectangulo_relativo(vista.limites, municipio.limites),
+                                                   "primerCierre": SEGUNDOS_CENITAL, "pausa": PAUSA_MUNICIPAL,
+                                                   "movimiento": ZOOM_MUNICIPAL}
                     vista.fondo = cargar_fondo(vista, mapa_base, CACHE)
-                    resultado.update(miniatura(vista, colores, hasta=fechas[1] if fechas[1] is not None else 9999))
+                    resultado.update(miniatura(vista, colores, hasta=hasta))
                 self.respuesta_json(200, resultado)
                 return
             if self.path == "/api/edificios/referencia":

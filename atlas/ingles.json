@@ -1,4 +1,9 @@
 {
+  "Segundo alejamiento al municipio completo (+4 s)": "Then zoom out to the whole municipality (+4 s)",
+  "Pausa de 0,5 s entre planos. Al activarlo, el contador y los gráficos abarcan todo el municipio desde el primer año.": "The camera pauses for 0.5 s between views. When enabled, the count and charts cover the whole municipality from the first year.",
+  "Edificios del municipio": "Buildings in the municipality",
+  "Los gráficos cuentan los edificios fechados del municipio completo durante toda la cronología.": "The charts count dated buildings across the entire municipality throughout the timeline.",
+  "Activa el primer alejamiento para añadir el cierre municipal.": "Enable the first zoom-out to add the municipality-wide ending.",
   "Atlas urbano": "Urban Atlas",
   "ATLAS URBANO": "URBAN ATLAS",
   "Atlas urbano · Estudio de visualizaciones": "Urban Atlas · Visualization studio",

@@ -134,6 +134,9 @@ class Plano:
             x0, y0, x1, y1 = ventana
             ancho, alto = self.imagen.size
             caja = (x0 * ancho, y0 * alto, x1 * ancho, y1 * alto)
+            if min(x0, y0) < 0 or max(x1, y1) > 1:
+                return self.imagen.transform((W, MAP_H), Image.Transform.EXTENT, caja,
+                                             Image.Resampling.BICUBIC, fillcolor=self.imagen.getpixel((0, 0)))
         return self.imagen.resize((W, MAP_H), Image.Resampling.LANCZOS, box=caja)
 
 

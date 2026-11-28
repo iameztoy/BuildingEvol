@@ -216,9 +216,9 @@ body:has(#selector[open]) { overflow: hidden; }
 #mapa-leyenda li, #leyenda-paleta li { font-size: clamp(10px,2.5vw,12px); color: var(--suave); }
 #mapa-leyenda li::before, #leyenda-paleta li::before { content: ""; display: block; height: 3px; background: var(--periodo); border: 1px solid #26383c30; border-radius: 2px; }
 
-#opcion-acumulado, #opcion-cenital, #opcion-terreno { margin: 14px 0; }
-#opcion-acumulado label, #opcion-cenital label, #opcion-terreno label { display: inline-flex; align-items: center; gap: 9px; cursor: pointer; margin: 0; }
-#opcion-acumulado input, #opcion-cenital input, #opcion-terreno input { width: 18px; height: 18px; padding: 0; margin: 0; accent-color: var(--acento); }
+#opcion-acumulado, #opcion-cenital, #opcion-municipal, #opcion-terreno { margin: 14px 0; }
+#opcion-acumulado label, #opcion-cenital label, #opcion-municipal label, #opcion-terreno label { display: inline-flex; align-items: center; gap: 9px; cursor: pointer; margin: 0; }
+#opcion-acumulado input, #opcion-cenital input, #opcion-municipal input, #opcion-terreno input { width: 18px; height: 18px; padding: 0; margin: 0; accent-color: var(--acento); }
 #ayuda-acumulado { margin: 2px 0 0 27px; font-size: 14px; color: var(--suave); }
 
 #muestras-form:not([hidden]) { display:flex; align-items:center; justify-content:space-between; gap:10px; margin:0 0 9px; color:var(--suave); }

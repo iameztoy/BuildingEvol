@@ -30,6 +30,8 @@ def main() -> int:
                    help="añade cuatro segundos de alejamiento hasta la vista general del área")
     p.add_argument("--inicio-plano", nargs=3, type=float, metavar=("X", "Y", "AUMENTO"),
                    help="centro relativo en 2D (0–1 desde arriba a la izquierda) y aumento de 1 a 3")
+    p.add_argument("--cierre-municipal", "--municipality-ending", action="store_true",
+                   help="incluye el primer alejamiento, una pausa de 0,5 s y un segundo alejamiento al municipio completo")
     p.add_argument("--zoom-camara", choices=("acercar", "alejar", "fijo"))
     p.add_argument("--barrido", choices=("oeste-este", "este-oeste", "fijo"))
     p.add_argument("--trayectoria", choices=("recorrido", "orbita-derecha", "orbita-izquierda", "fija"))
@@ -55,7 +57,7 @@ def main() -> int:
             from visualizaciones.edificios3d.generar import generar as generar_3d
             camara = Camara(args.zoom_camara or "acercar", args.barrido or "oeste-este",
                             args.trayectoria or "recorrido", Posicion(*args.inicio_camara) if args.inicio_camara else None,
-                            cierre_cenital=args.cierre_cenital)
+                            cierre_cenital=args.cierre_cenital or args.cierre_municipal, cierre_municipal=args.cierre_municipal)
             salida = generar_3d(op, camara, args.salida, args.cache, al_avanzar=progreso_terminal(args.idioma), con_terreno=args.terreno)
         else:
             if args.terreno:
@@ -65,7 +67,8 @@ def main() -> int:
                 p.error("Usa --inicio-plano para la vista inicial en 2D")
             movimiento = args.trayectoria or ("recorrido" if args.zoom_camara or args.barrido else "fija")
             camara = CamaraPlana(args.zoom_camara or "acercar", args.barrido or "oeste-este", movimiento,
-                                 InicioPlano(*args.inicio_plano) if args.inicio_plano else None, args.cierre_cenital)
+                                 InicioPlano(*args.inicio_plano) if args.inicio_plano else None,
+                                 args.cierre_cenital or args.cierre_municipal, args.cierre_municipal)
             salida = generar(op, args.salida, args.cache, camara=camara, al_avanzar=progreso_terminal(args.idioma))
     except (ValueError, OSError, RuntimeError, requests.RequestException, sqlite3.Error, ET.ParseError, zipfile.BadZipFile) as exc:
         p.exit(1, traductor(args.idioma)("No se pudo generar el timelapse.") + " " + mensaje_error(str(exc), args.idioma) + "\n")

@@ -206,7 +206,7 @@ class Terreno:
 
 
 def cargar_terreno(
-    limites: tuple[float, float, float, float], epsg: int, cache: Path
+    limites: tuple[float, float, float, float], epsg: int, cache: Path, *, ancho_minimo: float = 0
 ) -> Terreno:
     """Obtiene la zona y su horizonte en cualquier CRS proyectado en metros."""
     crs = CRS.from_epsg(epsg)
@@ -217,7 +217,7 @@ def cargar_terreno(
     x0, y0, x1, y1 = limites
     if not all(map(math.isfinite, limites)) or not (x0 < x1 and y0 < y1):
         raise ValueError("El encuadre del mapa es inválido.")
-    lado = max(8 * max(x1 - x0, y1 - y0), 1600)
+    lado = max(8 * max(x1 - x0, y1 - y0), 1600, ancho_minimo)
     cx, cy = (x0 + x1) / 2, (y0 + y1) / 2
     oeste, sur, este, norte = cx - lado / 2, cy - lado / 2, cx + lado / 2, cy + lado / 2
     x, y = np.meshgrid(np.linspace(oeste, este, NODOS), np.linspace(norte, sur, NODOS))

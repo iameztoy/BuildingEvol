@@ -19,6 +19,7 @@ function crearEditorCamara() {
       barrido: id('barrido').value,
       trayectoria: id('trayectoria').value,
       cierre_cenital: id('cierre-cenital').checked,
+      cierre_municipal: id('cierre-cenital').checked && id('cierre-municipal').checked,
       inicio: activa?.id === 'edificios' ? editorPlano.inicio() : claveGuardada === clave() ? guardada : null,
     };
   }
@@ -34,7 +35,8 @@ function crearEditorCamara() {
     }
     id('nombre-cierre').textContent = t(plano ? 'Terminar con una vista general (+4 s)' : 'Terminar en vista cenital (+4 s)');
     const c = valor();
-    id('ayuda-cenital').hidden = plano || !c.cierre_cenital;
+    id('ayuda-cenital').hidden = plano || !c.cierre_cenital || c.cierre_municipal;
+    id('opcion-municipal').hidden = !c.cierre_cenital;
     id('opcion-terreno').hidden = plano;
     id('ver-cenital').hidden = plano || !c.cierre_cenital;
     id('grupo-zoom').hidden = c.trayectoria === 'fija';
@@ -168,6 +170,7 @@ function crearEditorCamara() {
   });
   id('orientacion').addEventListener('change', actualizar);
   id('cierre-cenital').addEventListener('change', actualizar);
+  id('cierre-municipal').addEventListener('change', actualizar);
   id('ciudad').addEventListener('input', actualizar);
   id('selector').addEventListener('close', actualizar);
   id('quitar-zona').addEventListener('click', actualizar);

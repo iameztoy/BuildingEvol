@@ -4414,7 +4414,9 @@ async function iniciar() {
       );
     }
   };
-  const ground = new T.Mesh(relieve ? relieve.geometria(Math.max(cfg.ancho * 25, cfg.terreno.ancho)) : new T.PlaneGeometry(cfg.ancho * 50, cfg.ancho * 50), groundMat);
+  const municipio = cfg.mapaMunicipal;
+  const horizonte = Math.max(cfg.ancho * 25, municipio ? Math.abs(municipio.este) + Math.abs(municipio.norte) + municipio.ancho : 0);
+  const ground = new T.Mesh(relieve ? relieve.geometria(Math.max(horizonte, cfg.terreno.ancho)) : new T.PlaneGeometry(horizonte * 2, horizonte * 2), groundMat);
   ground.rotation.x = -Math.PI / 2;
   ground.position.y = -Math.max(0.04, cfg.ancho * 0.000035);
   ground.receiveShadow = true;
@@ -4444,7 +4446,7 @@ async function iniciar() {
   slider.max = cfg.fin;
   const legend = el('leyenda');
   const labels = [...cfg.etiquetas];
-  el('cuenta-etiqueta').textContent = tr(cfg.mapaCenital ? 'Edificios del plano final' : cfg.detalle ? 'Edificios del encuadre' : 'Edificios hasta ese año');
+  el('cuenta-etiqueta').textContent = tr(municipio ? 'Edificios del municipio' : cfg.mapaCenital ? 'Edificios del plano final' : cfg.detalle ? 'Edificios del encuadre' : 'Edificios hasta ese año');
   el('curva-panel').hidden = !cfg.acumulado;
   labels.forEach((value, i) => {
     const span = document.createElement('span'),
@@ -4464,6 +4466,7 @@ async function iniciar() {
   const segundosCierre = cfg.segundosCenital || 0;
   const anchoVisible = cfg.ancho * (cfg.detalle ? 0.8 : 1.21);
   let espacioCenital, avanceCenital = 0, pausa = null, libre = false;
+  let espacioMunicipal, avanceMunicipal = 0;
   function reset() {
     situar(poseRecorrido(0));
   }
@@ -4552,7 +4555,7 @@ async function iniciar() {
   function distanciaBase(aspect) {
     return anchoVisible / (2 * Math.tan(radians(20)) * Math.min(aspect, 1.6));
   }
-  function medirEspacioCenital(w, h) {
+  function medirEspacioCenital(w, h, mapa) {
     const panel = frame.querySelector('.lectura'), cabecera = frame.querySelector('header');
     const apaisado = matchMedia('(min-aspect-ratio: 5/4)').matches;
     const izq = apaisado ? Math.min(0.6, (panel.offsetLeft + panel.offsetWidth) / w + 0.025) : 0.05;
@@ -4560,8 +4563,8 @@ async function iniciar() {
     const arriba = Math.min(0.48, (cabecera.offsetTop + cabecera.offsetHeight) / h + 0.035);
     const abajo = apaisado ? 0.94 : Math.max(arriba + 0.12, panel.offsetTop / h - 0.025);
     const aspect = w / h;
-    const campo = Math.max(cfg.mapaCenital.ancho / (aspect * (der - izq)), cfg.mapaCenital.alto / (abajo - arriba));
-    const ancho = cfg.mapaCenital.ancho / (campo * aspect), alto = cfg.mapaCenital.alto / campo;
+    const campo = Math.max(mapa.ancho / (aspect * (der - izq)), mapa.alto / (abajo - arriba));
+    const ancho = mapa.ancho / (campo * aspect), alto = mapa.alto / campo;
     const x = (izq + der) / 2, y = (arriba + abajo) / 2;
     return {x, y, margenes: [y - alto/2, 1 - x - ancho/2, 1 - y - alto/2, x - ancho/2],
             zoom: distanciaBase(aspect) * 2 * Math.tan(radians(20)) / campo};
@@ -4569,6 +4572,7 @@ async function iniciar() {
   function aumentoActual() {
     if (!espacioCenital || libre) return zoom;
     const final = espacioCenital.zoom, partida = Math.max(zoom, 1.25 * final);
+    if (avanceMunicipal) return final * Math.pow(espacioMunicipal.zoom / final, avanceMunicipal);
     return partida * Math.pow(final / partida, avanceCenital);
   }
   const ortografica = camera.projectionMatrix.clone();
@@ -4577,6 +4581,7 @@ async function iniciar() {
       h = frame.clientHeight,
       aspect = w / h;
     const k = avanceCenital;
+    if (municipio) scene.fog.density = .16 / (cfg.ancho * Math.pow(municipio.ancho / cfg.ancho, avanceMunicipal));
     const d = distanciaBase(aspect) / aumentoActual();
     const elevation = Math.min(maxHeight * 0.16, anchoVisible * 0.035);
     const dx = d * Math.sin(yaw) * Math.cos(pitch), dz = d * Math.cos(yaw) * Math.cos(pitch);
@@ -4645,6 +4650,7 @@ async function iniciar() {
   function situar(p) {
     libre = false;
     avanceCenital = p.cenital || 0;
+    avanceMunicipal = p.municipal || 0;
     yaw = radians(p.azimut);
     pitch = radians(p.elevacion);
     zoom = p.aumento;
@@ -4680,12 +4686,18 @@ async function iniciar() {
   function posePelicula(t, inicio) {
     const p = poseRecorrido(Math.min(t, 1), inicio);
     if (t <= 1 || !segundosCierre) return p;
-    const k = smooth(clamp(t - 1, 0, 1));
+    const tiempo = (t - 1) * segundosCierre;
+    const k = smooth(clamp(tiempo / (municipio?.primerCierre || segundosCierre), 0, 1));
+    const m = municipio ? smooth(clamp((tiempo - municipio.primerCierre - municipio.pausa) / municipio.movimiento, 0, 1)) : 0;
+    // Desplazar el centro en proporción a los metros revelados para mantener el barrio a la vista.
+    const razon = municipio ? municipio.ancho / cfg.mapaCenital.ancho : 1;
+    const pan = razon > 1 ? Math.expm1(m * Math.log(razon)) / (razon - 1) : m;
     const giroAlNorte = ((540 - p.azimut) % 360) - 180;
     return {
       azimut: p.azimut + giroAlNorte * k, elevacion: p.elevacion + (90 - p.elevacion) * k,
-      este: p.este * (1 - k), norte: p.norte * (1 - k),
-      aumento: p.aumento, cenital: k,
+      este: p.este * (1 - k) + (municipio?.este || 0) * pan / cfg.ancho,
+      norte: p.norte * (1 - k) + (municipio?.norte || 0) * pan / cfg.ancho,
+      aumento: p.aumento, cenital: k, municipal: m,
     };
   }
   function tiempoPelicula(segundos, duracionRecorrido) {
@@ -4712,7 +4724,8 @@ async function iniciar() {
       curva.height = Math.max(1, Math.round(curva.clientHeight * pr));
       el('rango-curva').textContent = cfg.ejeAcumulado.map((n) => fmt.format(n)).join(' – ');
     }
-    if (segundosCierre) espacioCenital = medirEspacioCenital(w, h);
+    if (segundosCierre) espacioCenital = medirEspacioCenital(w, h, cfg.mapaCenital);
+    if (municipio) espacioMunicipal = medirEspacioCenital(w, h, municipio);
     chart();
     render();
   }
@@ -4749,6 +4762,7 @@ async function iniciar() {
     if (!editor && espacioCenital && !libre) {
       zoom = aumentoActual();
       avanceCenital = 0;
+      avanceMunicipal = 0;
       libre = true;
     }
   }

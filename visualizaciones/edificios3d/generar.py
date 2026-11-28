@@ -7,6 +7,7 @@ from dataclasses import asdict, dataclass, replace
 from pathlib import Path
 
 from atlas.paletas import obtener_paleta
+from atlas.camara import AMPLIACION_CENITAL, PAUSA_MUNICIPAL, SEGUNDOS_CENITAL, ZOOM_MUNICIPAL
 from atlas.formato import dimensiones
 from atlas.exportacion import ObservadorVideo, guardar_edicion, pasos_animados, secuencia
 from atlas.idiomas import traductor
@@ -17,6 +18,7 @@ from visualizaciones.edificios.catalogo import Descarga, adquirir
 from visualizaciones.edificios.edificios import Inventario, cargar
 from visualizaciones.edificios.fuentes import DGC, GIPUZKOA
 from visualizaciones.edificios.generar import Opciones, periodo, validar
+from visualizaciones.edificios.municipal import vistas_municipales
 from visualizaciones.edificios.mapa import (
     ETIQUETAS,
     Vista,
@@ -31,8 +33,6 @@ from .visor import guardar_visor
 
 # La ficha conserva esta clave para reconocer también las ediciones anteriores.
 REVISION_COLOR = 4
-# El plano de cierre muestra un 60 % más en cada eje alrededor de la zona de detalle.
-AMPLIACION_CENITAL = 1.6
 
 
 def vista_cenital(inv: Inventario, centro: tuple[float, float] | None, ancho_km: float,
@@ -54,6 +54,7 @@ class Preparacion:
     edificios_entorno: int
     seleccion: Vista
     terreno: Terreno | None
+    limite_municipal: dict | None
 
     def visor(self, carpeta, op, camara):
         guardar_visor(
@@ -71,6 +72,7 @@ class Preparacion:
             op.acumulativo,
             obtener_paleta(op.paleta),
             terreno=self.terreno,
+            seleccion=self.seleccion,
         )
 
 
@@ -84,23 +86,35 @@ def preparar(op, cache, progreso=logging.info, preparado=None, *, camara: Camara
     seleccion = encuadrar(inv, op.centro, op.ancho_km,
                           permitir_vacia=camara.cierre_cenital and op.ancho_km is not None)
     vista = seleccion
-    if camara.cierre_cenital and op.ancho_km:
+    limite_municipal = None
+    radio = 0
+    if camara.cierre_municipal:
+        seleccion, vista, limite_municipal = vistas_municipales(datos, seleccion, cache)
+        x0, y0, x1, y1 = seleccion.limites
+        cx, cy = (x0+x1)/2, (y0+y1)/2
+        a, b, c, d = vista.limites
+        radio = 1.25 * max(cx-a, c-cx, cy-b, d-cy)
+    elif camara.cierre_cenital and op.ancho_km:
         vista = vista_cenital(inv, op.centro, op.ancho_km)
     inicio, fin = periodo(vista, op, datos.edicion)
     if op.mapa_base != "clasico":
         progreso(tr("Cargando la hidrografía del encuadre…"))
-    vista.fondo = cargar_fondo(seleccion, op.mapa_base, cache, perspectiva=True)
+    vista.fondo = cargar_fondo(seleccion, op.mapa_base, cache, perspectiva=True, radio_minimo=radio)
     terreno = None
     if con_terreno:
         progreso(tr("Preparando el relieve del terreno…"))
-        terreno = cargar_terreno(seleccion.limites, inv.epsg, cache)
+        terreno = cargar_terreno(seleccion.limites, inv.epsg, cache, ancho_minimo=2*radio)
         nivelar_mar(terreno, cache)
     ids = set(vista.ids[vista.anios <= fin])
     progreso(tr("Preparando alturas, cubiertas y fachadas…"))
     # El entorno da continuidad a la perspectiva durante el recorrido.
     margen = 4 if camara.cierre_cenital else 1.8
-    entorno = (encuadrar(inv, op.centro, margen * op.ancho_km, huellas_completas=camara.cierre_cenital)
-               if op.ancho_km else vista)
+    if camara.cierre_municipal:
+        # Todas las huellas municipales, expresadas respecto al centro de la cámara inicial.
+        entorno = replace(vista, limites=seleccion.limites)
+    else:
+        entorno = (encuadrar(inv, op.centro, margen * op.ancho_km, huellas_completas=camara.cierre_cenital)
+                   if op.ancho_km else vista)
     huellas = {
         i: g
         for i, g, a in zip(entorno.ids, entorno.geometria, entorno.anios)
@@ -128,6 +142,7 @@ def preparar(op, cache, progreso=logging.info, preparado=None, *, camara: Camara
         len(huellas) - len(ids),
         seleccion,
         terreno,
+        limite_municipal,
     )
 
 
@@ -201,6 +216,8 @@ def generar(
             "El contador, el histograma y la curva se refieren al mapa cenital final durante toda la cronología. Cada edificio fechado del municipio cuya huella ocupa superficie en ese mapa cuenta una vez."
             if camara.cierre_cenital else "El color indica el año de construcción. Los gráficos cuentan los edificios del encuadre elegido. La escena incluye también los edificios fechados del entorno. La iluminación y las fachadas son ilustrativas."
         )
+        if camara.cierre_municipal:
+            detalle = tr("Los gráficos cuentan los edificios fechados del municipio completo durante toda la cronología.")
         meta = {
             "motor": "Three.js r180 · WebGL 2",
             "revision_color": REVISION_COLOR,
@@ -258,6 +275,10 @@ def generar(
         }
         if camara.cierre_cenital:
             meta["proyeccion_cierre"] = "ortografica"
+        if camara.cierre_municipal:
+            meta.update(ambito_recuento="municipio_completo", limite_municipal=prep.limite_municipal,
+                        segundos_cierre_cenital=SEGUNDOS_CENITAL, pausa_entre_cierres_s=PAUSA_MUNICIPAL,
+                        segundos_zoom_municipal=ZOOM_MUNICIPAL)
         if prep.terreno is not None:
             meta["terreno"] = prep.terreno.ficha()
         if op.acumulativo:
@@ -277,6 +298,8 @@ def generar(
             caption += f"{tr('Hidrografía actual')} · {CREDITO} · https://www.openstreetmap.org/copyright\n"
         if con_terreno:
             caption += f"{tr('Relieve del terreno')} · Mapzen Terrain Tiles · {ATRIBUCION}\n"
+        if prep.limite_municipal and prep.limite_municipal.get("url"):
+            caption += f"{prep.limite_municipal['fuente']} · {prep.limite_municipal['url']}\n"
         (carpeta / "publicacion.txt").write_text(caption, encoding="utf-8")
 
     return guardar_edicion(salida, escribir)

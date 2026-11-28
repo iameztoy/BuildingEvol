@@ -1,8 +1,8 @@
-// El recuadro de la cámara se expresa en fracciones del área cuyos edificios se cuentan.
+// La posición inicial se expresa en fracciones del mapa de partida.
 function crearEditorPlano() {
   const dialogo = el('editor-plano'), mapa = el('mira-plano'), imagen = el('imagen-plano'), marco = el('marco-plano');
   const clave = () => JSON.stringify([el('ciudad').value.trim(), selectorZona.valor()]);
-  let guardada, zonaGuardada, seleccion, inicial, animacion, version = 0;
+  let guardada, zonaGuardada, seleccion, inicial, animacion, mapaLocal, municipal, mostrandoMunicipio, version = 0;
   const inicio = () => zonaGuardada === clave() ? guardada : null;
   function consultarRecorrido(conMapa) {
     return consultar('/api/edificios/recorrido', {method:'POST', headers:{'Content-Type':'application/json'},
@@ -16,6 +16,8 @@ function crearEditorPlano() {
     imagen.style.top = -100*y/(inf-y) + '%';
   }
   function dibujarInicio() {
+    if (mostrandoMunicipio) imagen.src = mapaLocal;
+    mostrandoMunicipio = false;
     encuadrar([0,0,1,1]);
     const zoom = Number(el('zoom-plano').value), lado = 1/zoom;
     const x = seleccion?.x ?? (inicial[0]+inicial[2])/2, y = seleccion?.y ?? (inicial[1]+inicial[3])/2;
@@ -59,9 +61,20 @@ function crearEditorPlano() {
       const comienzo = performance.now();
       function paso(ahora) {
         const s = (ahora-comienzo)/1000, cierre = s > 3.2 && segundosCierre > 0;
-        const t = Math.min(1,cierre ? (s-3.2)/segundosCierre : s/3.2), k = t*t*(3-2*t);
+        const t = Math.min(1,cierre ? (s-3.2)/(municipal?.primerCierre || segundosCierre) : s/3.2), k = t*t*(3-2*t);
         const desde = cierre ? b : a, hasta = cierre ? [0,0,1,1] : b;
         encuadrar(desde.map((u,i)=>(1-k)*u+k*hasta[i]));
+        if (municipal && s > 3.2 + municipal.primerCierre + municipal.pausa) {
+          const t2 = Math.min(1, (s-3.2-municipal.primerCierre-municipal.pausa)/municipal.movimiento);
+          const k2 = t2*t2*(3-2*t2), [x,y,r,b] = municipal.barrio;
+          const lado = (r-x)**(1-k2), pan = (lado-(r-x))/(1-(r-x));
+          const cx = (1-pan)*(x+r)/2 + pan/2, cy = (1-pan)*(y+b)/2 + pan/2;
+          if (!mostrandoMunicipio) {
+            imagen.src = municipal.imagen;
+            mostrandoMunicipio = true;
+          }
+          encuadrar([cx-lado/2,cy-lado/2,cx+lado/2,cy+lado/2]);
+        }
         if (s < 3.2+segundosCierre) animacion = requestAnimationFrame(paso);
       }
       animacion = requestAnimationFrame(paso);
@@ -86,7 +99,8 @@ function crearEditorPlano() {
       const r = await consultarRecorrido(true);
       if (token !== version || !dialogo.open) return;
       inicial = r.extremos[0];
-      imagen.src = r.imagen;
+      imagen.src = mapaLocal = r.imagen;
+      municipal = r.municipal;
       el('zoom-plano').value = seleccion?.aumento ?? 1/(inicial[2]-inicial[0]);
       dibujarInicio();
       el('estado-plano').textContent = '';

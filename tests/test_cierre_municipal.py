@@ -1,0 +1,161 @@
+"""La misma serie municipal en 2D/3D y dos planos cenitales con una pausa real."""
+
+import json
+import unittest
+from pathlib import Path
+from tempfile import TemporaryDirectory
+from unittest.mock import patch
+
+import numpy as np
+from playwright.sync_api import sync_playwright
+from pyproj import Transformer
+from shapely import box
+
+from atlas.camara import Camara, CamaraPlana, leer_camara
+from visualizaciones.edificios.catalogo import Descarga, Municipio
+from visualizaciones.edificios.edificios import Inventario
+from visualizaciones.edificios.generar import Opciones, generar
+from visualizaciones.edificios.mapa import encuadrar
+from visualizaciones.edificios.municipal import vistas_municipales
+from visualizaciones.edificios3d.alturas import Volumenes
+from visualizaciones.edificios3d.generar import preparar
+from visualizaciones.edificios3d.lamina import chrome_local
+
+
+class DobleCierre(unittest.TestCase):
+    def setUp(self):
+        lonlat = (-2.93, 43.26)
+        x, y = Transformer.from_crs(4326, 25830, always_xy=True).transform(*lonlat)
+        inventario = Inventario(
+            np.array(["sin_año", "barrio", "sur", "norte", "futuro"]),
+            np.array([0, 1880, 1930, 2000, 2026]),
+            np.array(
+                [
+                    box(x + i, y + i, x + i + 8, y + i + 9)
+                    for i in (150, 0, -200, 600, 220)
+                ]
+            ),
+            25830,
+            {},
+        )
+        datos = Descarga(
+            Municipio("12345", "Prueba", "", ""), "", "2026", Path("."), "", ""
+        )
+        self.fuente = datos, inventario
+        self.op = Opciones(
+            "Prueba",
+            1900,
+            2025,
+            centro=lonlat,
+            ancho_km=0.1,
+            acumulativo=True,
+            idioma="en",
+            mapa_base="clasico",
+        )
+        self.camara = Camara(cierre_cenital=True, cierre_municipal=True)
+        self.oficial = {
+            "fuente": "CartoCiudad · IGN",
+            "bbox_m": (x - 300, y - 260, x + 900, y + 1100),
+        }
+        mock = patch(
+            "visualizaciones.edificios.municipal._limite_oficial",
+            return_value=self.oficial,
+        )
+        self.addCleanup(mock.stop)
+        mock.start()
+        volumenes = patch(
+            "visualizaciones.edificios3d.generar.leer_volumenes",
+            return_value=Volumenes(),
+        )
+        self.addCleanup(volumenes.stop)
+        volumenes.start()
+
+    def test_series_iguales_y_huellas_remotas(self):
+        with (
+            TemporaryDirectory() as tmp,
+            patch("visualizaciones.edificios.generar.exportar_video"),
+        ):
+            raiz = Path(tmp)
+            p = preparar(self.op, raiz, preparado=self.fuente, camara=self.camara)
+            salida = generar(
+                self.op,
+                raiz / "salida",
+                raiz,
+                preparado=self.fuente,
+                camara=CamaraPlana(cierre_cenital=True, cierre_municipal=True),
+            )
+            meta = json.loads((salida / "datos.json").read_text())
+            self.assertEqual(p.seleccion.ids.tolist(), ["barrio"])
+            self.assertEqual(p.vista.ids.tolist(), ["barrio", "sur", "norte", "futuro"])
+            self.assertEqual(set(p.escena.anios), {1880, 1930, 2000})
+            self.assertEqual(tuple(meta["bbox_m"]), p.vista.limites)
+            self.assertEqual(meta["recuento_al_inicio"], 1)
+            self.assertEqual(meta["recuento_al_final"], 3)
+            self.assertEqual(meta["encuadre_sin_anio"], 1)
+            self.assertEqual(meta["acumulado_por_anio"]["1930"], 2)
+            self.assertEqual(meta["ambito_recuento"], "municipio_completo")
+            self.assertTrue(box(*p.vista.limites).covers(box(*self.oficial["bbox_m"])))
+
+    def test_cierres_anteriores_y_validacion(self):
+        for plano in (True, False):
+            self.assertEqual(leer_camara({}, plana=plano).segundos_cierre, 0)
+            self.assertEqual(
+                leer_camara({"cierre_cenital": True}, plana=plano).segundos_cierre, 4
+            )
+            for v in (True, "false", 1):
+                with self.assertRaises(ValueError):
+                    leer_camara({"cierre_municipal": v}, plana=plano)
+        self.assertEqual(self.camara.segundos_cierre, 8)
+
+    def test_municipio_sin_limite_oficial_y_sin_barrio_elegido(self):
+        datos, inv = self.fuente
+        original = encuadrar(inv, None, None)
+        with patch(
+            "visualizaciones.edificios.municipal._limite_oficial", return_value=None
+        ):
+            barrio, ciudad, fuente = vistas_municipales(datos, original, Path("."))
+        self.assertEqual(fuente["fuente"], "inventario_municipal")
+        np.testing.assert_allclose(ciudad.limites, original.limites)
+        self.assertEqual(ciudad.ids.tolist(), original.ids.tolist())
+        self.assertTrue(box(*ciudad.limites).contains(box(*barrio.limites)))
+
+    @unittest.skipUnless(
+        chrome_local(), "Chromium necesario para verificar el encuadre WebGL"
+    )
+    def test_pausa_y_aperturas_descentradas(self):
+        with TemporaryDirectory() as tmp, sync_playwright() as pw:
+            raiz = Path(tmp)
+            p = preparar(self.op, raiz, preparado=self.fuente, camara=self.camara)
+            p.visor(raiz, self.op, self.camara)
+            browser = pw.chromium.launch(
+                executable_path=chrome_local(),
+                chromium_sandbox=True,
+                args=["--enable-unsafe-swiftshader"],
+            )
+            for w, h in ((1080, 1920), (1920, 1080)):
+                pag = browser.new_page(viewport={"width": w, "height": h}, offline=True)
+                pag.goto((raiz / "escena.html").as_uri() + "#export")
+                pag.wait_for_function("() => !!window.atlasFilm")
+                muestras = pag.evaluate("""() => {
+                  const proto=AtlasThree.PerspectiveCamera.prototype, update=proto.updateProjectionMatrix;
+                  let cam;
+                  proto.updateProjectionMatrix=function(){update.call(this);cam=this;};
+                  return [0,4,4.25,4.5,4.51,6,8].map(s=>{
+                    atlasFilm(1+s/8);
+                    const mapa=s===8?cfg.mapaMunicipal:cfg.mapaCenital;
+                    const [t,r,b,l]=document.querySelector('#mapa').style.clipPath.match(/[-.\\d]+%/g)?.map(parseFloat) || [];
+                    const corner=cam.position.clone().set((mapa.este||0)+mapa.ancho/2,17,-(mapa.norte||0)-mapa.alto/2).project(cam);
+                    return {pos:cam.position.toArray(), matrix:cam.projectionMatrix.toArray(),
+                      error:Math.max(Math.abs((1+corner.x)/2-(1-r/100)),Math.abs((1-corner.y)/2-t/100)),
+                      n:document.querySelector('#cantidad').textContent};
+                  });
+                }""")
+                for i in (2, 3):
+                    self.assertEqual(muestras[1], muestras[i])
+                self.assertLess(muestras[1]["error"], 1e-5)
+                self.assertLess(muestras[-1]["error"], 1e-5)
+                self.assertGreater(muestras[-1]["pos"][1], muestras[5]["pos"][1])
+                self.assertGreater(muestras[5]["pos"][1], muestras[4]["pos"][1])
+                self.assertTrue(all(v["n"] == "3" for v in muestras))
+                pag.close()
+            browser.close()

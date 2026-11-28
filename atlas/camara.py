@@ -6,6 +6,9 @@ ZOOMS = ("acercar", "alejar", "fijo")
 BARRIDOS = ("oeste-este", "este-oeste", "fijo")
 TRAYECTORIAS = ("recorrido", "orbita-derecha", "orbita-izquierda", "fija")
 SEGUNDOS_CENITAL = 4
+AMPLIACION_CENITAL = 1.6
+PAUSA_MUNICIPAL = 0.5
+ZOOM_MUNICIPAL = 3.5
 
 
 @dataclass(frozen=True)
@@ -38,14 +41,19 @@ class Camara:
     trayectoria: str = "recorrido"
     inicio: Posicion | None = None
     cierre_cenital: bool = False
+    cierre_municipal: bool = False
 
     @property
     def segundos_cierre(self) -> int:
+        if self.cierre_municipal:
+            return SEGUNDOS_CENITAL + int(PAUSA_MUNICIPAL + ZOOM_MUNICIPAL)
         return SEGUNDOS_CENITAL if self.cierre_cenital else 0
 
     def __post_init__(self):
         if type(self.cierre_cenital) is not bool:
             raise ValueError("La opción de cierre cenital debe ser verdadera o falsa.")
+        if type(self.cierre_municipal) is not bool or (self.cierre_municipal and not self.cierre_cenital):
+            raise ValueError("Activa el primer alejamiento para añadir el cierre municipal.")
         if (
             self.zoom not in ZOOMS
             or self.barrido not in BARRIDOS
@@ -107,6 +115,7 @@ def leer_camara(valores, *, plana=False):
         "trayectoria",
         "inicio",
         "cierre_cenital",
+        "cierre_municipal",
     }:
         raise ValueError("Elige un zoom y un desplazamiento válidos para la cámara.")
     campos = dict(valores)

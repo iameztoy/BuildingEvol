@@ -11,6 +11,7 @@ from dataclasses import asdict
 import numpy as np
 
 from atlas.paletas import ATLAS, Paleta
+from atlas.camara import AMPLIACION_CENITAL, PAUSA_MUNICIPAL, SEGUNDOS_CENITAL, ZOOM_MUNICIPAL
 from atlas.estilo import FONT_DIR
 from atlas.terreno import CREDITOS, Terreno
 from visualizaciones.edificios.cartografia import CREDITO, colores_base
@@ -40,7 +41,7 @@ def guardar_visor(
     camara,
     acumulativo=False,
     paleta: Paleta = ATLAS,
-    *, terreno: Terreno | None = None,
+    *, terreno: Terreno | None = None, seleccion=None,
 ):
     # Las coordenadas ya están en metros locales; el formato es little-endian.
     paquete = np.asarray(escena.vertices, dtype="<f4")
@@ -61,6 +62,7 @@ def guardar_visor(
             "Total acumulado",
             "Edificios del encuadre",
             "Edificios del plano final",
+            "Edificios del municipio",
             "AÑO DE CONSTRUCCIÓN",
             "Periodo",
             "parcial",
@@ -92,6 +94,16 @@ def guardar_visor(
     if camara.cierre_cenital:
         x0, y0, x1, y1 = vista.limites
         config["mapaCenital"] = {"ancho": x1 - x0, "alto": y1 - y0}
+    if camara.cierre_municipal:
+        a, b, c, d = seleccion.limites
+        config["detalle"] = seleccion.detalle
+        config["centro"] = seleccion.centro_geo
+        config["mapaMunicipal"] = {
+            **config["mapaCenital"], "este": (x0+x1-a-c)/2, "norte": (y0+y1-b-d)/2,
+            "primerCierre": SEGUNDOS_CENITAL, "pausa": PAUSA_MUNICIPAL, "movimiento": ZOOM_MUNICIPAL,
+        }
+        factor = min(AMPLIACION_CENITAL, .85 * (x1-x0) / (c-a))
+        config["mapaCenital"] = {"ancho": (c-a)*factor, "alto": (d-b)*factor}
     if terreno is not None:
         config["terreno"] = terreno.visor()
         config["terreno"]["etiqueta"] = tr("Relieve del terreno")
@@ -129,7 +141,8 @@ def empaquetar(carpeta, config, malla, nombre, credito, edicion, tr, metodo):
         "TITULO": html.escape(nombre),
         "MARCA": html.escape(tr("ATLAS URBANO")),
         "ARQUITECTURA": html.escape(tr("Arquitectura en 3D")),
-        "AMBITO": html.escape(tr("Recuentos del municipio en la vista cenital final") if config.get("mapaCenital")
+        "AMBITO": html.escape(tr("Recuentos del municipio completo") if config.get("mapaMunicipal")
+                              else tr("Recuentos del municipio en la vista cenital final") if config.get("mapaCenital")
                               else nota_recuentos(config["detalle"], config["idioma"])),
         "METODO": html.escape(metodo),
         "CREDITO": html.escape(credito),

@@ -7,13 +7,13 @@ from collections import Counter
 from dataclasses import asdict, dataclass
 from pathlib import Path
 from collections.abc import Callable
-from PIL import ImageDraw
+from PIL import Image, ImageDraw
 from pyproj import Transformer
 
 from atlas.paletas import ATLAS, PREDETERMINADA, Paleta, obtener_paleta
 from atlas.formato import dimensiones, en_columnas
 from atlas.idiomas import traductor, validar_idioma
-from atlas.camara import CamaraPlana
+from atlas.camara import CamaraPlana, PAUSA_MUNICIPAL, SEGUNDOS_CENITAL, ZOOM_MUNICIPAL
 from atlas.exportacion import FPS, ObservadorVideo, guardar_edicion, pasos_animados, secuencia, validar_fps
 import numpy as np
 
@@ -21,6 +21,7 @@ from .cartografia import BASE_INICIAL, CREDITO, cargar_fondo, validar_base
 from .catalogo import Descarga, adquirir, clave
 from .fuentes import DGC, GIPUZKOA, Fuente
 from .edificios import Inventario, cargar
+from .municipal import rectangulo_relativo, vistas_municipales
 from .mapa import ETIQUETAS, MAP_Y, MAP_H, Lamina, Plano, Vista, anio_parcial, cifra, encuadrar, pie_mapa, serie_acumulada
 
 
@@ -77,37 +78,67 @@ def periodo(vista: Vista, op: Opciones, edicion: str) -> tuple[int, int]:
 
 def exportar_video(destino: Path, vista: Vista, nombre: str, edicion: str, inicio: int, fin: int, segundos: int, fps: int = FPS, origen: Fuente = DGC,
                    acumulados: list[int] | None = None, idioma: str = "es", orientacion: str = "vertical", paleta: Paleta = ATLAS,
-                   al_avanzar: ObservadorVideo | None = None, camara: CamaraPlana = CamaraPlana()) -> None:
+                   al_avanzar: ObservadorVideo | None = None, camara: CamaraPlana = CamaraPlana(),
+                   seleccion: Vista | None = None) -> None:
     lamina = Lamina(vista, nombre, edicion, inicio, fin, origen, acumulados, idioma, paleta)
     inicial, final = camara.extremos()
     completa = (0, 0, 1, 1)
-    x0, y0, x1, y1 = vista.limites
     geograficas = Transformer.from_crs(vista.inventario.epsg, 4326, always_xy=True)
 
-    def componer(plano, anio, ventana, portada=False):
-        imagen = lamina.componer(plano.avanzar(anio, ventana), anio, portada=portada)
-        if ventana != completa:
+    def componer(plano, anio, ventana, portada=False, mapa=None):
+        imagen = lamina.componer(plano.avanzar(anio, ventana) if mapa is None else mapa, anio, portada=portada)
+        if ventana != completa or plano.vista is not vista:
+            x0, y0, x1, y1 = plano.vista.limites
             izq, sup, der, inf = ventana
             centro = geograficas.transform(x0 + (izq + der)/2*(x1-x0), y1 - (sup + inf)/2*(y1-y0))
-            pie_mapa(ImageDraw.Draw(imagen), vista, paleta, idioma, 1 / (der - izq), centro)
+            pie_mapa(ImageDraw.Draw(imagen), plano.vista, paleta, idioma, 1 / (der - izq), centro)
         if orientacion == "horizontal":
             return en_columnas(imagen, MAP_Y, MAP_Y + MAP_H + 71, fondo_principal=paleta.fondo_mapa)
         return imagen
 
-    portada = componer(Plano(vista, paleta), fin, completa if camara.cierre_cenital else final, portada=True)
-    plano = Plano(vista, paleta)
+    general = Plano(vista, paleta)
+    portada = componer(general, fin, completa if camara.cierre_cenital else final, portada=True)
+    plano = Plano(seleccion if seleccion is not None else vista, paleta)
     if not camara.animada:
         secuencia(destino, portada, lambda anio: componer(plano, anio, inicial), inicio, fin, segundos, fps=fps, al_avanzar=al_avanzar)
         return
     pasos = pasos_animados(segundos, fps)
     cierre = camara.segundos_cierre * fps
+    if seleccion is not None:
+        barrio = rectangulo_relativo(seleccion.limites, vista.limites)
+        detalle_final = None
+
+    def segundo_zoom(t):
+        nonlocal detalle_final
+        k = t*t*(3-2*t)
+        inicial = barrio[2]-barrio[0]
+        lado = inicial ** (1-k)
+        pan = (lado-inicial)/(1-inicial)
+        cx = (1-pan)*(barrio[0]+barrio[2])/2 + pan/2
+        cy = (1-pan)*(barrio[1]+barrio[3])/2 + pan/2
+        ventana = (cx-lado/2, cy-lado/2, cx+lado/2, cy+lado/2)
+        mapa = general.avanzar(fin, ventana)
+        # Conservar el detalle del barrio mientras entra la cartografía de menor escala.
+        caja = (
+            round((barrio[0]-ventana[0])/lado*mapa.width), round((barrio[1]-ventana[1])/lado*mapa.height),
+            round((barrio[2]-ventana[0])/lado*mapa.width), round((barrio[3]-ventana[1])/lado*mapa.height))
+        a, b, c, d = caja
+        if c>a and d>b and k<1:
+            if detalle_final is None:
+                detalle_final = plano.avanzar(fin)
+            parche = detalle_final.resize((c-a, d-b), Image.Resampling.LANCZOS)
+            mapa.paste(Image.blend(mapa.crop(caja), parche, 1-k), (a,b))
+        return componer(general, fin, ventana, mapa=mapa)
 
     def fotograma(i):
         if i < pasos:
             t, a, b = i / (pasos - 1), inicial, final
             anio = inicio + (fin - inicio) * i // (pasos - 1)
         else:
-            t, a, b = (i - pasos + 1) / cierre, final, completa
+            tiempo = (i - pasos + 1) / fps
+            if seleccion is not None and tiempo > SEGUNDOS_CENITAL + PAUSA_MUNICIPAL:
+                return segundo_zoom(min(1, (tiempo-SEGUNDOS_CENITAL-PAUSA_MUNICIPAL)/ZOOM_MUNICIPAL))
+            t, a, b = min(1, tiempo / SEGUNDOS_CENITAL), final, completa
             anio = fin
         k = t * t * (3 - 2 * t)
         ventana = tuple((1-k)*u + k*v for u, v in zip(a, b))
@@ -132,7 +163,11 @@ def generar(op: Opciones, salida: Path | None = None, cache: Path = Path(".atlas
         nombre = op.ciudad.strip()
     progreso(tr("Leyendo las huellas y comprobando los años de construcción…"))
     inv = preparado[1] if preparado else cargar(datos)
-    vista = encuadrar(inv, op.centro, op.ancho_km)
+    vista = encuadrar(inv, op.centro, op.ancho_km, permitir_vacia=camara.cierre_municipal)
+    seleccion = None
+    if camara.cierre_municipal:
+        seleccion, vista, limite_municipal = vistas_municipales(datos, vista, cache)
+        seleccion.fondo = cargar_fondo(seleccion, op.mapa_base, cache)
     inicio, fin = periodo(vista, op, datos.edicion)
     if op.mapa_base != "clasico":
         progreso(tr("Cargando la hidrografía del encuadre…"))
@@ -145,7 +180,7 @@ def generar(op: Opciones, salida: Path | None = None, cache: Path = Path(".atlas
     salida = salida or directorio_base / f"{clave(nombre)}-{datos.municipio.codigo}"
     def escribir(carpeta: Path) -> None:
         progreso(tr("Dibujando los edificios y codificando el vídeo…"))
-        exportar_video(carpeta, vista, nombre, datos.edicion, inicio, fin, op.segundos, fps=op.fps, origen=origen, acumulados=totales, idioma=op.idioma, orientacion=op.orientacion, paleta=paleta, al_avanzar=al_avanzar, camara=camara)
+        exportar_video(carpeta, vista, nombre, datos.edicion, inicio, fin, op.segundos, fps=op.fps, origen=origen, acumulados=totales, idioma=op.idioma, orientacion=op.orientacion, paleta=paleta, al_avanzar=al_avanzar, camara=camara, seleccion=seleccion)
         anual = {str(a): n for a, n in sorted(Counter(map(int, vista.anios)).items())}
         meta = {
             "nombre": nombre, "idioma": op.idioma,
@@ -167,6 +202,10 @@ def generar(op: Opciones, salida: Path | None = None, cache: Path = Path(".atlas
             "paleta": op.paleta, "leyenda": dict(zip(map(tr, ETIQUETAS), paleta.epocas)),
         }
         nota_curva = ""
+        if seleccion is not None:
+            meta.update(ambito_recuento="municipio_completo", bbox_seleccion_m=seleccion.limites, limite_municipal=limite_municipal,
+                        segundos_cierre_cenital=SEGUNDOS_CENITAL, pausa_entre_cierres_s=PAUSA_MUNICIPAL,
+                        segundos_zoom_municipal=ZOOM_MUNICIPAL)
         if totales is not None:
             meta["acumulado_por_anio"] = dict(zip(range(inicio, fin + 1), totales))
             meta["recuento_anterior_al_periodo"] = int(vista.anios.searchsorted(inicio))
@@ -187,5 +226,7 @@ def generar(op: Opciones, salida: Path | None = None, cache: Path = Path(".atlas
         caption = f"{introduccion}\n\n{lectura}\n\n{nota_curva}{tr(origen.fecha)}. {cobertura}\n\n{credito}\n{origen.catalogo}\n"
         if vista.fondo:
             caption += f"{tr('Hidrografía actual')} · {CREDITO} · https://www.openstreetmap.org/copyright\n"
+        if seleccion is not None and limite_municipal.get("url"):
+            caption += f"{limite_municipal['fuente']} · {limite_municipal['url']}\n"
         (carpeta / "publicacion.txt").write_text(caption, encoding="utf-8")
     return guardar_edicion(salida, escribir)

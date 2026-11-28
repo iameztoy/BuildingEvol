@@ -103,6 +103,7 @@ class Aplicacion:
             "revisionColor": meta.get("revision_color"),
             "terreno": bool(meta.get("terreno")),
             "cierreCenital": (meta.get("camara") or {}).get("cierre_cenital", False),
+            "cierreMunicipal": (meta.get("camara") or {}).get("cierre_municipal", False),
             "acumulativo": (meta.get("opciones") or {}).get("acumulativo", False),
             "anchoKm": (meta.get("opciones") or {}).get("ancho_km"),
             "anchoCenitalKm": ((meta["bbox_m"][2] - meta["bbox_m"][0]) / 1000
