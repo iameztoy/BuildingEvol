@@ -4,9 +4,19 @@ const selectorZona = crearSelectorZona();
 const catalogo = new Map();
 const ediciones = new Map();
 let activa;
+let estiloActual;
 let fpsInicial;
 let ocupado = false;
 let viendoEjemplo = true;
+
+// La primera variante conserva la clave de las ediciones guardadas antes del selector.
+function claveEdicion(app, estilo) {
+  return estilo && estilo !== app.estilos[0]?.id ? app.id + '-' + estilo : app.id;
+}
+
+function ejemploActual() {
+  return estiloActual?.ejemplo || activa.ejemplo;
+}
 
 async function consultar(url, opciones) {
   const r = await fetch(url, {cache:'no-store', ...opciones});
@@ -18,13 +28,13 @@ async function consultar(url, opciones) {
 function mostrar(edicion, ejemplo) {
   viendoEjemplo = ejemplo;
   el('fuente').href = edicion.fuente || activa.fuente;
-  el('alternar').hidden = !ediciones.has(activa.id);
-  el('alternar').textContent = ejemplo ? 'Volver a mi vídeo' : 'Ver el ejemplo de ' + activa.ejemplo.nombre;
+  el('alternar').hidden = !ediciones.has(claveEdicion(activa, estiloActual?.id));
+  el('alternar').textContent = ejemplo ? 'Volver a mi vídeo' : 'Ver el ejemplo de ' + ejemploActual().nombre;
   const v = el('video');
   v.pause();
   v.poster = edicion.base + 'portada.jpg';
   v.src = edicion.base + 'timelapse.mp4';
-  v.setAttribute('aria-label', activa.titulo + ' · ' + edicion.nombre);
+  v.setAttribute('aria-label', (estiloActual?.nombre || activa.titulo) + ' · ' + edicion.nombre);
   el('nombre').textContent = edicion.nombre;
   let periodo = edicion.desde + '–' + edicion.hasta;
   if (activa.id === 'clima') {
@@ -34,6 +44,7 @@ function mostrar(edicion, ejemplo) {
     if (edicion.mesEnCurso) periodo += ' (mes en curso)';
   }
   el('periodo').textContent = (ejemplo ? 'Ejemplo · ' : '') + periodo + ' · ' + edicion.segundos + ' s · ' + (edicion.fps ?? fpsInicial) + ' fps';
+  if (estiloActual) el('periodo').textContent += ' · ' + estiloActual.nombre;
   if (edicion.anchoKm) el('periodo').textContent += ' · Zona de ' + edicion.anchoKm.toLocaleString('es-ES', {maximumFractionDigits:2}) + ' km';
   if (edicion.acumulativo) el('periodo').textContent += ' · Con curva acumulada';
   el('archivos').replaceChildren(...edicion.archivos.map(f => {
@@ -43,19 +54,47 @@ function mostrar(edicion, ejemplo) {
   }));
 }
 
-function seleccionar(id) {
+function seleccionarEstilo(estilo) {
+  estiloActual = activa.estilos.find(e => e.id === estilo) || activa.estilos[0];
+  document.querySelectorAll('[name="estilo"]').forEach(r => r.checked = r.value === estiloActual?.id);
+  const ultima = ediciones.get(claveEdicion(activa, estiloActual?.id));
+  mostrar(ultima || ejemploActual(), !ultima);
+  const url = new URL(location.href);
+  url.searchParams.set('vista', activa.id);
+  if (estiloActual) {
+    localStorage.setItem('atlas-estilo-' + activa.id, estiloActual.id);
+    url.searchParams.set('estilo', estiloActual.id);
+  } else {
+    url.searchParams.delete('estilo');
+  }
+  history.replaceState(null, '', url);
+  el('estado').textContent = '';
+}
+
+function opcion(grupo, id, nombre, ejemplo, cambiar) {
+  const label = document.createElement('label');
+  label.className = 'opcion';
+  const radio = document.createElement('input');
+  radio.type = 'radio'; radio.name = grupo; radio.value = id;
+  radio.addEventListener('change', () => cambiar(id));
+  const mini = document.createElement('i'); mini.setAttribute('aria-hidden','true');
+  mini.style.backgroundImage = 'url(' + ejemplo.base + 'portada.jpg)';
+  label.append(radio,mini,nombre);
+  return label;
+}
+
+function seleccionar(id, estilo) {
   activa = catalogo.get(id);
   selectorZona.activar(id === 'edificios');
   el('opcion-acumulado').hidden = id !== 'edificios';
+  el('estilo-form').hidden = !activa.estilos.length;
+  el('estilos').replaceChildren(...activa.estilos.map(e => opcion('estilo', e.id, e.nombre, e.ejemplo, seleccionarEstilo)));
   document.querySelectorAll('[name="visualizacion"]').forEach(r => r.checked = r.value === id);
   el('titulo').textContent = activa.titulo;
   el('descripcion').textContent = activa.descripcion;
   el('metodo').textContent = activa.metodo;
   for (const k of ['desde','hasta']) { el(k).min = activa.anioMin; el(k).value = ''; }
-  const ultima = ediciones.get(id);
-  mostrar(ultima || activa.ejemplo, !ultima);
-  el('estado').textContent = '';
-  const url = new URL(location.href); url.searchParams.set('vista', id); history.replaceState(null,'',url);
+  seleccionarEstilo(estilo || localStorage.getItem('atlas-estilo-' + id));
 }
 
 function bloquear(valor) {
@@ -75,8 +114,9 @@ async function seguir(id) {
     await new Promise(resolve => setTimeout(resolve, 800));
   }
   if (trabajo.estado === 'error') throw new Error(trabajo.mensaje);
-  ediciones.set(activa.id, trabajo.resultado);
-  localStorage.setItem('atlas-ultima-' + activa.id, JSON.stringify(trabajo.resultado));
+  const clave = claveEdicion(activa, trabajo.resultado.estilo);
+  ediciones.set(clave, trabajo.resultado);
+  localStorage.setItem('atlas-ultima-' + clave, JSON.stringify(trabajo.resultado));
   mostrar(trabajo.resultado, false);
   el('estado').textContent = 'Vídeo listo. Guardado en salidas/' + activa.id + '/' + trabajo.resultado.carpeta + '.';
 }
@@ -84,16 +124,23 @@ async function seguir(id) {
 async function producir(pendiente) {
   bloquear(true);
   try {
-    let id = pendiente;
+    let id = pendiente?.id;
     if (!id) {
       el('estado').textContent = 'Preparando la edición…';
-      const anio = k => el(k).value === '' ? null : Number(el(k).value);
-      const data = await consultar('/api/trabajos', {method:'POST',headers:{'Content-Type':'application/json'},
-        body:JSON.stringify({visualizacion:activa.id, ciudad:el('ciudad').value, fps:Number(el('fps').value), desde:anio('desde'), hasta:anio('hasta'),
-          acumulativo:activa.id === 'edificios' && el('acumulativo').checked,
-          zona:activa.id === 'edificios' ? selectorZona.valor() : null})});
+      if (!pendiente) {
+        const anio = k => el(k).value === '' ? null : Number(el(k).value);
+        const ciudad = el('ciudad').value;
+        const estilo = estiloActual?.id;
+        const solicitud = {visualizacion:activa.id, ciudad, estilo, fps:Number(el('fps').value),
+          desde:anio('desde'), hasta:anio('hasta'), acumulativo:activa.id === 'edificios' && el('acumulativo').checked,
+          zona:activa.id === 'edificios' ? selectorZona.valor() : null};
+        pendiente = {app:activa.id, ciudad, estilo, solicitud, clave:crypto.randomUUID().replaceAll('-', '')};
+        sessionStorage.setItem('atlas-trabajo', JSON.stringify(pendiente));
+      }
+      const data = await consultar('/api/trabajos', {method:'POST',
+        headers:{'Content-Type':'application/json', 'Idempotency-Key':pendiente.clave}, body:JSON.stringify(pendiente.solicitud)});
       id = data.id;
-      sessionStorage.setItem('atlas-trabajo', JSON.stringify({id, app:activa.id, ciudad:el('ciudad').value}));
+      sessionStorage.setItem('atlas-trabajo', JSON.stringify({id, app:pendiente.app, ciudad:pendiente.ciudad, estilo:pendiente.estilo}));
     }
     await seguir(id);
   } catch (e) { el('estado').textContent = e.message; }
@@ -110,18 +157,19 @@ el('form').addEventListener('submit', e => {
 });
 
 el('alternar').addEventListener('click', () => {
-  const siguiente = viendoEjemplo ? ediciones.get(activa.id) : activa.ejemplo;
+  const siguiente = viendoEjemplo ? ediciones.get(claveEdicion(activa, estiloActual?.id)) : ejemploActual();
   if (siguiente) mostrar(siguiente, !viendoEjemplo);
 });
 
-async function restaurar(app) {
-  const clave = 'atlas-ultima-' + app.id;
+async function restaurar(app, estilo) {
+  const id = claveEdicion(app, estilo);
+  const clave = 'atlas-ultima-' + id;
   try {
     const edicion = JSON.parse(localStorage.getItem(clave));
     if (!edicion || !/^[a-z0-9][a-z0-9_-]{0,127}$/.test(edicion.carpeta)) return;
     edicion.base = '/ediciones/' + app.id + '/' + edicion.carpeta + '/';
     const r = await fetch(edicion.base + 'datos.json', {headers:{Range:'bytes=0-1'}});
-    if (r.ok) ediciones.set(app.id, edicion);
+    if (r.ok) ediciones.set(id, edicion);
     else localStorage.removeItem(clave);
   } catch { localStorage.removeItem(clave); }
 }
@@ -138,21 +186,15 @@ async function iniciar() {
   });
   for (const app of aplicaciones) {
     catalogo.set(app.id,app);
-    const label = document.createElement('label');
-    label.className = 'opcion';
-    const radio = document.createElement('input');
-    radio.type = 'radio'; radio.name = 'visualizacion'; radio.value = app.id;
-    radio.addEventListener('change', () => seleccionar(app.id));
-    const mini = document.createElement('i'); mini.setAttribute('aria-hidden','true');
-    mini.style.backgroundImage = 'url(' + app.ejemplo.base + 'portada.jpg)';
-    label.append(radio,mini,app.etiqueta);
-    el('opciones').append(label);
+    el('opciones').append(opcion('visualizacion', app.id, app.etiqueta, app.ejemplo, seleccionar));
   }
-  await Promise.all(aplicaciones.map(restaurar));
+  await Promise.all(aplicaciones.flatMap(app => app.estilos.length
+    ? app.estilos.map(e => restaurar(app, e.id)) : [restaurar(app)]));
   const pendiente = JSON.parse(sessionStorage.getItem('atlas-trabajo') || 'null');
-  const id = pendiente?.app || new URLSearchParams(location.search).get('vista');
-  seleccionar(catalogo.has(id) ? id : aplicaciones[0].id);
+  const params = new URLSearchParams(location.search);
+  const id = pendiente?.app || params.get('vista');
+  seleccionar(catalogo.has(id) ? id : aplicaciones[0].id, pendiente?.estilo || params.get('estilo'));
   bloquear(false);
-  if (pendiente) { el('ciudad').value = pendiente.ciudad; await producir(pendiente.id); }
+  if (pendiente) { el('ciudad').value = pendiente.ciudad; await producir(pendiente); }
 }
 iniciar().catch(e => el('estado').textContent = e.message);

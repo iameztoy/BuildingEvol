@@ -9,9 +9,12 @@ from statistics import fmean
 from unittest.mock import patch
 
 import requests
-from PIL import ImageColor
+from PIL import Image, ImageColor, ImageDraw
 from visualizaciones.clima.datos import Fuente, analizar, obtener
 from visualizaciones.clima.lamina import CX, CY, FONDO, LaminaClima, color
+from visualizaciones.clima.generar import validar_estilo
+from visualizaciones.clima.pulso import CALIDO, FRIO, PAPEL, LaminaPulso, banda
+from visualizaciones.registro import APLICACIONES
 
 RAIZ = Path(__file__).resolve().parents[1]
 FIN_2025 = date(2025, 12, 31)
@@ -112,6 +115,49 @@ class Climatologia(unittest.TestCase):
         self.assertEqual(color(-10), color(-3))
         self.assertEqual(color(9), color(3))
         self.assertNotEqual(color(-1), color(1))
+
+    def test_pulso_respeta_mes_y_anio_visibles(self):
+        d = fuente_estacional()
+        d["properties"]["parameter"]["T2M"]["202503"] = -999
+        a = analizar(d, 2024, None, date(2025, 3, 8))
+        lamina = LaminaPulso("Bilbao", a)
+        x1, x2 = [(a + b) // 2 for a, b in zip(lamina.columnas, lamina.columnas[1:])]
+        ene, feb, mar = [(a + b) // 2 for a, b in zip(lamina.filas[:3], lamina.filas[1:4])]
+        inicio, fin = lamina.dibujar(2024, 1), lamina.dibujar(2025)
+        vacio = ImageColor.getrgb(PAPEL)
+        self.assertEqual(inicio.getpixel((x1, ene)), color(0))
+        self.assertEqual(inicio.getpixel((x1, feb)), vacio)
+        self.assertEqual(inicio.getpixel((x2, ene)), vacio)
+        self.assertEqual(fin.getpixel((x1, feb)), color(4))
+        self.assertEqual(fin.getpixel((x2, feb)), color(0))
+        self.assertEqual(fin.getpixel((x2, mar)), vacio)
+
+    def test_banda_cambia_de_signo_en_el_cruce(self):
+        im = Image.new("RGB", (100, 100), PAPEL)
+        banda(ImageDraw.Draw(im), (10, 20), (90, 80), (10, 50), (90, 50))
+        self.assertEqual(im.getpixel((20, 40)), ImageColor.getrgb(CALIDO))
+        self.assertEqual(im.getpixel((80, 60)), ImageColor.getrgb(FRIO))
+        self.assertEqual(im.getpixel((50, 40)), ImageColor.getrgb(PAPEL))
+
+    def test_selector_y_datos_de_los_dos_ejemplos(self):
+        clima = APLICACIONES["clima"]
+        ficha = clima.ficha()
+        self.assertEqual(ficha["ejemplo"]["estilo"], "anillos")
+        self.assertEqual([e["id"] for e in ficha["estilos"]], ["anillos", "pulso"])
+        self.assertEqual(APLICACIONES["edificios"].ficha()["estilos"], [])
+        datos = []
+        for estilo in ficha["estilos"]:
+            e = estilo["ejemplo"]
+            p = clima.ejemplos[e["carpeta"]]
+            self.assertEqual(e["base"], f"/ediciones/clima/{e['carpeta']}/")
+            self.assertTrue(all((p / archivo).is_file() for archivo in e["archivos"]))
+            meta = json.loads((p / "datos.json").read_text())
+            self.assertEqual(meta["estilo"], estilo["id"])
+            datos.append([meta[k] for k in ("serie", "normales_mensuales_c", "lugar", "consulta", "hasta_mes")])
+        self.assertEqual(*datos)
+        for invalido in ("", "olas", None, {}):
+            with self.assertRaisesRegex(ValueError, "estilo"):
+                validar_estilo(invalido)
 
     def test_ejemplo_contra_la_respuesta_original(self):
         p = RAIZ / "ejemplo/clima/sevilla"

@@ -1,6 +1,7 @@
 {
   "nombre": "Sevilla",
   "visualizacion": "clima",
+  "estilo": "anillos",
   "lugar": {
     "nombre": "Sevilla",
     "provincia": "Sevilla",

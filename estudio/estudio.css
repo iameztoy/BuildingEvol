@@ -53,7 +53,9 @@ h1 { max-width: 495px; font: 400 clamp(59px, 5.4vw, 83px)/.94 Instrument, Georgi
 .intro { max-width: 430px; margin: 16px 0 23px; color: var(--suave); font-size: 20px; }
 fieldset { border: 0; margin: 0 0 26px; padding: 0; }
 legend, label { display: block; font-size: 15px; font-weight: 600; margin-bottom: 8px; }
-#opciones { display: flex; gap: 10px; flex-wrap: wrap; }
+#opciones, #estilos { display: flex; gap: 10px; flex-wrap: wrap; }
+#estilo-form { margin: 0 0 18px; }
+#estilos .opcion i { width: 40px; height: 37px; background-size: 74px auto; background-position: 50% 49%; }
 .opcion {
   display: flex;
   align-items: center;

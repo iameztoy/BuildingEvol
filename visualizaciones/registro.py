@@ -2,11 +2,11 @@
 
 import json
 from collections.abc import Callable
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from pathlib import Path
 
 from atlas.exportacion import FPS
-from .clima.generar import generar as render_clima
+from .clima.generar import ESTILO_INICIAL, ESTILOS, generar as render_clima
 from .edificios.generar import Opciones, generar as render_edificios
 from .edificios.referencia import Zona, inventario
 
@@ -29,9 +29,11 @@ def edificios(ciudad: str, desde: int | None, hasta: int | None, progreso: Progr
     )
 
 
-def clima(ciudad: str, desde: int | None, hasta: int | None, progreso: Progreso, fps: int = FPS) -> Path:
+def clima(ciudad: str, desde: int | None, hasta: int | None, progreso: Progreso, fps: int = FPS,
+          *, estilo: str = ESTILO_INICIAL) -> Path:
     return render_clima(
-        ciudad, desde, hasta, cache=CACHE / "clima", directorio_base=SALIDAS / "clima", progreso=progreso, fps=fps
+        ciudad, desde, hasta, cache=CACHE / "clima", directorio_base=SALIDAS / "clima",
+        progreso=progreso, fps=fps, estilo=estilo
     )
 
 
@@ -47,14 +49,25 @@ class Aplicacion:
     ejecutar: Callable[[str, int | None, int | None, Progreso, int], Path]
     archivos: tuple[str, ...] = ARCHIVOS
     anio_min: int = 1
+    estilos: dict[str, str] = field(default_factory=dict)
+
+    @property
+    def ejemplos(self) -> dict[str, Path]:
+        rutas = {"ejemplo": self.ejemplo}
+        for estilo in self.estilos:
+            if estilo != ESTILO_INICIAL:
+                rutas[f"ejemplo-{estilo}"] = self.ejemplo.with_name(f"{self.ejemplo.name}-{estilo}")
+        return rutas
 
     def edicion(self, carpeta: Path, es_ejemplo: bool = False) -> dict:
         meta = json.loads((carpeta / "datos.json").read_text(encoding="utf-8"))
         nombre = meta.get("nombre") or (
             meta["lugar"]["nombre"] if "lugar" in meta else meta["municipio"]["nombre"].title()
         )
+        alias = next(k for k, ruta in self.ejemplos.items() if ruta == carpeta) if es_ejemplo else carpeta.name
         return {
-            "carpeta": "ejemplo" if es_ejemplo else carpeta.name,
+            "carpeta": alias,
+            "estilo": meta.get("estilo", ESTILO_INICIAL) if self.estilos else None,
             "nombre": nombre,
             "desde": meta["desde"],
             "hasta": meta["hasta"],
@@ -66,10 +79,11 @@ class Aplicacion:
             "acumulativo": (meta.get("opciones") or {}).get("acumulativo", False),
             "anchoKm": (meta.get("opciones") or {}).get("ancho_km"),
             "fuente": meta.get("catalogo", self.fuente),
-            "base": f"/ediciones/{self.id}/{'ejemplo' if es_ejemplo else carpeta.name}/",
+            "base": f"/ediciones/{self.id}/{alias}/",
         }
 
     def ficha(self) -> dict:
+        ejemplos = [self.edicion(ruta, True) for ruta in self.ejemplos.values()]
         return {
             "id": self.id,
             "etiqueta": self.etiqueta,
@@ -78,7 +92,9 @@ class Aplicacion:
             "metodo": self.metodo,
             "fuente": self.fuente,
             "anioMin": self.anio_min,
-            "ejemplo": self.edicion(self.ejemplo, True),
+            "ejemplo": ejemplos[0],
+            "estilos": [{"id": e["estilo"], "nombre": self.estilos[e["estilo"]], "ejemplo": e}
+                        for e in ejemplos if e["estilo"]],
         }
 
 
@@ -99,13 +115,14 @@ APLICACIONES = {
             "clima",
             "Clima",
             "El calendario térmico",
-            "Recorre la temperatura mes a mes. Cada anillo añade un año a la historia climática del entorno de tu ciudad.",
-            "El periodo automático llega al último mes publicado. Cada mes se compara con su media de 1991–2020. La curva anual incluye los años con doce meses y pondera por días. MERRA-2 estima la temperatura del aire a 2 m en una celda regional de 0,5° × 0,625° localizada mediante CartoCiudad.",
+            "Recorre la historia térmica de tu municipio. Elige un estilo para ver cómo cambia la temperatura mes a mes.",
+            "Los dos estilos usan la misma serie hasta el último mes publicado y comparan cada mes con su media de 1991–2020. MERRA-2 estima la temperatura del aire a 2 m en una celda regional de 0,5° × 0,625° localizada mediante CartoCiudad.",
             "https://power.larc.nasa.gov/docs/services/api/temporal/monthly/",
             RAIZ / "ejemplo/clima/sevilla",
             clima,
             ARCHIVOS + ("fuente.json",),
             1981,
+            ESTILOS,
         ),
     )
 }

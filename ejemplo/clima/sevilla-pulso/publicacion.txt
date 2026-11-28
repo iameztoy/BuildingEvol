@@ -1,0 +1,10 @@
+¿Cómo ha cambiado la temperatura en el entorno de Sevilla?
+
+De enero de 1981 a octubre de 2026. La línea oscura sigue la temperatura mes a mes. La línea discontinua muestra la media de cada mes de 1991–2020. En la matriz, cada columna es un año y cada fila es un mes, con enero arriba. Los tonos azules indican meses más fríos que su media y los corales, más cálidos.
+
+La diferencia entre las medias de 2016–2025 y 1981–1990 fue de +0,95 °C. La anomalía de octubre de 2026 fue de +2,34 °C respecto a la media de octubre de 1991–2020.
+
+Temperatura del aire a 2 metros estimada en una celda regional de 0,5° de latitud por 0,625° de longitud. La ciudad localiza la consulta. La escala espacial limita el detalle dentro del municipio.
+
+Fuente: NASA Langley Research Center, proyecto POWER, reanálisis MERRA-2. Localización: CartoCiudad (IGN). Elaboración: Atlas urbano.
+https://power.larc.nasa.gov/docs/services/api/temporal/monthly/

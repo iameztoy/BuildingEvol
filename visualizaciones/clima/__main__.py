@@ -6,12 +6,13 @@ from pathlib import Path
 
 import requests
 from atlas.exportacion import FPS, FPS_MIN, FPS_MAX
-from .generar import generar
+from .generar import ESTILO_INICIAL, ESTILOS, generar
 
 
 def main() -> None:
     p = argparse.ArgumentParser(description=__doc__)
     p.add_argument("ciudad")
+    p.add_argument("--estilo", choices=ESTILOS, default=ESTILO_INICIAL, help="estilo de la visualización climática")
     p.add_argument("--fps", type=int, default=FPS, help=f"fotogramas por segundo ({FPS_MIN}–{FPS_MAX}, por defecto {FPS})")
     p.add_argument("--desde", type=int)
     p.add_argument("--hasta", type=int)
@@ -20,7 +21,7 @@ def main() -> None:
     a = p.parse_args()
     logging.basicConfig(format="%(message)s", level=logging.INFO)
     try:
-        print(generar(a.ciudad, a.desde, a.hasta, segundos=a.segundos, fps=a.fps, salida=a.salida))
+        print(generar(a.ciudad, a.desde, a.hasta, estilo=a.estilo, segundos=a.segundos, fps=a.fps, salida=a.salida))
     except (ValueError, RuntimeError, OSError, requests.RequestException) as exc:
         p.exit(1, f"No se pudo generar el calendario. {exc}\n")
 

@@ -1,6 +1,7 @@
 """Estudio local de Atlas urbano. Ejecutar con python estudio.py."""
 
 import argparse
+import hashlib
 import secrets
 import webbrowser
 from collections import OrderedDict
@@ -18,6 +19,7 @@ from urllib.parse import unquote, urlsplit
 import requests
 
 from atlas.exportacion import FPS, FPS_MIN, FPS_MAX, validar_fps
+from visualizaciones.clima.generar import validar_estilo
 from visualizaciones.edificios.generar import Opciones, generar
 from visualizaciones.edificios.mapa import COLORES, ETIQUETAS
 from visualizaciones.edificios.referencia import Referencia, Zona, inventario, miniatura, preparar, vista_zona
@@ -44,7 +46,7 @@ def zona_solicitada(ciudad: str, seleccion: dict) -> Zona:
 
 
 def ejecutar_trabajo(ident: str, app: Aplicacion, ciudad: str, fechas: list, fps: int,
-                     zona: Zona | None = None, acumulativo: bool = False) -> None:
+                     zona: Zona | None = None, acumulativo: bool = False, estilo: str | None = None) -> None:
     def actualizar(**campos):
         with ESTADO:
             TRABAJOS[ident].update(campos)
@@ -53,6 +55,8 @@ def ejecutar_trabajo(ident: str, app: Aplicacion, ciudad: str, fechas: list, fps
         opciones = {"zona": zona} if zona else {}
         if acumulativo:
             opciones["acumulativo"] = True
+        if estilo is not None:
+            opciones["estilo"] = estilo
         ruta = app.ejecutar(ciudad, *fechas, lambda mensaje: actualizar(mensaje=mensaje), fps, **opciones)
         actualizar(estado="listo", resultado=app.edicion(ruta))
     except Exception as exc:
@@ -89,10 +93,13 @@ class Estudio(BaseHTTPRequestHandler):
             return
         delegado = False
         cerrojo = MAPA_OCUPADO if es_mapa else OCUPADO
-        if not cerrojo.acquire(timeout=60 if es_mapa else 0):
-            mensaje = "El mapa está cargando otra vista. Vuelve a intentarlo." if es_mapa else "Ya hay una exportación en curso en este estudio."
-            self.respuesta_json(409, {"error": mensaje})
-            return
+        adquirido = False
+        if self.path != "/api/trabajos":
+            adquirido = cerrojo.acquire(timeout=60 if es_mapa else 0)
+            if not adquirido:
+                mensaje = "El mapa está cargando otra vista. Vuelve a intentarlo." if es_mapa else "Ya hay una exportación en curso en este estudio."
+                self.respuesta_json(409, {"error": mensaje})
+                return
         try:
             longitud = int(self.headers.get("Content-Length", "0"))
             if not 0 < longitud <= 2048:
@@ -138,21 +145,45 @@ class Estudio(BaseHTTPRequestHandler):
                 app_id = valores.get("visualizacion")
                 if not isinstance(app_id, str) or app_id not in APLICACIONES:
                     raise ValueError("Elige una visualización del catálogo.")
-                ident = secrets.token_hex(12)
+                estilo = None
+                if "estilo" in valores:
+                    if app_id != "clima":
+                        raise ValueError("La selección de estilo está disponible en Clima.")
+                    estilo = validar_estilo(valores["estilo"])
+                clave_peticion = self.headers.get("Idempotency-Key")
+                if clave_peticion is None:
+                    ident = secrets.token_hex(12)
+                else:
+                    if not re.fullmatch(r"[0-9a-f]{32}", clave_peticion):
+                        raise ValueError("Identificador de petición inválido.")
+                    cuerpo = json.dumps(valores, sort_keys=True)
+                    ident = hashlib.sha256((clave_peticion + cuerpo).encode()).hexdigest()[:24]
                 with ESTADO:
-                    if len(TRABAJOS) >= 32:
-                        TRABAJOS.popitem(last=False)
-                    TRABAJOS[ident] = {
-                        "id": ident,
-                        "visualizacion": app_id,
-                        "ciudad": ciudad,
-                        "estado": "activo",
-                        "mensaje": "Preparando la consulta…",
-                    }
+                    existe = ident in TRABAJOS
+                    if not existe:
+                        adquirido = cerrojo.acquire(blocking=False)
+                        if adquirido:
+                            if len(TRABAJOS) >= 32:
+                                TRABAJOS.popitem(last=False)
+                            TRABAJOS[ident] = {
+                                "id": ident, "visualizacion": app_id, "ciudad": ciudad,
+                                "estado": "activo", "mensaje": "Preparando la consulta…",
+                            }
+                if existe:
+                    self.respuesta_json(202, {"id": ident})
+                    return
+                if not adquirido:
+                    self.respuesta_json(409, {"error": "Ya hay una exportación en curso en este estudio."})
+                    return
                 hilo = threading.Thread(
-                    target=ejecutar_trabajo, args=(ident, APLICACIONES[app_id], ciudad, fechas, fps, zona, acumulativo), daemon=True
+                    target=ejecutar_trabajo, args=(ident, APLICACIONES[app_id], ciudad, fechas, fps, zona, acumulativo, estilo), daemon=True
                 )
-                hilo.start()
+                try:
+                    hilo.start()
+                except RuntimeError:
+                    with ESTADO:
+                        TRABAJOS.pop(ident, None)
+                    raise
                 delegado = True
                 self.respuesta_json(202, {"id": ident})
                 return
@@ -184,7 +215,7 @@ class Estudio(BaseHTTPRequestHandler):
             logging.exception("Exportación interrumpida")
             self.respuesta_json(502, {"error": f"No se ha podido completar la exportación. {exc}"})
         finally:
-            if not delegado:
+            if adquirido and not delegado:
                 cerrojo.release()
 
     def do_GET(self) -> None:
@@ -214,19 +245,19 @@ class Estudio(BaseHTTPRequestHandler):
             partes = ruta.strip("/").split("/")
             if len(partes) == 3 and partes[0] == "ediciones" and partes[-1] in PUBLICABLES:
                 _, carpeta, nombre = partes
-                raiz, ejemplo = SALIDAS, APLICACIONES["edificios"].ejemplo
+                raiz, ejemplos = SALIDAS, APLICACIONES["edificios"].ejemplos
             elif len(partes) == 4 and partes[0] == "ediciones" and partes[1] in APLICACIONES:
                 _, app_id, carpeta, nombre = partes
                 app = APLICACIONES[app_id]
                 if nombre not in app.archivos:
                     self.send_error(404)
                     return
-                raiz, ejemplo = SALIDAS / app_id, app.ejemplo
+                raiz, ejemplos = SALIDAS / app_id, app.ejemplos
             else:
                 self.send_error(404)
                 return
-            if carpeta == "ejemplo":
-                archivo = ejemplo / nombre
+            if carpeta in ejemplos:
+                archivo = ejemplos[carpeta] / nombre
             elif re.fullmatch(r"[a-z0-9][a-z0-9_-]{0,127}", carpeta):
                 archivo = raiz / carpeta / nombre
             else:

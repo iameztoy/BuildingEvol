@@ -5,7 +5,7 @@ Estudio local para generar visualizaciones verticales a partir del nombre de un 
 | Aplicación | Qué muestra | Ejemplo |
 | --- | --- | --- |
 | Edificios | La aparición de las huellas actuales según el año registrado por la fuente oficial del municipio. | [Barcelona, 1850–2026](ejemplo/barcelona/timelapse.mp4) · [Bilbao con curva acumulada, 2006–2025](ejemplo/edificios/bilbao-acumulado/timelapse.mp4) |
-| Clima | Un calendario circular de anomalías mensuales de temperatura, con una curva de anomalías anuales. | [Sevilla, enero de 1981 a octubre de 2026](ejemplo/clima/sevilla/timelapse.mp4) |
+| Clima | Dos lecturas de la temperatura de Sevilla, de enero de 1981 a octubre de 2026. | [Calendario radial](ejemplo/clima/sevilla/timelapse.mp4) · [Pulso estacional](ejemplo/clima/sevilla-pulso/timelapse.mp4) |
 
 ## Abrir y generar
 
@@ -14,7 +14,7 @@ Descarga o clona el repositorio. En macOS haz doble clic en **Abrir Atlas.comman
 1. Abre [el estudio](http://127.0.0.1:8765), elige **Edificios** o **Clima** y escribe la ciudad. Elige los **fotogramas por segundo** (cualquier entero de 1 a 120, inicialmente 30). La elección se conserva al cambiar de visualización. El periodo se calcula automáticamente y puede cambiarse en **Ajustar el periodo**.
 2. En **Edificios**, puedes pulsar **Elegir zona en el mapa**. Haz doble clic sobre el barrio o usa **+** y arrastra el mapa. **Callejero** muestra nombres de calles para orientarte. Pulsa **Usar este encuadre** para guardar la selección. **Quitar zoom** recupera el municipio completo.
 3. Para comparar el ritmo de construcción, marca **Incluir curva acumulada** en Edificios. Puedes acotar los años desde **Ajustar el periodo**.
-4. Pulsa **Generar vídeo**. El estudio localiza el municipio, obtiene la fuente, valida los datos y muestra el progreso. Puedes recargar la pestaña durante el proceso.
+4. En **Clima**, elige **Calendario radial** o **Pulso estacional** en **Estilo del vídeo**. Puedes reproducir el ejemplo de cada estilo antes de generar tu edición. Pulsa **Generar vídeo**. El estudio localiza el municipio, obtiene la fuente, valida los datos y muestra el progreso. Puedes recargar la pestaña durante el proceso.
 5. Reproduce el resultado y descarga el MP4, la portada JPG, el texto de publicación o la ficha JSON. Clima incluye también la respuesta original de NASA. Los archivos quedan en `salidas/edificios/` o `salidas/clima/`. Cada ejecución crea su propia carpeta. El estudio permite volver a la última edición de cada aplicación desde el mismo navegador.
 
 La consulta a los proveedores requiere Internet. El vídeo predeterminado dura 18 segundos y se exporta a 1080 × 1920, 30 fps, H.264. Cambiar los fps mantiene la duración y el intervalo de años. El estudio comprueba el número de fotogramas antes de publicar la edición. Para cerrarlo pulsa Ctrl+C en su terminal.
@@ -61,6 +61,7 @@ Para añadir una visualización por ciudad, crea su carpeta bajo `visualizacione
 .venv/bin/python timelapse.py Bilbao --desde 2006 --hasta 2025 --acumulativo
 .venv/bin/python timelapse.py Barcelona --desde 1850 --centro 2.165 41.3898 --ancho-km 4.9
 .venv/bin/python -m visualizaciones.clima "Sevilla" --fps 60
+.venv/bin/python -m visualizaciones.clima "Sevilla" --estilo pulso --fps 30
 .venv/bin/python -m visualizaciones.clima "Mieres, Asturias" --desde 2000 --hasta 2020
 .venv/bin/python -m unittest discover -s tests -v
 ```

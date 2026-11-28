@@ -1,6 +1,16 @@
 # El calendario térmico
 
+El selector **Estilo del vídeo** ofrece dos formas de leer la misma serie. Al cambiar de estilo puedes reproducir el ejemplo de Sevilla o recuperar tu última edición de ese estilo.
+
+## Calendario radial
+
 Un anillo por año, un sector por mes. Enero está arriba y el año transcurre en sentido horario. El anillo interior representa el primer año seleccionado. El borde exterior representa el último. El color de cada sector indica la anomalía mensual. Cuando el último año está abierto, sus sectores aparecen uno a uno y la cifra central muestra la anomalía del mes indicado. Al cerrar diciembre con datos de todo el año, la cifra central pasa a la anomalía anual y se añade un punto a la curva inferior.
+
+## Pulso estacional
+
+La curva oscura dibuja la temperatura media de enero a diciembre del año mostrado. La línea discontinua sirve de referencia para cada mes, con las medias de 1991–2020. Entre ambas aparece una banda coral cuando el mes fue más cálido y azul cuando fue más frío. Las líneas finas corresponden a los años anteriores del periodo seleccionado. La escala en °C permanece fija durante el vídeo.
+
+La matriz inferior permite seguir un mismo mes a lo largo de los años. Cada columna es un año y cada fila un mes, desde enero arriba hasta diciembre abajo. La animación incorpora las observaciones en orden cronológico y deja vacíos los meses aún sin datos. [Ver Pulso estacional de Sevilla](../../ejemplo/clima/sevilla-pulso/timelapse.mp4)
 
 ## Fuente, escala y referencia
 
