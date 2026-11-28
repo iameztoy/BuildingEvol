@@ -30,7 +30,8 @@ from visualizaciones.clima.generar import validar_estilo
 from visualizaciones.clima.paletas import PALETAS_TERMICAS, PREDETERMINADA as TERMICA_INICIAL, obtener_paleta_termica
 from visualizaciones.edificios.cartografia import BASE_INICIAL, BASES, CREDITO, cargar_fondo, validar_base
 from visualizaciones.edificios.generar import Opciones, generar
-from visualizaciones.edificios.mapa import ETIQUETAS
+from visualizaciones.edificios.superpuesto import DISENO_INICIAL, validar_diseno
+from visualizaciones.edificios.mapa import ETIQUETAS, MAP_H, W, cargar_fondo_plano, limites_del_plano
 from visualizaciones.edificios.municipal import vistas_municipales, rectangulo_relativo
 from visualizaciones.edificios.referencia import Referencia, Zona, inventario, miniatura, preparar, vista_zona
 from visualizaciones.edificios3d.generar import preparar as preparar_3d, reeditar, vista_cenital
@@ -61,7 +62,7 @@ def ejecutar_trabajo(ident: str, app: Aplicacion, ciudad: str, fechas: list, fps
                      zona: Zona | None = None, acumulativo: bool = False, estilo: str | None = None,
                      idioma: str = "es", camara: Camara | None = None, orientacion: str = "vertical",
                      anterior: Path | None = None, paleta: str | None = None, mapa_base: str | None = None,
-                     con_terreno: bool = False, tono_terreno: str | None = None) -> None:
+                     con_terreno: bool = False, tono_terreno: str | None = None, diseno: str = DISENO_INICIAL) -> None:
     def actualizar(**campos):
         with ESTADO:
             trabajo = TRABAJOS[ident]
@@ -84,6 +85,8 @@ def ejecutar_trabajo(ident: str, app: Aplicacion, ciudad: str, fechas: list, fps
             opciones["paleta"] = paleta
         if app.id in ("edificios", "edificios3d"):
             opciones["mapa_base"] = mapa_base or BASE_INICIAL
+        if app.id == "edificios":
+            opciones["diseno"] = diseno
         if camara is not None:
             opciones["camara"] = camara
         if con_terreno:
@@ -161,6 +164,9 @@ class Estudio(BaseHTTPRequestHandler):
                 paleta = valores.get("paleta", PREDETERMINADA)
                 colores = obtener_paleta(paleta)
             mapa_base = validar_base(valores.get("mapaBase", BASE_INICIAL))
+            diseno = validar_diseno(valores.get("diseno", DISENO_INICIAL))
+            if "diseno" in valores and valores.get("visualizacion", "edificios") != "edificios":
+                raise ValueError("El diseño de gráficos se elige en Edificios 2D.")
             terreno = valores.get("terreno", False)
             tono = validar_tono(valores["tonoTerreno"]) if "tonoTerreno" in valores else None
             if type(terreno) is not bool or (terreno and self.path != "/api/edificios3d/previsualizar"
@@ -179,21 +185,26 @@ class Estudio(BaseHTTPRequestHandler):
                 camara = leer_camara(valores.get("camara", {}), plana=True)
                 resultado = {"extremos": camara.extremos(), "segundosCierre": camara.segundos_cierre}
                 if valores.get("conMapa"):
+                    tam = dimensiones(orientacion) if diseno == "superpuesto" else (W, MAP_H)
                     if valores.get("zona") is not None:
                         ref = zona_solicitada(ciudad, valores["zona"])
                         vista = vista_zona(ref)
                     else:
                         ref, vista = preparar(ciudad, CACHE)
                     hasta = fechas[1] if fechas[1] is not None else 9999
+                    censo = vista
                     if camara.cierre_municipal:
                         vista, municipio, _ = vistas_municipales(ref.datos, vista, CACHE)
-                        municipio.fondo = cargar_fondo(municipio, mapa_base, CACHE)
-                        resultado["municipal"] = {"imagen": miniatura(municipio, colores, hasta=hasta)["imagen"],
-                                                   "barrio": rectangulo_relativo(vista.limites, municipio.limites),
+                        censo = municipio
+                        municipio.fondo = cargar_fondo_plano(municipio, mapa_base, CACHE, tam)
+                        resultado["municipal"] = {"imagen": miniatura(municipio, colores, hasta=hasta, tam=tam)["imagen"],
+                                                   "barrio": rectangulo_relativo(limites_del_plano(vista.limites, tam), limites_del_plano(municipio.limites, tam)),
                                                    "primerCierre": SEGUNDOS_CENITAL, "pausa": PAUSA_MUNICIPAL,
                                                    "movimiento": ZOOM_MUNICIPAL}
-                    vista.fondo = cargar_fondo(vista, mapa_base, CACHE)
-                    resultado.update(miniatura(vista, colores, hasta=hasta))
+                    vista.fondo = cargar_fondo_plano(vista, mapa_base, CACHE, tam)
+                    resultado.update(miniatura(vista, colores, hasta=hasta, tam=tam, censo=censo if diseno == "superpuesto" else None))
+                    resultado["marcoSeleccion"] = rectangulo_relativo(vista.limites, limites_del_plano(vista.limites, tam))
+                    resultado["proporcion"] = tam[0] / tam[1]
                 self.respuesta_json(200, resultado)
                 return
             if self.path == "/api/edificios/referencia":
@@ -289,7 +300,7 @@ class Estudio(BaseHTTPRequestHandler):
                     self.respuesta_json(409, {"error": traductor(idioma)("Ya hay una exportación en curso en este estudio.")})
                     return
                 hilo = threading.Thread(
-                    target=ejecutar_trabajo, args=(ident, APLICACIONES[app_id], ciudad, fechas, fps, zona, acumulativo, estilo, idioma, camara, orientacion, anterior, valores.get("paleta"), valores.get("mapaBase"), terreno, tono), daemon=True
+                    target=ejecutar_trabajo, args=(ident, APLICACIONES[app_id], ciudad, fechas, fps, zona, acumulativo, estilo, idioma, camara, orientacion, anterior, valores.get("paleta"), valores.get("mapaBase"), terreno, tono, diseno), daemon=True
                 )
                 try:
                     hilo.start()
@@ -302,7 +313,7 @@ class Estudio(BaseHTTPRequestHandler):
                 return
             opciones_edificios = Opciones(ciudad, *fechas, fps=fps, idioma=idioma, orientacion=orientacion, paleta=paleta, mapa_base=mapa_base, acumulativo=acumulativo, centro=zona.centro if zona else None,
                                          ancho_km=zona.ancho_km if zona else None)
-            destino = generar(opciones_edificios, cache=CACHE, directorio_base=SALIDAS,
+            destino = generar(opciones_edificios, cache=CACHE, directorio_base=SALIDAS, diseno=diseno,
                               camara=leer_camara(valores.get("camara", {}), plana=True),
                               preparado=(zona.datos, inventario(zona.datos)) if zona else None)
             meta = json.loads((destino / "datos.json").read_text(encoding="utf-8"))

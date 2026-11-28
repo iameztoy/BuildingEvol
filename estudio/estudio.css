@@ -258,7 +258,7 @@ body:has(#selector[open]) { overflow: hidden; }
 
 #editor-plano { width:min(560px,94vw); padding:16px; border:1px solid var(--linea); border-radius:6px; color:var(--tinta); background:var(--papel); }
 #editor-plano::backdrop { background:#142226aa; }
-#mira-plano { position:relative; overflow:hidden; width:100%; aspect-ratio:1080/850; background:#162630; cursor:crosshair; }
+#mira-plano { position:relative; overflow:hidden; width:min(100%,calc(56dvh * var(--proporcion))); aspect-ratio:var(--proporcion); margin:auto; background:#162630; cursor:crosshair; }
 #imagen-plano { position:absolute; display:block; max-width:none; pointer-events:none; }
 #marco-plano { position:absolute; box-sizing:border-box; border:2px solid #fff3d5; box-shadow:0 0 0 100vmax #14222666; pointer-events:none; }
 #editor-plano button { width:auto; margin:0; padding:8px 12px; }

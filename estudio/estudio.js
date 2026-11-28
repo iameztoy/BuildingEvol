@@ -19,6 +19,7 @@ let viendoEjemplo = true;
 let urbanas, termicas, paletaActual, epocas, mapasBase, creditoBase;
 const grupoPaleta = () => activa.id === 'clima' ? termicas : urbanas;
 const baseActual = () => el('mapa-base-estilo').value;
+const nombreDiseno = diseno => t(diseno === 'superpuesto' ? 'Superpuestos al mapa' : 'Lámina clásica');
 
 function opcionesBase() {
   const seleccion = localStorage.getItem('atlas-mapa-base');
@@ -139,6 +140,7 @@ function mostrar(edicion, ejemplo) {
   }
   el('periodo').textContent = (ejemplo ? t('Ejemplo') + ' · ' : '') + periodo + ' · ' + edicion.segundos + ' s · ' + (edicion.fps ?? fpsInicial) + ' fps';
   if (edicion.orientacion === 'horizontal') el('periodo').textContent += ' · ' + t('Apaisado · 16:9');
+  if (activa.id === 'edificios') el('periodo').textContent += ' · ' + nombreDiseno(edicion.diseno);
   if (estiloActual) el('periodo').textContent += ' · ' + t(estiloActual.nombre);
   if (edicion.cierreMunicipal) el('periodo').textContent += ' · ' + t('Municipio completo');
   else if (edicion.anchoCenitalKm) el('periodo').textContent += ' · ' + t('Plano cenital final') + ' · ' + edicion.anchoCenitalKm.toLocaleString(locale(), {maximumFractionDigits:2}) + ' km';
@@ -200,14 +202,19 @@ function seleccionar(id, estilo, conservarPeriodo = false) {
   conservarPeriodo ||= !!activa && activa.id !== 'clima' && id !== 'clima';
   activa = catalogo.get(id);
   const muestras = activa.muestras || [];
-  const muestraUrl = new URL(location.href).searchParams.get('muestra');
-  muestraActual = muestras.find(e => e.carpeta === muestraUrl) || muestras[0];
+  const params = new URL(location.href).searchParams;
+  const muestraUrl = params.get('vista') === id ? params.get('muestra') : null;
+  muestraActual = muestras.find(e => e.carpeta === muestraUrl)
+    || (id === 'edificios' && muestras.find(e => e.diseno === el('diseno').value)) || muestras[0];
+  if (id === 'edificios' && muestraActual?.carpeta === muestraUrl) el('diseno').value = muestraActual.diseno;
   el('muestras-form').hidden = !muestras.length;
   if (muestras.length) {
     const vacia = new Option(t('Elegir ejemplo'), ''); vacia.hidden = true;
-    el('muestra').replaceChildren(vacia, ...muestras.map(e => new Option(e.nombre,e.carpeta)));
+    el('muestra').replaceChildren(vacia, ...muestras.map(e =>
+      new Option(id === 'edificios' ? e.nombre + ' · ' + e.desde + '–' + e.hasta + ' · ' + nombreDiseno(e.diseno) : e.nombre, e.carpeta)));
   }
   el('base-form').hidden = id === 'clima';
+  el('diseno-form').hidden = id !== 'edificios';
   selectorZona.activar(id === 'edificios' || id === 'edificios3d');
   el('camara-form').hidden = id === 'clima';
   el('opcion-acumulado').hidden = id === 'clima';
@@ -292,6 +299,7 @@ async function producir(pendiente) {
           desde:anio('desde'), hasta:anio('hasta'), acumulativo:activa.id !== 'clima' && el('acumulativo').checked,
           zona:activa.id === 'clima' ? null : selectorZona.valor()};
         if (activa.id !== 'clima') solicitud.mapaBase = baseActual();
+        if (activa.id === 'edificios') solicitud.diseno = el('diseno').value;
         if (activa.id !== 'clima') solicitud.camara = editorCamara.valor();
         if (activa.id === 'edificios3d') {
           solicitud.terreno = el('terreno').checked;
@@ -324,6 +332,16 @@ el('form').addEventListener('submit', e => {
 
 el('muestra').addEventListener('change', () => {
   muestraActual = activa.muestras.find(e => e.carpeta === el('muestra').value);
+  if (activa.id === 'edificios' && muestraActual) el('diseno').value = muestraActual.diseno;
+  mostrar(ejemploActual(), true);
+});
+
+el('diseno').addEventListener('change', () => {
+  if (!viendoEjemplo || activa.id !== 'edificios') return;
+  const disponibles = activa.muestras.filter(e => e.diseno === el('diseno').value);
+  muestraActual = disponibles.find(e => e.nombre === muestraActual?.nombre && e.desde === muestraActual.desde
+    && e.hasta === muestraActual.hasta && e.anchoKm === muestraActual.anchoKm)
+    || disponibles.find(e => e.nombre === muestraActual?.nombre) || disponibles[0];
   mostrar(ejemploActual(), true);
 });
 

@@ -4,7 +4,7 @@ Estudio local para generar vídeos verticales (1080 × 1920) o apaisados (1920 �
 
 | Aplicación | Qué muestra | Ejemplo |
 | --- | --- | --- |
-| Edificios | La aparición de las huellas actuales según el año registrado por la fuente oficial del municipio. | [Barcelona, 1850–2026](ejemplo/barcelona/timelapse.mp4) · [Bilbao con curva acumulada, 2006–2025](ejemplo/edificios/bilbao-acumulado/timelapse.mp4) |
+| Edificios | La aparición de las huellas actuales según el año registrado por la fuente oficial del municipio. | [Bilbao con gráficos sobre el mapa, 1860–2025](ejemplo/edificios/bilbao-superpuesto/timelapse.mp4) · [Barcelona, 1850–2026](ejemplo/barcelona/timelapse.mp4) · [Bilbao con curva acumulada, 2006–2025](ejemplo/edificios/bilbao-acumulado/timelapse.mp4) |
 | Edificios 3D | Altura, época de construcción y movimiento de cámara. | [Eixample en apaisado con curva acumulada, 1870–2025](ejemplo/edificios3d/eixample/timelapse.mp4) · [Bilbao con curva acumulada, 1870–2026](ejemplo/edificios3d/bilbao/timelapse.mp4) · [Centro de Donostia, 1850–2025](ejemplo/edificios3d/donostia/timelapse.mp4) · [Ejemplo en inglés](ejemplo/edificios3d/donostia-en/timelapse.mp4) |
 | Clima | Dos lecturas de la temperatura de Sevilla, de enero de 1981 a octubre de 2026. | [Calendario radial](ejemplo/clima/sevilla/timelapse.mp4) · [Pulso estacional](ejemplo/clima/sevilla-pulso/timelapse.mp4) |
 
@@ -23,6 +23,8 @@ En **Edificios 2D y 3D** los colores identifican cinco épocas de construcción.
 En la terminal, usa `--paleta` o `--palette` con `atlas`, `azul-rojo` o `hielo-fuego` para Clima y con `atlas`, `terracota`, `cyberpunk`, `pastel` o `atlantico` para Edificios. La ficha JSON de cada exportación guarda la paleta y sus colores.
 
 ## Área de recuento y cámara en 2D y 3D
+
+En **Edificios → Diseño de los gráficos**, **Superpuestos al mapa** muestra el año, el contador y los gráficos en un panel translúcido sobre el plano. Es el diseño inicial tanto en vertical como en apaisado. Puedes elegir **Lámina clásica** para usar el diseño sobre papel. Los dos diseños usan la misma selección y la misma serie de edificios. [Ejemplo de Bilbao en castellano](ejemplo/edificios/bilbao-superpuesto/timelapse.mp4) · [Ejemplo en inglés](ejemplo/edificios/bilbao-superpuesto-en/timelapse.mp4)
 
 El contador, el histograma y la curva acumulada usan un área fija durante todo el vídeo. Con el cierre municipal, es el municipio completo en ambos módulos. Con un solo cierre cenital 3D es el mapa que se ve al final. En los demás recorridos es el área elegida en **Elegir zona en el mapa**. Entran los edificios fechados del municipio cuya huella ocupa alguna superficie dentro del recuadro correspondiente. Si un edificio cruza el borde, cuenta una sola vez. Una nota en la esquina inferior derecha del vídeo indica el ámbito en el idioma elegido.
 

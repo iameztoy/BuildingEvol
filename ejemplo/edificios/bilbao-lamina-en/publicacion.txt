@@ -1,0 +1,11 @@
+When were the buildings you see in Bilbao today built?
+
+In this area of Bilbao, 51 present-day building footprints date to 1860 or earlier. By 2025, 4,637 footprints have appeared on the map. Each colour represents a construction period.
+
+The line counts present-day buildings dated up to each year. Flatter stretches indicate fewer buildings dating from those years. Each building counts once, regardless of its use or how many homes it contains.
+
+Year construction was completed. The map uses footprints from the current inventory. Buildings demolished before this edition are excluded and some dates are approximate. Footprints in view without a usable year: 0.
+
+Visualization by Urban Atlas using data from ©Bizkaiko Foru Aldundia (INSPIRE BU, 2026-11-01).
+https://apli.bizkaia.eus/apps/Danok/INSPIRE/buildings.xml
+Present-day hydrography · © OpenStreetMap · © OpenMapTiles · OpenFreeMap · https://www.openstreetmap.org/copyright

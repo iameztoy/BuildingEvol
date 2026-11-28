@@ -14,6 +14,7 @@ from atlas.exportacion import FPS, FPS_MIN, FPS_MAX, progreso_terminal
 
 from visualizaciones.edificios.cartografia import BASE_INICIAL, BASES
 from visualizaciones.edificios.generar import Opciones, generar
+from visualizaciones.edificios.superpuesto import DISENOS, DISENO_INICIAL
 from visualizaciones.edificios3d.visor import TONO_INICIAL, TONOS_TERRENO
 
 
@@ -24,6 +25,7 @@ def main() -> int:
     p.add_argument("--mapa-base", "--basemap", choices=BASES, default=BASE_INICIAL, help="mapa base de tierra y agua")
     p.add_argument("--paleta", "--palette", choices=PALETAS, default=PREDETERMINADA, help="paleta de colores")
     p.add_argument("--orientacion", choices=ORIENTACIONES, default="vertical", help="vertical 9:16 u horizontal 16:9")
+    p.add_argument("--diseno", "--layout", choices=DISENOS, help="diseño 2D de los gráficos (por defecto: superpuesto)")
     p.add_argument("--fps", type=int, default=FPS, help=f"fotogramas por segundo ({FPS_MIN}–{FPS_MAX}, por defecto {FPS})")
     p.add_argument("--3d", dest="tres_d", action="store_true", help="genera el vídeo en perspectiva y el visor 3D")
     p.add_argument("--terreno", "--terrain", action="store_true", help="incorpora relieve mundial a la escena 3D")
@@ -54,6 +56,8 @@ def main() -> int:
         op = Opciones(args.ciudad, args.desde, args.hasta, args.segundos,
                       tuple(args.centro) if args.centro else None, args.ancho_km, fps=args.fps, acumulativo=args.acumulativo, idioma=args.idioma, orientacion=args.orientacion, paleta=args.paleta, mapa_base=args.mapa_base)
         if args.tres_d:
+            if args.diseno:
+                p.error("--diseno / --layout se utiliza en 2D")
             if args.inicio_plano:
                 p.error("--inicio-plano se utiliza en 2D")
             from visualizaciones.edificios3d.camara import Camara, Posicion
@@ -73,7 +77,8 @@ def main() -> int:
             camara = CamaraPlana(args.zoom_camara or "acercar", args.barrido or "oeste-este", movimiento,
                                  InicioPlano(*args.inicio_plano) if args.inicio_plano else None,
                                  args.cierre_cenital or args.cierre_municipal, args.cierre_municipal)
-            salida = generar(op, args.salida, args.cache, camara=camara, al_avanzar=progreso_terminal(args.idioma))
+            salida = generar(op, args.salida, args.cache, camara=camara, diseno=args.diseno or DISENO_INICIAL,
+                             al_avanzar=progreso_terminal(args.idioma))
     except (ValueError, OSError, RuntimeError, requests.RequestException, sqlite3.Error, ET.ParseError, zipfile.BadZipFile) as exc:
         p.exit(1, traductor(args.idioma)("No se pudo generar el timelapse.") + " " + mensaje_error(str(exc), args.idioma) + "\n")
     logging.info(traductor(args.idioma)("100 % · Vídeo listo."))

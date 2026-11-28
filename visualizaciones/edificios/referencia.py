@@ -11,7 +11,7 @@ from pyproj import Transformer
 from .cartografia import CREDITO
 from .catalogo import Descarga, adquirir
 from .edificios import cargar
-from .mapa import ETIQUETAS, Plano, Vista, encuadrar
+from .mapa import ETIQUETAS, MAP_H, W, Plano, Vista, encuadrar
 
 
 # El navegador recibe imágenes, incluso cuando el municipio tiene miles de polígonos.
@@ -58,8 +58,8 @@ def preparar(ciudad: str, cache: Path) -> tuple[Referencia, Vista]:
     return Referencia(ciudad, datos, vista.limites, inv.epsg), vista
 
 
-def miniatura(vista: Vista, paleta: Paleta = ATLAS, *, hasta: int = 9999) -> dict:
-    imagen = Plano(vista, paleta).avanzar(hasta)
+def miniatura(vista: Vista, paleta: Paleta = ATLAS, *, hasta: int = 9999, tam=(W, MAP_H), censo=None) -> dict:
+    imagen = Plano(vista, paleta, tam, censo=censo).avanzar(hasta)
     memoria = BytesIO()
     imagen.save(memoria, format="PNG", compress_level=2)
     return {

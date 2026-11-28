@@ -261,13 +261,14 @@ class Fondo:
 
 
 def cargar_fondo(
-    vista: Vista, estilo: str, cache: Path, *, perspectiva: bool = False, radio_minimo: float = 0
+    vista: Vista, estilo: str, cache: Path, *, perspectiva: bool = False, radio_minimo: float = 0,
+    marco: tuple[Limites, tuple[int, int]] | None = None,
 ) -> Fondo | None:
     if validar_base(estilo) == "clasico":
         return None
     x0, y0, x1, y1 = vista.limites
     w, cx, cy = x1 - x0, (x1 + x0) / 2, (y1 + y0) / 2
-    zonas = [(vista.limites, (2160, 1700))]
+    zonas = [marco or (vista.limites, (2160, 1700))]
     if perspectiva:
         # Detalle cerca de la cámara y un segundo nivel para el horizonte y las órbitas.
         radio_lejano = max(radio_minimo, min(12 * w, max(2 * w, 600_000)))

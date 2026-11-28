@@ -7,13 +7,13 @@ from dataclasses import dataclass
 
 import numpy as np
 import shapely
-from PIL import Image, ImageDraw
+from PIL import Image, ImageColor, ImageDraw
 from atlas.idiomas import traductor
 from atlas.paletas import ATLAS, Paleta
 from atlas.estilo import fuente, rotulo, texto
 from pyproj import Transformer
 
-from .cartografia import CREDITO, Fondo, colores_base
+from .cartografia import CREDITO, Fondo, cargar_fondo, colores_base
 from .edificios import Inventario, poligonos
 from .fuentes import DGC, Fuente
 
@@ -81,29 +81,67 @@ def escala_legible(max_metros: float) -> float:
     return max(paso * base for paso in (1, 2, 5) if paso * base <= max_metros)
 
 
+def limites_del_plano(limites, tam):
+    """Completa el fotograma alrededor del encuadre, a la misma escala en ambos ejes."""
+    x0, y0, x1, y1 = limites
+    if math.isclose((x1 - x0) / (y1 - y0), tam[0] / tam[1]):
+        return limites
+    escala = min(tam[0] / (x1 - x0), tam[1] / (y1 - y0))
+    dx = max(0, tam[0] / escala - (x1 - x0))
+    dy = max(0, tam[1] / escala - (y1 - y0))
+    return x0 - dx / 2, y0 - dy / 2, x1 + dx / 2, y1 + dy / 2
+
+
+def cargar_fondo_plano(vista, estilo, cache, tam):
+    marco = limites_del_plano(vista.limites, tam), (tam[0] * AA, tam[1] * AA)
+    return cargar_fondo(vista, estilo, cache, marco=marco)
+
+
 class Plano:
-    def __init__(self, vista: Vista, paleta: Paleta = ATLAS):
+    def __init__(self, vista: Vista, paleta: Paleta = ATLAS, tam=(W, MAP_H), *, censo: Vista | None = None):
         self.paleta = paleta
         self.vista = vista
-        x0, y0, x1, y1 = vista.limites
-        self.escala = W / (x1 - x0)
+        self.tam = tam
+        self.limites = limites_del_plano(vista.limites, tam)
+        x0, y0, x1, y1 = self.limites
+        ancho, alto = tam
+        self.escala = ancho / (x1 - x0)
         fondo = vista.fondo
         tierra, agua = colores_base(fondo.estilo if fondo else "clasico", paleta.fondo_mapa)
-        self.imagen = Image.new("RGB", (W * AA, MAP_H * AA), tierra)
+        self.imagen = Image.new("RGB", (ancho * AA, alto * AA), tierra)
         cuadricula = "#9CA59D" if fondo and fondo.estilo == "mineral" else CUADRICULA
         self.d = ImageDraw.Draw(self.imagen)
         self.siguiente = 0
         self.metros = escala_legible(210 / self.escala)
         for x in np.arange(math.ceil(x0 / self.metros) * self.metros, x1, self.metros):
             px = round((x - x0) * self.escala * AA)
-            self.d.line((px, 0, px, MAP_H * AA), fill=cuadricula, width=1)
+            self.d.line((px, 0, px, alto * AA), fill=cuadricula, width=1)
         for y in np.arange(math.ceil(y0 / self.metros) * self.metros, y1, self.metros):
             py = round((y1 - y) * self.escala * AA)
-            self.d.line((0, py, W * AA, py), fill=cuadricula, width=1)
+            self.d.line((0, py, ancho * AA, py), fill=cuadricula, width=1)
         if fondo:
-            self.imagen.paste(agua, (0, 0), fondo.capas[0].imagen)
+            capa = fondo.capas[0]
+            a, b, c, e = capa.limites
+            caja = tuple(round(v * self.escala * AA) for v in (a-x0, y1-e, c-x0, y1-b))
+            mascara = capa.imagen
+            medida = caja[2]-caja[0], caja[3]-caja[1]
+            if mascara.size != medida:
+                mascara = mascara.resize(medida, Image.Resampling.BILINEAR)
+            self.imagen.paste(agua, caja, mascara)
         self.origen = np.array([x0, y1])
         self.factor = np.array([self.escala * AA, -self.escala * AA])
+        self.geometrias, self.anios = vista.geometria, vista.anios
+        self.contexto = None
+        if censo is not None and censo.ids is not None and vista.detalle:
+            inv = vista.inventario
+            caja = shapely.box(*self.limites)
+            indices = (inv.anios > 0) & shapely.intersects(inv.geometrias, caja)
+            self.geometrias = shapely.intersection(inv.geometrias[indices], caja)
+            self.anios = inv.anios[indices]
+            self.contexto = ~np.isin(inv.ids[indices], censo.ids)
+            base_rgb = ImageColor.getrgb(tierra)
+            self.colores_contexto = [tuple(round(.48 * c + .52 * b) for c, b in zip(ImageColor.getrgb(color), base_rgb))
+                                     for color in paleta.epocas]
 
     def puntos(self, ring) -> list[tuple[int, int]]:
         coords = np.rint((np.asarray(ring.coords)[:, :2] - self.origen) * self.factor).astype(int)
@@ -125,20 +163,33 @@ class Plano:
                 pincel.polygon([(x - ox, y - oy) for x, y in self.puntos(hueco)], fill=0)
             self.imagen.paste(color, (ox, oy, ox + mask.width, oy + mask.height), mask)
 
+    def ventana_imagen(self, ventana):
+        """Mantiene el punto elegido en el editor al añadir márgenes cartográficos."""
+        if self.limites == self.vista.limites:
+            return ventana
+        izq, sup, der, inf = ventana
+        a, b, c, d = self.vista.limites
+        x0, y0, x1, y1 = self.limites
+        cx = .5 + ((izq + der) / 2 - .5) * (c - a) / (x1 - x0)
+        cy = .5 + ((sup + inf) / 2 - .5) * (d - b) / (y1 - y0)
+        dx, dy = (der - izq) / 2, (inf - sup) / 2
+        return cx - dx, cy - dy, cx + dx, cy + dy
+
     def avanzar(self, anio: int, ventana: tuple[float, ...] | None = None) -> Image.Image:
-        fin = self.vista.anios.searchsorted(anio, side="right")
+        fin = self.anios.searchsorted(anio, side="right")
         for i in range(self.siguiente, fin):
-            self.dibujar(self.vista.geometria[i], self.paleta.epocas[bisect_right(LIMITES, self.vista.anios[i])])
+            tonos = self.colores_contexto if self.contexto is not None and self.contexto[i] else self.paleta.epocas
+            self.dibujar(self.geometrias[i], tonos[bisect_right(LIMITES, self.anios[i])])
         self.siguiente = fin
         caja = None
         if ventana is not None:
-            x0, y0, x1, y1 = ventana
+            x0, y0, x1, y1 = self.ventana_imagen(ventana)
             ancho, alto = self.imagen.size
             caja = (x0 * ancho, y0 * alto, x1 * ancho, y1 * alto)
             if min(x0, y0) < 0 or max(x1, y1) > 1:
-                return self.imagen.transform((W, MAP_H), Image.Transform.EXTENT, caja,
+                return self.imagen.transform(self.tam, Image.Transform.EXTENT, caja,
                                              Image.Resampling.BICUBIC, fillcolor=self.imagen.getpixel((0, 0)))
-        return self.imagen.resize((W, MAP_H), Image.Resampling.LANCZOS, box=caja)
+        return self.imagen.resize(self.tam, Image.Resampling.LANCZOS, box=caja)
 
 
 def localizador(d: ImageDraw.ImageDraw, vista: Vista, idioma: str = "es", paleta: Paleta = ATLAS) -> None:
@@ -239,21 +290,41 @@ def limites_acumulados(primero: int, ultimo: int) -> tuple[int, int]:
     return inferior, superior
 
 
-class Lamina:
-    def __init__(self, vista: Vista, nombre: str, edicion: str, inicio: int, fin: int, origen: Fuente = DGC,
-                 acumulados: list[int] | None = None, idioma: str = "es", paleta: Paleta = ATLAS):
+class SeriesUrbanas:
+    def __init__(self, vista: Vista, edicion: str, inicio: int, fin: int,
+                 acumulados: list[int] | None, idioma: str, paleta: Paleta):
         self.paleta = paleta
         self.idioma = idioma
         self.tr = traductor(idioma)
         self.vista, self.inicio, self.fin = vista, inicio, fin
         self.acumulados = acumulados
         self.parcial = anio_parcial(fin, edicion)
-        self.fondo = base(vista, nombre, edicion, origen, acumulativo=acumulados is not None, idioma=idioma, paleta=paleta)
         # Histograma del periodo, con un máximo de 95 columnas para su lectura en móvil.
         self.paso = max(1, math.ceil((fin - inicio + 1) / 95))
         bordes = sorted({*range(inicio, fin + 1, self.paso), *(a for a in LIMITES if inicio < a <= fin), fin + 1})
         self.bins = list(zip(bordes[:-1], bordes[1:]))
         self.alturas = [int(vista.anios.searchsorted(b) - vista.anios.searchsorted(a)) for a, b in self.bins]
+
+    def barras(self, d: ImageDraw.ImageDraw, anio: int, izquierda: int, derecha: int, techo: int, suelo: int, pendiente: str = "#D4D0C5") -> None:
+        unidad = (derecha - izquierda) / (self.fin - self.inicio + 1)
+        maximo = max(max(self.alturas), 1)
+        for (a, b), n in zip(self.bins, self.alturas):
+            x = izquierda + (a - self.inicio) * unidad
+            dx = max(1, (b - a) * unidad - 2)
+            h = (suelo - techo) * n / maximo
+            color = self.paleta.epocas[bisect_right(LIMITES, a)]
+            if n:
+                d.rectangle((x, suelo-h, x+dx, suelo), fill=pendiente)
+                activos = int(self.vista.anios.searchsorted(min(anio + 1, b)) - self.vista.anios.searchsorted(a))
+                if activos > 0:
+                    d.rectangle((x, suelo-h*activos/n, x+dx, suelo), fill=color)
+
+
+class Lamina(SeriesUrbanas):
+    def __init__(self, vista: Vista, nombre: str, edicion: str, inicio: int, fin: int, origen: Fuente = DGC,
+                 acumulados: list[int] | None = None, idioma: str = "es", paleta: Paleta = ATLAS):
+        super().__init__(vista, edicion, inicio, fin, acumulados, idioma, paleta)
+        self.fondo = base(vista, nombre, edicion, origen, acumulativo=acumulados is not None, idioma=idioma, paleta=paleta)
 
     def componer(self, mapa: Image.Image, anio: int, portada: bool = False) -> Image.Image:
         img = self.fondo.copy()
@@ -272,20 +343,6 @@ class Lamina:
         else:
             self.histograma(d, anio)
         return img
-
-    def barras(self, d: ImageDraw.ImageDraw, anio: int, izquierda: int, derecha: int, techo: int, suelo: int) -> None:
-        unidad = (derecha - izquierda) / (self.fin - self.inicio + 1)
-        maximo = max(max(self.alturas), 1)
-        for (a, b), n in zip(self.bins, self.alturas):
-            x = izquierda + (a - self.inicio) * unidad
-            dx = max(1, (b - a) * unidad - 2)
-            h = (suelo - techo) * n / maximo
-            color = self.paleta.epocas[bisect_right(LIMITES, a)]
-            if n:
-                d.rectangle((x, suelo-h, x+dx, suelo), fill="#D4D0C5")
-                activos = int(self.vista.anios.searchsorted(min(anio + 1, b)) - self.vista.anios.searchsorted(a))
-                if activos > 0:
-                    d.rectangle((x, suelo-h*activos/n, x+dx, suelo), fill=color)
 
     def histograma(self, d: ImageDraw.ImageDraw, anio: int) -> None:
         self.barras(d, anio, 67, 1013, 1541, 1603)

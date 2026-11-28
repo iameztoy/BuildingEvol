@@ -3,17 +3,24 @@ function crearEditorPlano() {
   const dialogo = el('editor-plano'), mapa = el('mira-plano'), imagen = el('imagen-plano'), marco = el('marco-plano');
   const clave = () => JSON.stringify([el('ciudad').value.trim(), selectorZona.valor()]);
   let guardada, zonaGuardada, seleccion, inicial, animacion, mapaLocal, municipal, mostrandoMunicipio, version = 0;
+  let area = [0,0,1,1];
   const inicio = () => zonaGuardada === clave() ? guardada : null;
   function consultarRecorrido(conMapa) {
     return consultar('/api/edificios/recorrido', {method:'POST', headers:{'Content-Type':'application/json'},
       body:JSON.stringify({ciudad:el('ciudad').value.trim(), zona:selectorZona.valor(), paleta:paletaActual,
-        mapaBase:baseActual(), hasta:el('hasta').value ? Number(el('hasta').value) : null, idioma,
+        mapaBase:baseActual(), diseno:el('diseno').value, orientacion:el('orientacion').value,
+        hasta:el('hasta').value ? Number(el('hasta').value) : null, idioma,
         conMapa, camara:{...editorCamara.valor(), inicio:seleccion}})});
   }
   function encuadrar([x,y,der,inf]) {
     imagen.style.width = 100/(der-x) + '%';
     imagen.style.left = -100*x/(der-x) + '%';
     imagen.style.top = -100*y/(inf-y) + '%';
+  }
+  function enFotograma([izq,sup,der,inf]) {
+    const ancho = der-izq, alto = inf-sup;
+    const cx = area[0] + (izq+der)/2*(area[2]-area[0]), cy = area[1] + (sup+inf)/2*(area[3]-area[1]);
+    return [cx-ancho/2,cy-alto/2,cx+ancho/2,cy+alto/2];
   }
   function dibujarInicio() {
     if (mostrandoMunicipio) imagen.src = mapaLocal;
@@ -23,8 +30,10 @@ function crearEditorPlano() {
     const x = seleccion?.x ?? (inicial[0]+inicial[2])/2, y = seleccion?.y ?? (inicial[1]+inicial[3])/2;
     marco.hidden = false;
     marco.style.width = marco.style.height = 100*lado + '%';
-    marco.style.left = 100*Math.max(0,Math.min(1-lado,x-lado/2)) + '%';
-    marco.style.top = 100*Math.max(0,Math.min(1-lado,y-lado/2)) + '%';
+    const izq = Math.max(0,Math.min(1-lado,x-lado/2)), sup = Math.max(0,Math.min(1-lado,y-lado/2));
+    const [px,py] = enFotograma([izq,sup,izq+lado,sup+lado]);
+    marco.style.left = 100*px + '%';
+    marco.style.top = 100*py + '%';
     el('aumento-plano').textContent = ' ×' + zoom.toLocaleString(locale());
   }
   function detener() {
@@ -41,7 +50,7 @@ function crearEditorPlano() {
   }
   mapa.onclick = e => {
     const r = mapa.getBoundingClientRect();
-    situar((e.clientX-r.left)/r.width,(e.clientY-r.top)/r.height);
+    situar(((e.clientX-r.left)/r.width-area[0])/(area[2]-area[0]), ((e.clientY-r.top)/r.height-area[1])/(area[3]-area[1]));
   };
   mapa.onkeydown = e => {
     const pasos = {ArrowLeft:[-.025,0],ArrowRight:[.025,0],ArrowUp:[0,-.025],ArrowDown:[0,.025]};
@@ -63,7 +72,7 @@ function crearEditorPlano() {
         const s = (ahora-comienzo)/1000, cierre = s > 3.2 && segundosCierre > 0;
         const t = Math.min(1,cierre ? (s-3.2)/(municipal?.primerCierre || segundosCierre) : s/3.2), k = t*t*(3-2*t);
         const desde = cierre ? b : a, hasta = cierre ? [0,0,1,1] : b;
-        encuadrar(desde.map((u,i)=>(1-k)*u+k*hasta[i]));
+        encuadrar(enFotograma(desde.map((u,i)=>(1-k)*u+k*hasta[i])));
         if (municipal && s > 3.2 + municipal.primerCierre + municipal.pausa) {
           const t2 = Math.min(1, (s-3.2-municipal.primerCierre-municipal.pausa)/municipal.movimiento);
           const k2 = t2*t2*(3-2*t2), [x,y,r,b] = municipal.barrio;
@@ -99,6 +108,8 @@ function crearEditorPlano() {
       const r = await consultarRecorrido(true);
       if (token !== version || !dialogo.open) return;
       inicial = r.extremos[0];
+      area = r.marcoSeleccion;
+      mapa.style.setProperty('--proporcion', r.proporcion);
       imagen.src = mapaLocal = r.imagen;
       municipal = r.municipal;
       el('zoom-plano').value = seleccion?.aumento ?? 1/(inicial[2]-inicial[0]);
