@@ -12,6 +12,7 @@ import numpy as np
 
 from atlas.paletas import ATLAS, Paleta
 from atlas.estilo import FONT_DIR
+from visualizaciones.edificios.cartografia import CREDITO, colores_base
 from visualizaciones.edificios.mapa import (
     ETIQUETAS,
     LIMITES,
@@ -82,6 +83,12 @@ def guardar_visor(
         "camara": asdict(camara),
         "etiquetas": list(map(tr, ETIQUETAS)),
     }
+    if vista.fondo:
+        tierra, agua = colores_base(vista.fondo.estilo, "#28353B")
+        config["baseMapa"] = {
+            "tierra": tierra, "agua": agua, "etiqueta": tr("Agua"), "credito": CREDITO,
+            "capas": [{"ancho": c.limites[2]-c.limites[0], "imagen": c.png()} for c in vista.fondo.capas],
+        }
     if acumulativo:
         acumulados = serie_acumulada(vista.anios, inicio, fin)
         config["acumulado"] = acumulados

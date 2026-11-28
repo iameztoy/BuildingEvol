@@ -7,3 +7,4 @@ Se estima la altura a partir de las plantas sobre rasante de cada edificio, a 3 
 
 ©Bizkaiko Foru Aldundia · 2026-11-01
 https://apli.bizkaia.eus/apps/Danok/INSPIRE/buildings.xml
+Hidrografía actual · © OpenStreetMap · © OpenMapTiles · OpenFreeMap · https://www.openstreetmap.org/copyright

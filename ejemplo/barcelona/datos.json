@@ -1,4 +1,6 @@
 {
+  "nombre": "Barcelona",
+  "idioma": "es",
   "municipio": {
     "codigo": "08900",
     "nombre": "BARCELONA",
@@ -8,24 +10,31 @@
   "opciones": {
     "ciudad": "Barcelona",
     "desde": 1850,
-    "hasta": null,
+    "hasta": 2026,
     "segundos": 18,
     "centro": [
       2.165,
       41.3898
     ],
-    "ancho_km": 4.9
+    "ancho_km": 4.9,
+    "fps": 30,
+    "acumulativo": false,
+    "idioma": "es",
+    "orientacion": "vertical",
+    "paleta": "atlas",
+    "mapa_base": "oscuro"
   },
   "fuente": "Dirección General del Catastro, INSPIRE Buildings",
+  "credito": "Dirección General del Catastro",
   "catalogo": "https://www.catastro.hacienda.gob.es/INSPIRE/buildings/ES.SDGC.BU.atom.xml",
   "licencia": "https://www.catastro.hacienda.gob.es/webinspire/documentos/Licencia.pdf",
-  "zip_url": "https://www.catastro.hacienda.gob.es/INSPIRE/Buildings/08/08900-BARCELONA/A.ES.SDGC.BU.08900.zip",
-  "zip_sha256": "d0109c0cb7e95b80ec29f8a8ca27e9fb999dde8fcddd41d6346a5bd66984fac8",
-  "edicion_atom": "2026-08-21T00:00:00Z",
+  "archivo_url": "https://www.catastro.hacienda.gob.es/INSPIRE/Buildings/08/08900-BARCELONA/A.ES.SDGC.BU.08900.zip",
+  "archivo_sha256": "d0109c0cb7e95b80ec29f8a8ca27e9fb999dde8fcddd41d6346a5bd66984fac8",
+  "edicion": "2026-08-21T00:00:00Z",
   "descarga_utc": "2026-11-28T17:03:14.716935+00:00",
   "capa": "Building",
   "campo_temporal": "dateOfConstruction/DateOfEvent/beginning",
-  "interpretacion": "Huella de la edición actual, asignada al año de su unidad constructiva más antigua. Las demoliciones anteriores a la edición no están representadas.",
+  "interpretacion": "Huellas actuales. Año de la unidad constructiva más antigua. Las demoliciones anteriores a la edición quedan fuera.",
   "crs": "EPSG:25831",
   "bbox_m": [
     427740.257735321,
@@ -342,11 +351,73 @@
     1080,
     1920
   ],
+  "orientacion": "vertical",
+  "mapa_base": "oscuro",
+  "hidrografia": {
+    "estilo": "oscuro",
+    "fuente": "https://tiles.openfreemap.org/planet",
+    "edicion": "20261122_124456_pt",
+    "credito": "© OpenStreetMap · © OpenMapTiles · OpenFreeMap",
+    "licencia_datos": "https://www.openstreetmap.org/copyright",
+    "capas": [
+      {
+        "zoom": 14,
+        "teselas_xy": [
+          [
+            8289,
+            6118
+          ],
+          [
+            8289,
+            6119
+          ],
+          [
+            8289,
+            6120
+          ],
+          [
+            8290,
+            6118
+          ],
+          [
+            8290,
+            6119
+          ],
+          [
+            8290,
+            6120
+          ],
+          [
+            8291,
+            6118
+          ],
+          [
+            8291,
+            6119
+          ],
+          [
+            8291,
+            6120
+          ]
+        ],
+        "bbox_m": [
+          427740.257735321,
+          4580438.132667892,
+          432640.257735321,
+          4584294.614149373
+        ]
+      }
+    ]
+  },
+  "paleta": "atlas",
   "leyenda": {
     "Antes de 1900": "#FFD592",
     "1900–1939": "#F39975",
     "1940–1969": "#CFACD6",
     "1970–1999": "#90B6E4",
     "Desde 2000": "#68D8CC"
-  }
+  },
+  "zip_url": "https://www.catastro.hacienda.gob.es/INSPIRE/Buildings/08/08900-BARCELONA/A.ES.SDGC.BU.08900.zip",
+  "zip_sha256": "d0109c0cb7e95b80ec29f8a8ca27e9fb999dde8fcddd41d6346a5bd66984fac8",
+  "edicion_atom": "2026-08-21T00:00:00Z"
 }

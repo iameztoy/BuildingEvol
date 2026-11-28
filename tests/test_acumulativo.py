@@ -60,7 +60,7 @@ class Acumulativo(unittest.TestCase):
                           Path("muestra.zip"), "abc", "2026-11-02")
         with tempfile.TemporaryDirectory() as tmp, patch("visualizaciones.edificios.generar.exportar_video"):
             for activo in (True, False):
-                op = Opciones("Prueba", 2000, 2005, centro=centro, ancho_km=0.2, acumulativo=activo)
+                op = Opciones("Prueba", 2000, 2005, centro=centro, ancho_km=0.2, acumulativo=activo, mapa_base="clasico")
                 salida = generar(op, directorio_base=Path(tmp), preparado=(fuente, self.inv), progreso=lambda _: None)
                 meta = json.loads((salida / "datos.json").read_text(encoding="utf-8"))
                 self.assertEqual(meta["encuadre_sin_anio"], 1)

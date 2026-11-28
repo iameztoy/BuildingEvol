@@ -13,6 +13,7 @@ from PIL import Image, ImageOps
 from atlas.paletas import PALETAS
 from visualizaciones.clima.lamina import LaminaClima
 from visualizaciones.clima.pulso import LaminaPulso, PAPEL
+from visualizaciones.edificios.cartografia import BASES, cargar_fondo
 from visualizaciones.edificios.generar import Opciones
 from visualizaciones.edificios.mapa import Plano
 from visualizaciones.edificios3d.camara import Camara
@@ -32,25 +33,45 @@ def guardar(modulo: str, paleta: str, imagen: Image.Image) -> None:
 
 
 def main() -> None:
+    # El mismo meandro permite comparar la paleta y el mapa base sin variar la cámara.
     op = Opciones(
-        "Bilbao", desde=1870, hasta=2025, centro=(-2.9328, 43.2625), ancho_km=0.95
+        "Bilbao",
+        desde=1870,
+        hasta=2025,
+        centro=(-2.9355, 43.26965),
+        ancho_km=1.0,
+        mapa_base="clasico",
     )
-    preparacion = preparar(op, DESTINO.parents[1] / ".atlas-cache")
+    cache = DESTINO.parents[1] / ".atlas-cache"
+    prep = preparar(op, cache)
+    with TemporaryDirectory() as tmp:
+        for estilo in BASES:
+            vista = replace(prep.vista, fondo=cargar_fondo(prep.vista, estilo, cache))
+            escena = replace(
+                prep,
+                vista=replace(
+                    vista, fondo=cargar_fondo(vista, estilo, cache, perspectiva=True)
+                ),
+            )
+            for nombre, paleta in PALETAS.items():
+                archivo = nombre if estilo == "clasico" else f"{nombre}-{estilo}"
+                plano = Plano(vista, paleta).avanzar(op.hasta)
+                guardar("edificios", archivo, plano.crop((0, 205, 1080, 644)))
+                escena.visor(
+                    Path(tmp), replace(op, mapa_base=estilo, paleta=nombre), Camara()
+                )
+                with capturar(Path(tmp) / "escena.html", str) as fotograma:
+                    guardar(
+                        "edificios3d", archivo, fotograma(1).crop((0, 630, 1080, 1069))
+                    )
     clima = json.loads(
         (DESTINO.parent / "clima/sevilla/datos.json").read_text(encoding="utf-8")
     )
-    with TemporaryDirectory() as tmp:
-        carpeta = Path(tmp)
-        for nombre, paleta in PALETAS.items():
-            plano = Plano(preparacion.vista, paleta).avanzar(op.hasta)
-            guardar("edificios", nombre, plano.crop((0, 205, 1080, 644)))
-            preparacion.visor(carpeta, replace(op, paleta=nombre), Camara())
-            with capturar(carpeta / "escena.html", str) as fotograma:
-                guardar("edificios3d", nombre, fotograma(1).crop((0, 630, 1080, 1069)))
-            disco = LaminaClima("Sevilla", clima, paleta=paleta).disco
-            guardar("anillos", nombre, disco.crop((7, 0, 791, 318)))
-            pulso = LaminaPulso("Sevilla", clima, paleta=paleta)
-            guardar("pulso", nombre, ImageOps.pad(pulso.matriz, TAM, color=PAPEL))
+    for nombre, paleta in PALETAS.items():
+        disco = LaminaClima("Sevilla", clima, paleta=paleta).disco
+        guardar("anillos", nombre, disco.crop((7, 0, 791, 318)))
+        pulso = LaminaPulso("Sevilla", clima, paleta=paleta)
+        guardar("pulso", nombre, ImageOps.pad(pulso.matriz, TAM, color=PAPEL))
 
 
 if __name__ == "__main__":

@@ -25,10 +25,11 @@
       </div>
       <div class="frecuencia"><label for="orientacion">Formato del vídeo</label><select id="orientacion">
         <option value="vertical" selected>Vertical · 9:16</option><option value="horizontal">Apaisado · 16:9</option></select></div>
+      <div id="base-form" class="frecuencia" hidden><label for="mapa-base-estilo">Mapa base</label><select id="mapa-base-estilo"></select></div>
       <fieldset id="paleta-form"><legend>Paleta de colores</legend><div id="paletas"></div>
         <details id="ver-paleta"><summary>Vista previa de la paleta</summary>
           <figure><img id="imagen-paleta" alt="" width="640" height="260">
-            <figcaption><span id="pie-paleta"></span><ul id="leyenda-paleta"></ul></figcaption></figure>
+            <figcaption><span id="pie-paleta"></span><ul id="leyenda-paleta"></ul><small id="credito-muestra"></small></figcaption></figure>
         </details>
       </fieldset>
       <fieldset id="camara-form" hidden><legend>Cámara del vídeo</legend>

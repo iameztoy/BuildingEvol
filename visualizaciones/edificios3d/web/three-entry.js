@@ -7,6 +7,7 @@ export {
   PerspectiveCamera,
   BufferGeometry,
   BufferAttribute,
+  TextureLoader,
   LineSegments,
   LineBasicMaterial,
   Mesh,

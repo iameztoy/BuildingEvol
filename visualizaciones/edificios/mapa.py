@@ -13,6 +13,7 @@ from atlas.paletas import ATLAS, Paleta
 from atlas.estilo import fuente, rotulo, texto
 from pyproj import Transformer
 
+from .cartografia import CREDITO, Fondo, colores_base
 from .edificios import Inventario, poligonos
 from .fuentes import DGC, Fuente
 
@@ -41,6 +42,7 @@ class Vista:
     detalle: bool
     sin_fecha: int
     ids: np.ndarray | None = None
+    fondo: Fondo | None = None
 
 
 def encuadrar(inv: Inventario, centro: tuple[float, float] | None, ancho_km: float | None,
@@ -78,16 +80,21 @@ class Plano:
         self.vista = vista
         x0, y0, x1, y1 = vista.limites
         self.escala = W / (x1 - x0)
-        self.imagen = Image.new("RGB", (W * AA, MAP_H * AA), paleta.fondo_mapa)
+        fondo = vista.fondo
+        tierra, agua = colores_base(fondo.estilo if fondo else "clasico", paleta.fondo_mapa)
+        self.imagen = Image.new("RGB", (W * AA, MAP_H * AA), tierra)
+        cuadricula = "#9CA59D" if fondo and fondo.estilo == "mineral" else CUADRICULA
         self.d = ImageDraw.Draw(self.imagen)
         self.siguiente = 0
         self.metros = escala_legible(210 / self.escala)
         for x in np.arange(math.ceil(x0 / self.metros) * self.metros, x1, self.metros):
             px = round((x - x0) * self.escala * AA)
-            self.d.line((px, 0, px, MAP_H * AA), fill=CUADRICULA, width=1)
+            self.d.line((px, 0, px, MAP_H * AA), fill=cuadricula, width=1)
         for y in np.arange(math.ceil(y0 / self.metros) * self.metros, y1, self.metros):
             py = round((y1 - y) * self.escala * AA)
-            self.d.line((0, py, W * AA, py), fill=CUADRICULA, width=1)
+            self.d.line((0, py, W * AA, py), fill=cuadricula, width=1)
+        if fondo:
+            self.imagen.paste(agua, (0, 0), fondo.capas[0].imagen)
         self.origen = np.array([x0, y1])
         self.factor = np.array([self.escala * AA, -self.escala * AA])
 
@@ -168,6 +175,10 @@ def base(vista: Vista, nombre: str, edicion: str, origen: Fuente = DGC, *, acumu
         d.line((x,y-4,x,y+5), fill=PAPEL, width=3)
     unidad = f"{dist/1000:g} km" if dist >= 1000 else f"{dist:g} m"
     texto(d, (151+ancho, y), unidad, "normal", 25, PAPEL, "lm")
+    if vista.fondo:
+        _, agua = colores_base(vista.fondo.estilo, paleta.fondo_mapa)
+        d.rounded_rectangle((437, y-9, 461, y+8), radius=3, fill=agua, outline="#8E9DA1")
+        texto(d, (470, y), tr("Agua"), "normal", 22, PAPEL, "lm")
     lon, lat = vista.centro_geo
     coords = f"{abs(lat):.3f}° {'N' if lat >= 0 else 'S'}   {abs(lon):.3f}° {'E' if lon >= 0 else ('W' if idioma == 'en' else 'O')}"
     texto(d, (1013, y), coords if idioma == "en" else coords.replace(".", ","), "normal", 25, "#BCCBCD", "rm")
@@ -182,6 +193,8 @@ def base(vista: Vista, nombre: str, edicion: str, origen: Fuente = DGC, *, acumu
     texto(d, (1013, 1825), f"{origen.producto} · {edicion[:7]}", "normal", 25, SUAVE, "rt")
     texto(d, (67, 1865), f"{tr('Huellas actuales')} · {tr(origen.fecha)}", "normal", 22, SUAVE)
     texto(d, (1013, 1865), f"EPSG:{vista.inventario.epsg}", "normal", 22, SUAVE, "rt")
+    if vista.fondo:
+        texto(d, (67, 1895), CREDITO, "normal", 19, SUAVE)
     return img
 
 

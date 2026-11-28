@@ -8,6 +8,7 @@ from pathlib import Path
 from atlas.paletas import ATLAS, Paleta
 from pyproj import Transformer
 
+from .cartografia import CREDITO
 from .catalogo import Descarga, adquirir
 from .edificios import cargar
 from .mapa import ETIQUETAS, Plano, Vista, encuadrar
@@ -65,6 +66,7 @@ def miniatura(vista: Vista, paleta: Paleta = ATLAS) -> dict:
         "imagen": "data:image/png;base64," + base64.b64encode(memoria.getvalue()).decode("ascii"),
         "fechados": len(vista.anios),
         "limites": vista.limites,
+        "creditoAgua": CREDITO if vista.fondo else None,
         "leyenda": dict(zip(ETIQUETAS, paleta.epocas)),
     }
 

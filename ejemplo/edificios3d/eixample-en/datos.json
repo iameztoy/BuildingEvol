@@ -1,6 +1,6 @@
 {
   "motor": "Three.js r180 · WebGL 2",
-  "revision_color": 3,
+  "revision_color": 4,
   "representacion": "Colour shows construction year. The charts count buildings in the selected area. The scene also includes dated buildings around it. Lighting and facade textures are illustrative.",
   "partes_con_altura": 3783,
   "fechados_entorno_fuera_del_recuento": 1965,
@@ -25,7 +25,9 @@
     "fps": 24,
     "acumulativo": true,
     "idioma": "en",
-    "orientacion": "horizontal"
+    "orientacion": "horizontal",
+    "paleta": "atlas",
+    "mapa_base": "oscuro"
   },
   "desde": 1870,
   "hasta": 2025,
@@ -197,6 +199,111 @@
   },
   "encuadre_sin_anio": 1,
   "recuento_al_final": 645,
+  "mapa_base": "oscuro",
+  "hidrografia": {
+    "estilo": "oscuro",
+    "fuente": "https://tiles.openfreemap.org/planet",
+    "edicion": "20261122_124456_pt",
+    "credito": "© OpenStreetMap · © OpenMapTiles · OpenFreeMap",
+    "licencia_datos": "https://www.openstreetmap.org/copyright",
+    "capas": [
+      {
+        "zoom": 14,
+        "teselas_xy": [
+          [
+            8289,
+            6118
+          ],
+          [
+            8289,
+            6119
+          ],
+          [
+            8290,
+            6118
+          ],
+          [
+            8290,
+            6119
+          ],
+          [
+            8291,
+            6118
+          ],
+          [
+            8291,
+            6119
+          ]
+        ],
+        "bbox_m": [
+          428859.0768990867,
+          4581721.760577083,
+          431349.0768990867,
+          4584211.760577083
+        ]
+      },
+      {
+        "zoom": 12,
+        "teselas_xy": [
+          [
+            2071,
+            1528
+          ],
+          [
+            2071,
+            1529
+          ],
+          [
+            2071,
+            1530
+          ],
+          [
+            2071,
+            1531
+          ],
+          [
+            2072,
+            1528
+          ],
+          [
+            2072,
+            1529
+          ],
+          [
+            2072,
+            1530
+          ],
+          [
+            2072,
+            1531
+          ],
+          [
+            2073,
+            1528
+          ],
+          [
+            2073,
+            1529
+          ],
+          [
+            2073,
+            1530
+          ],
+          [
+            2073,
+            1531
+          ]
+        ],
+        "bbox_m": [
+          420144.0768990867,
+          4573006.760577083,
+          440064.0768990867,
+          4592926.760577083
+        ]
+      }
+    ]
+  },
+  "paleta": "atlas",
   "leyenda": {
     "Before 1900": "#FFD592",
     "1900–1939": "#F39975",

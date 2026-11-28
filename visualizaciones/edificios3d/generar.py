@@ -11,6 +11,7 @@ from atlas.formato import dimensiones
 from atlas.exportacion import guardar_edicion, pasos_animados, secuencia
 from atlas.idiomas import traductor
 from atlas.red import clave
+from visualizaciones.edificios.cartografia import CREDITO, cargar_fondo
 from visualizaciones.edificios.catalogo import Descarga, adquirir
 from visualizaciones.edificios.edificios import cargar
 from visualizaciones.edificios.fuentes import DGC, GIPUZKOA
@@ -28,7 +29,7 @@ from .lamina import capturar
 from .visor import guardar_visor
 
 # La ficha conserva esta clave para reconocer también las ediciones anteriores.
-REVISION_COLOR = 3
+REVISION_COLOR = 4
 
 
 @dataclass
@@ -70,6 +71,9 @@ def preparar(op, cache, progreso=logging.info, preparado=None):
         inv = cargar(datos)
     vista = encuadrar(inv, op.centro, op.ancho_km)
     inicio, fin = periodo(vista, op, datos.edicion)
+    if op.mapa_base != "clasico":
+        progreso(tr("Cargando la hidrografía del encuadre…"))
+    vista.fondo = cargar_fondo(vista, op.mapa_base, cache, perspectiva=True)
     ids = set(vista.ids[vista.anios <= fin])
     progreso(tr("Preparando alturas, cubiertas y fachadas…"))
     entorno = encuadrar(inv, op.centro, 1.8 * op.ancho_km) if op.ancho_km else vista
@@ -209,6 +213,8 @@ def generar(
             "encuadre_por_anio": dict(sorted(Counter(map(int, vista.anios)).items())),
             "encuadre_sin_anio": vista.sin_fecha,
             "recuento_al_final": total,
+            "mapa_base": op.mapa_base,
+            "hidrografia": vista.fondo.ficha() if vista.fondo else None,
             "paleta": op.paleta,
             "leyenda": dict(zip(map(tr, ETIQUETAS), obtener_paleta(op.paleta).epocas)),
         }
@@ -225,17 +231,20 @@ def generar(
             f"{lectura} {tr(datos.fuente.fecha)}.\n\n{tecnica} {faltantes} {detalle}\n\n"
             f"{datos.fuente.credito} · {datos.edicion[:10]}\n{datos.fuente.catalogo}\n"
         )
+        if vista.fondo:
+            caption += f"{tr('Hidrografía actual')} · {CREDITO} · https://www.openstreetmap.org/copyright\n"
         (carpeta / "publicacion.txt").write_text(caption, encoding="utf-8")
 
     return guardar_edicion(salida, escribir)
 
 
-def reeditar(carpeta: Path, cache: Path, progreso=logging.info, *, paleta: str | None = None) -> Path:
+def reeditar(carpeta: Path, cache: Path, progreso=logging.info, *, paleta: str | None = None, mapa_base: str | None = None) -> Path:
     """Genera una copia con el estilo actual y los parámetros guardados del vídeo."""
     meta = json.loads((carpeta / "datos.json").read_text(encoding="utf-8"))
     op = Opciones(**meta["opciones"])
     # Un periodo que se eligió en automático ya tiene extremos concretos en el MP4.
-    op = replace(op, desde=meta["desde"], hasta=meta["hasta"], paleta=paleta or op.paleta)
+    op = replace(op, desde=meta["desde"], hasta=meta["hasta"], paleta=paleta or op.paleta,
+                 mapa_base=mapa_base or op.mapa_base)
     return generar(
         op,
         leer_camara(meta["camara"]),

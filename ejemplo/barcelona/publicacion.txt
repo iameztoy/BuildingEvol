@@ -1,7 +1,9 @@
-¿Reconoces el Eixample antes de que se complete su cuadrícula?
+¿Cuándo se construyeron los edificios que hoy ves en Barcelona?
 
-Mira los patios de las manzanas y sigue sus diagonales hasta las calles estrechas de Ciutat Vella. En este encuadre del centro de Barcelona, 1.103 edificios actuales tienen un año registrado de 1850 o anterior. Al llegar a 2026 aparecen 25.145. Cada color marca una época.
+En este encuadre de Barcelona, 1.103 de las huellas actuales tienen un año registrado de 1850 o anterior. Sigue el plano hasta 2026 y verás aparecer 25.145 en total. Cada color corresponde a una época.
 
-El plano dibuja las huellas actuales con el año de su unidad constructiva más antigua. Los edificios demolidos antes de esta edición quedan fuera. Algunas fechas son aproximadas y 77 huellas del encuadre carecen de un año utilizable.
+Año de la unidad constructiva más antigua. El plano usa las huellas del inventario actual. Los edificios desaparecidos antes de esa edición quedan fuera, y algunas fechas del inventario son aproximadas. Huellas sin año utilizable en la vista: 77.
 
-Elaboración: Atlas urbano. Fuente: Dirección General del Catastro, INSPIRE Edificios, edición del 21 de agosto de 2026.
+Elaboración de Atlas urbano con datos de Dirección General del Catastro (INSPIRE BU, 2026-08-21).
+https://www.catastro.hacienda.gob.es/INSPIRE/buildings/ES.SDGC.BU.atom.xml
+Hidrografía actual · © OpenStreetMap · © OpenMapTiles · OpenFreeMap · https://www.openstreetmap.org/copyright

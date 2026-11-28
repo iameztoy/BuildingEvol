@@ -7,3 +7,4 @@ Altura media publicada en metros para cada huella. Las huellas fechadas sin altu
 
 Diputación Foral de Gipuzkoa · 2026-11-23
 https://b5m.gipuzkoa.eus/web5000/es/conjuntos-datos/edificios
+Hidrografía actual · © OpenStreetMap · © OpenMapTiles · OpenFreeMap · https://www.openstreetmap.org/copyright

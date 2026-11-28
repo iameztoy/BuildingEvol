@@ -8,3 +8,4 @@ Año de fin de construcción. El plano usa las huellas del inventario actual. Lo
 
 Elaboración de Atlas urbano con datos de ©Bizkaiko Foru Aldundia (INSPIRE BU, 2026-11-01).
 https://apli.bizkaia.eus/apps/Danok/INSPIRE/buildings.xml
+Hidrografía actual · © OpenStreetMap · © OpenMapTiles · OpenFreeMap · https://www.openstreetmap.org/copyright

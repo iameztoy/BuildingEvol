@@ -1,6 +1,6 @@
 {
   "motor": "Three.js r180 · WebGL 2",
-  "revision_color": 3,
+  "revision_color": 4,
   "representacion": "Colour shows construction year. The charts count buildings in the selected area. The scene also includes dated buildings around it. Lighting and facade textures are illustrative.",
   "partes_con_altura": 0,
   "fechados_entorno_fuera_del_recuento": 4274,
@@ -14,8 +14,8 @@
   },
   "opciones": {
     "ciudad": "Bilbao",
-    "desde": null,
-    "hasta": null,
+    "desde": 1870,
+    "hasta": 2026,
     "segundos": 10,
     "centro": [
       -2.933079324777222,
@@ -25,7 +25,9 @@
     "fps": 24,
     "acumulativo": true,
     "idioma": "en",
-    "orientacion": "vertical"
+    "orientacion": "vertical",
+    "paleta": "atlas",
+    "mapa_base": "oscuro"
   },
   "desde": 1870,
   "hasta": 2026,
@@ -252,6 +254,87 @@
   },
   "encuadre_sin_anio": 1,
   "recuento_al_final": 9043,
+  "mapa_base": "oscuro",
+  "hidrografia": {
+    "estilo": "oscuro",
+    "fuente": "https://tiles.openfreemap.org/planet",
+    "edicion": "20261122_124456_pt",
+    "credito": "© OpenStreetMap · © OpenMapTiles · OpenFreeMap",
+    "licencia_datos": "https://www.openstreetmap.org/copyright",
+    "capas": [
+      {
+        "zoom": 12,
+        "teselas_xy": [
+          [
+            2013,
+            1500
+          ],
+          [
+            2013,
+            1501
+          ],
+          [
+            2014,
+            1500
+          ],
+          [
+            2014,
+            1501
+          ],
+          [
+            2015,
+            1500
+          ],
+          [
+            2015,
+            1501
+          ]
+        ],
+        "bbox_m": [
+          499743.0370844335,
+          4783802.106088272,
+          511120.35959884047,
+          4795179.42860268
+        ]
+      },
+      {
+        "zoom": 9,
+        "teselas_xy": [
+          [
+            251,
+            186
+          ],
+          [
+            251,
+            187
+          ],
+          [
+            251,
+            188
+          ],
+          [
+            252,
+            186
+          ],
+          [
+            252,
+            187
+          ],
+          [
+            252,
+            188
+          ]
+        ],
+        "bbox_m": [
+          459922.408284009,
+          4743981.477287848,
+          550940.9883992649,
+          4835000.057403104
+        ]
+      }
+    ]
+  },
+  "paleta": "atlas",
   "leyenda": {
     "Before 1900": "#FFD592",
     "1900–1939": "#F39975",

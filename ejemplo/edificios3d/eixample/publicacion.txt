@@ -7,3 +7,4 @@ Cada parte conserva su huella y sus retranqueos. Su altura se estima a 3 m por p
 
 Dirección General del Catastro · 2026-08-21
 https://www.catastro.hacienda.gob.es/INSPIRE/buildings/ES.SDGC.BU.atom.xml
+Hidrografía actual · © OpenStreetMap · © OpenMapTiles · OpenFreeMap · https://www.openstreetmap.org/copyright

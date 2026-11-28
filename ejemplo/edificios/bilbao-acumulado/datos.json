@@ -1,5 +1,6 @@
 {
   "nombre": "Bilbao",
+  "idioma": "es",
   "municipio": {
     "codigo": "48020",
     "nombre": "Bilbao",
@@ -14,7 +15,11 @@
     "centro": null,
     "ancho_km": null,
     "fps": 30,
-    "acumulativo": true
+    "acumulativo": true,
+    "idioma": "es",
+    "orientacion": "vertical",
+    "paleta": "atlas",
+    "mapa_base": "oscuro"
   },
   "fuente": "Diputación Foral de Bizkaia, INSPIRE Buildings",
   "credito": "©Bizkaiko Foru Aldundia",
@@ -235,6 +240,77 @@
     1080,
     1920
   ],
+  "orientacion": "vertical",
+  "mapa_base": "oscuro",
+  "hidrografia": {
+    "estilo": "oscuro",
+    "fuente": "https://tiles.openfreemap.org/planet",
+    "edicion": "20261122_124456_pt",
+    "credito": "© OpenStreetMap · © OpenMapTiles · OpenFreeMap",
+    "licencia_datos": "https://www.openstreetmap.org/copyright",
+    "capas": [
+      {
+        "zoom": 13,
+        "teselas_xy": [
+          [
+            4027,
+            3001
+          ],
+          [
+            4027,
+            3002
+          ],
+          [
+            4027,
+            3003
+          ],
+          [
+            4028,
+            3001
+          ],
+          [
+            4028,
+            3002
+          ],
+          [
+            4028,
+            3003
+          ],
+          [
+            4029,
+            3001
+          ],
+          [
+            4029,
+            3002
+          ],
+          [
+            4029,
+            3003
+          ],
+          [
+            4030,
+            3001
+          ],
+          [
+            4030,
+            3002
+          ],
+          [
+            4030,
+            3003
+          ]
+        ],
+        "bbox_m": [
+          500104.6046233676,
+          4784880.096955968,
+          510702.99541842233,
+          4793221.4230446685
+        ]
+      }
+    ]
+  },
+  "paleta": "atlas",
   "leyenda": {
     "Antes de 1900": "#FFD592",
     "1900–1939": "#F39975",

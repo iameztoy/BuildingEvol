@@ -15,15 +15,36 @@ let muestraActual;
 let fpsInicial;
 let ocupado = false;
 let viendoEjemplo = true;
-let paletas, paletaActual, epocas;
+let paletas, paletaActual, epocas, mapasBase, creditoBase;
+const baseActual = () => el('mapa-base-estilo').value;
+
+function opcionesBase() {
+  const seleccion = localStorage.getItem('atlas-mapa-base');
+  el('mapa-base-estilo').replaceChildren(...Object.entries(mapasBase).map(([id, nombre]) => new Option(t(nombre), id)));
+  if (Object.hasOwn(mapasBase, seleccion)) el('mapa-base-estilo').value = seleccion;
+}
+el('mapa-base-estilo').addEventListener('change', () => {
+  localStorage.setItem('atlas-mapa-base', baseActual());
+  mostrarMetodo();
+  mostrarMuestraPaleta();
+});
+
+function mostrarMetodo() {
+  const agua = activa.id !== 'clima' && baseActual() !== 'clasico';
+  el('metodo').textContent = t(activa.metodo) + (agua ? ' ' + t('El agua representa la cartografía actual durante todo el recorrido.') : '');
+}
 
 function mostrarMuestraPaleta() {
-  if (!activa || !el('ver-paleta').open) return;
+  if (!activa) return;
   const modulo = estiloActual?.id || activa.id;
-  el('imagen-paleta').src = '/paletas/' + modulo + '/' + paletaActual + '.webp';
+  el('ver-paleta').querySelector('summary').textContent = t(activa.id === 'clima' ? 'Vista previa de la paleta' : 'Vista previa del mapa y la paleta');
+  if (!el('ver-paleta').open) return;
+  const sufijo = activa.id !== 'clima' && baseActual() !== 'clasico' ? '-' + baseActual() : '';
+  el('imagen-paleta').src = '/paletas/' + modulo + '/' + paletaActual + sufijo + '.webp';
   const clima = activa.id === 'clima', paleta = paletas.get(paletaActual);
   const lugar = clima ? t('Sevilla · Anomalía mensual') : t('Bilbao · Año de construcción');
-  el('pie-paleta').textContent = lugar + ' · ' + t(paleta.nombre);
+  el('pie-paleta').textContent = lugar + ' · ' + t(paleta.nombre) + (clima ? '' : ' · ' + t(mapasBase[baseActual()]));
+  el('credito-muestra').textContent = sufijo ? creditoBase : '';
   const leyenda = el('leyenda-paleta');
   leyenda.classList.toggle('continua', clima);
   const tonos = clima ? paleta.anomalias : paleta.epocas;
@@ -114,6 +135,7 @@ function mostrar(edicion, ejemplo) {
   if (estiloActual) el('periodo').textContent += ' · ' + t(estiloActual.nombre);
   if (edicion.anchoKm) el('periodo').textContent += ' · ' + t('Zona de') + ' ' + edicion.anchoKm.toLocaleString(locale(), {maximumFractionDigits:2}) + ' km';
   if (edicion.acumulativo) el('periodo').textContent += ' · ' + t('Con curva acumulada');
+  if (activa.id !== 'clima') el('periodo').textContent += ' · ' + t(mapasBase[edicion.mapaBase || 'clasico']);
   const publicada = paletas.get(edicion.paleta || 'atlas');
   if (publicada) el('periodo').textContent += ' · ' + t('Paleta') + ' ' + t(publicada.nombre);
   el('archivos').replaceChildren(...edicion.archivos.map(f => {
@@ -169,6 +191,7 @@ function seleccionar(id, estilo, conservarPeriodo = false) {
     const vacia = new Option(t('Elegir ejemplo'), ''); vacia.hidden = true;
     el('muestra').replaceChildren(vacia, ...muestras.map(e => new Option(e.nombre,e.carpeta)));
   }
+  el('base-form').hidden = id === 'clima';
   selectorZona.activar(id === 'edificios' || id === 'edificios3d');
   el('camara-form').hidden = id !== 'edificios3d';
   el('opcion-acumulado').hidden = id === 'clima';
@@ -178,7 +201,7 @@ function seleccionar(id, estilo, conservarPeriodo = false) {
   document.querySelectorAll('[name="visualizacion"]').forEach(r => r.checked = r.value === id);
   el('titulo').textContent = t(activa.titulo);
   el('descripcion').textContent = t(activa.descripcion);
-  el('metodo').textContent = t(activa.metodo);
+  mostrarMetodo();
   for (const k of ['desde','hasta']) { el(k).min = activa.anioMin; if (!conservarPeriodo) el(k).value = ''; }
   seleccionarEstilo(estilo || localStorage.getItem('atlas-estilo-' + id));
 }
@@ -223,6 +246,7 @@ async function producir(pendiente) {
         const solicitud = {visualizacion:activa.id, ciudad, estilo, idioma, paleta:paletaActual, fps:Number(el('fps').value), orientacion:el('orientacion').value,
           desde:anio('desde'), hasta:anio('hasta'), acumulativo:activa.id !== 'clima' && el('acumulativo').checked,
           zona:activa.id === 'clima' ? null : selectorZona.valor()};
+        if (activa.id !== 'clima') solicitud.mapaBase = baseActual();
         if (activa.id === 'edificios3d') solicitud.camara = editorCamara.valor();
         pendiente = {app:activa.id, ciudad, estilo, idioma, solicitud, clave:crypto.randomUUID().replaceAll('-', '')};
       }
@@ -259,7 +283,7 @@ el('alternar').addEventListener('click', () => {
 el('reeditar-color').addEventListener('click', () => {
   if (ocupado || viendoEjemplo || activa.id !== 'edificios3d') return;
   const anterior = ediciones.get(claveEdicion(activa));
-  const solicitud = {visualizacion:activa.id, ciudad:anterior.nombre, idioma, paleta:paletaActual, reeditar:anterior.carpeta};
+  const solicitud = {visualizacion:activa.id, ciudad:anterior.nombre, idioma, paleta:paletaActual, mapaBase:baseActual(), reeditar:anterior.carpeta};
   producir({app:activa.id, ciudad:anterior.nombre, idioma, solicitud, clave:crypto.randomUUID().replaceAll('-', '')});
 });
 
@@ -276,6 +300,7 @@ async function restaurar(app, estilo, lengua) {
       if (es3D) {
         const meta = await r.json();
         edicion.revisionColor = meta.revision_color;
+        edicion.mapaBase = meta.mapa_base || 'clasico';
         const tonos = Object.values(meta.leyenda || {});
         edicion.paleta = meta.paleta || Array.from(paletas.values()).find(p =>
           p.epocas.every((color,i) => color === tonos[i]))?.id;
@@ -287,7 +312,10 @@ async function restaurar(app, estilo, lengua) {
 }
 
 async function iniciar() {
-  const {aplicaciones, fps, ingles:catalogoIngles, paletas:lista, paletaInicial, epocas:etiquetas} = await consultar('/api/estudio');
+  const {aplicaciones, fps, ingles:catalogoIngles, paletas:lista, paletaInicial, epocas:etiquetas, mapasBase:bases, mapaBaseInicial, creditoBase:credito} = await consultar('/api/estudio');
+  mapasBase = bases;
+  creditoBase = credito;
+  if (!Object.hasOwn(bases, localStorage.getItem('atlas-mapa-base'))) localStorage.setItem('atlas-mapa-base', mapaBaseInicial);
   epocas = etiquetas;
   paletas = new Map(lista.map(p => [p.id, p]));
   const guardada = localStorage.getItem('atlas-paleta');
@@ -314,6 +342,7 @@ async function iniciar() {
     document.documentElement.lang = idioma;
     el('idioma').value = idioma;
     plantilla.forEach(aplicar => aplicar());
+    opcionesBase();
     selectorZona.traducir();
     el('opciones').replaceChildren(...aplicaciones.map(app => opcion('visualizacion', app.id, app.etiqueta, app.ejemplo, seleccionar)));
   }

@@ -14,6 +14,7 @@ from atlas.idiomas import traductor, validar_idioma
 from atlas.exportacion import FPS, guardar_edicion, secuencia, validar_fps
 import numpy as np
 
+from .cartografia import BASE_INICIAL, CREDITO, cargar_fondo, validar_base
 from .catalogo import Descarga, adquirir, clave
 from .fuentes import DGC, GIPUZKOA, Fuente
 from .edificios import Inventario, cargar
@@ -34,12 +35,14 @@ class Opciones:
     idioma: str = "es"
     orientacion: str = "vertical"
     paleta: str = PREDETERMINADA
+    mapa_base: str = BASE_INICIAL
 
 
 def validar(op: Opciones) -> None:
     validar_idioma(op.idioma)
     validar_fps(op.fps)
     obtener_paleta(op.paleta)
+    validar_base(op.mapa_base)
     dimensiones(op.orientacion)
     if type(op.acumulativo) is not bool:
         raise ValueError("La opción del gráfico acumulado debe ser verdadera o falsa.")
@@ -99,6 +102,9 @@ def generar(op: Opciones, salida: Path | None = None, cache: Path = Path(".atlas
     inv = preparado[1] if preparado else cargar(datos)
     vista = encuadrar(inv, op.centro, op.ancho_km)
     inicio, fin = periodo(vista, op, datos.edicion)
+    if op.mapa_base != "clasico":
+        progreso(tr("Cargando la hidrografía del encuadre…"))
+    vista.fondo = cargar_fondo(vista, op.mapa_base, cache)
     totales = serie_acumulada(vista.anios, inicio, fin) if op.acumulativo else None
     acumulado = int(vista.anios.searchsorted(fin, side="right"))
     inicio_n = int(vista.anios.searchsorted(inicio, side="right"))
@@ -124,6 +130,7 @@ def generar(op: Opciones, salida: Path | None = None, cache: Path = Path(".atlas
             "encuadre_fechados": len(vista.anios), "encuadre_sin_anio": vista.sin_fecha,
             "encuadre_por_anio": anual, "recuento_al_inicio": inicio_n, "recuento_al_final": acumulado,
             "desde": inicio, "hasta": fin, "segundos": op.segundos, "fps": op.fps, "pixeles": dimensiones(op.orientacion), "orientacion": op.orientacion,
+            "mapa_base": op.mapa_base, "hidrografia": vista.fondo.ficha() if vista.fondo else None,
             "paleta": op.paleta, "leyenda": dict(zip(map(tr, ETIQUETAS), paleta.epocas)),
         }
         nota_curva = ""
@@ -145,5 +152,7 @@ def generar(op: Opciones, salida: Path | None = None, cache: Path = Path(".atlas
         credito = tr("Elaboración de Atlas urbano con datos de {fuente} ({producto}, {fecha}).").format(
             fuente=origen.credito, producto=origen.producto, fecha=datos.edicion[:10])
         caption = f"{introduccion}\n\n{lectura}\n\n{nota_curva}{tr(origen.fecha)}. {cobertura}\n\n{credito}\n{origen.catalogo}\n"
+        if vista.fondo:
+            caption += f"{tr('Hidrografía actual')} · {CREDITO} · https://www.openstreetmap.org/copyright\n"
         (carpeta / "publicacion.txt").write_text(caption, encoding="utf-8")
     return guardar_edicion(salida, escribir)

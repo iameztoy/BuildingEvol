@@ -9,7 +9,7 @@ function crearSelectorZona() {
   let ciudad, ref, seleccion, camara = inicio, detalle, calles, arrastre, temporizador;
   let carga, consultando = false, callejero = false, falloCalles = false;
   const enviar = (url, cuerpo) => consultar('/api/edificios/' + url, {
-    method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({...cuerpo, idioma, paleta:paletaActual})
+    method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({...cuerpo, idioma, paleta:paletaActual, mapaBase:baseActual()})
   });
   const ancho = () => ref.limites[2] - ref.limites[0];
   const maxZoom = () => Math.max(1, ancho() / 50);
@@ -42,7 +42,7 @@ function crearSelectorZona() {
     id('mapa-detalle').hidden = !detalle || camara.zoom === 1;
     if (calles) situar(id('mapa-calles'), calles);
     id('mapa-calles').hidden = !callejero || !calles;
-    id('mapa-credito').textContent = callejero && calles ? t('Callejero © Sistema Cartográfico Nacional · CC BY 4.0') : ref.credito;
+    id('mapa-credito').textContent = callejero && calles ? t('Callejero © Sistema Cartográfico Nacional · CC BY 4.0') : [ref.credito, ref.creditoAgua].filter(Boolean).join(' · ');
     id('capa-calles').setAttribute('aria-pressed', String(callejero));
     id('mapa-leyenda').hidden = callejero && !!calles;
     id('capa-huellas').setAttribute('aria-pressed', String(!callejero));
@@ -145,20 +145,21 @@ function crearSelectorZona() {
     id('reintentar-mapa').hidden = true;
     id('mapa-carga').textContent = t('Cargando las huellas del municipio…');
     try {
-      const paleta = paletaActual;
+      const estilo = [paletaActual, baseActual()].join('/');
+      const vigente = () => dialogo.open && nombre === id('ciudad').value.trim() && estilo === [paletaActual, baseActual()].join('/');
       if (!ref || ciudad !== nombre) {
-        if (!carga || carga.ciudad !== nombre || carga.paleta !== paleta) {
-          carga = {ciudad:nombre, paleta, promesa:enviar('referencia', {ciudad:nombre})};
+        if (!carga || carga.ciudad !== nombre || carga.estilo !== estilo) {
+          carga = {ciudad:nombre, estilo, promesa:enviar('referencia', {ciudad:nombre})};
         }
         const r = await carga.promesa;
-        if (!dialogo.open || nombre !== id('ciudad').value.trim() || paleta !== paletaActual) return;
+        if (!vigente()) return;
         ciudad = nombre;
-        ref = {...r, paleta};
-      } else if (ref.paleta !== paleta) {
+        ref = {...r, estilo};
+      } else if (ref.estilo !== estilo) {
         const anterior = ref;
         const r = await enviar('vista', {ciudad, zona:zona(inicio)});
-        if (!dialogo.open || ref !== anterior || paleta !== paletaActual) return;
-        ref = {...ref, ...r, paleta};
+        if (!vigente() || ref !== anterior) return;
+        ref = {...ref, ...r, estilo};
       }
       id('mapa-base').src = ref.imagen;
       leyenda();

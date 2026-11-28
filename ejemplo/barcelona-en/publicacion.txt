@@ -6,3 +6,4 @@ Year of the oldest building unit. The map uses footprints from the current inven
 
 Visualization by Urban Atlas using data from Dirección General del Catastro (INSPIRE BU, 2026-08-21).
 https://www.catastro.hacienda.gob.es/INSPIRE/buildings/ES.SDGC.BU.atom.xml
+Hidrografía actual · © OpenStreetMap · © OpenMapTiles · OpenFreeMap · https://www.openstreetmap.org/copyright

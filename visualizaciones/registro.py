@@ -8,6 +8,7 @@ from pathlib import Path
 from atlas.exportacion import FPS
 from atlas.paletas import PREDETERMINADA
 from .clima.generar import ESTILO_INICIAL, ESTILOS, generar as render_clima
+from .edificios.cartografia import BASE_INICIAL
 from .edificios.generar import Opciones, generar as render_edificios
 from .edificios3d.camara import Camara
 from .edificios3d.generar import generar as render_3d
@@ -21,9 +22,9 @@ Progreso = Callable[[str], None]
 
 
 def edificios(ciudad: str, desde: int | None, hasta: int | None, progreso: Progreso, fps: int = FPS,
-              *, zona: Zona | None = None, acumulativo: bool = False, idioma: str = "es", orientacion: str = "vertical", paleta: str = PREDETERMINADA) -> Path:
+              *, zona: Zona | None = None, acumulativo: bool = False, idioma: str = "es", orientacion: str = "vertical", paleta: str = PREDETERMINADA, mapa_base: str = BASE_INICIAL) -> Path:
     return render_edificios(
-        Opciones(ciudad, desde, hasta, fps=fps, acumulativo=acumulativo, idioma=idioma, orientacion=orientacion, paleta=paleta, centro=zona.centro if zona else None,
+        Opciones(ciudad, desde, hasta, fps=fps, acumulativo=acumulativo, idioma=idioma, orientacion=orientacion, paleta=paleta, mapa_base=mapa_base, centro=zona.centro if zona else None,
                  ancho_km=zona.ancho_km if zona else None),
         preparado=(zona.datos, inventario(zona.datos)) if zona else None,
         cache=CACHE,
@@ -34,8 +35,8 @@ def edificios(ciudad: str, desde: int | None, hasta: int | None, progreso: Progr
 
 def edificios_3d(ciudad: str, desde: int | None, hasta: int | None, progreso: Progreso, fps: int = FPS,
                  *, zona: Zona | None = None, camara: Camara = Camara(), idioma: str = "es",
-                 orientacion: str = "vertical", acumulativo: bool = False, paleta: str = PREDETERMINADA) -> Path:
-    op = Opciones(ciudad, desde, hasta, fps=fps, idioma=idioma, orientacion=orientacion, paleta=paleta, acumulativo=acumulativo, centro=zona.centro if zona else None,
+                 orientacion: str = "vertical", acumulativo: bool = False, paleta: str = PREDETERMINADA, mapa_base: str = BASE_INICIAL) -> Path:
+    op = Opciones(ciudad, desde, hasta, fps=fps, idioma=idioma, orientacion=orientacion, paleta=paleta, mapa_base=mapa_base, acumulativo=acumulativo, centro=zona.centro if zona else None,
                   ancho_km=zona.ancho_km if zona else None)
     return render_3d(op, camara, cache=CACHE, directorio_base=SALIDAS / "edificios3d", progreso=progreso,
                      preparado=(zona.datos, inventario(zona.datos)) if zona else None)
@@ -92,6 +93,7 @@ class Aplicacion:
             "fps": meta.get("fps", FPS),
             "archivos": self.archivos,
             "orientacion": meta.get("orientacion", "vertical"),
+            "mapaBase": meta.get("mapa_base", "clasico") if self.id != "clima" else None,
             "paleta": meta.get("paleta", PREDETERMINADA),
             "revisionColor": meta.get("revision_color"),
             "acumulativo": (meta.get("opciones") or {}).get("acumulativo", False),
@@ -135,6 +137,7 @@ APLICACIONES = {
             "https://www.catastro.hacienda.gob.es/webinspire/index.html",
             RAIZ / "ejemplo/barcelona",
             edificios,
+            muestras={"bilbao": RAIZ / "ejemplo/edificios/bilbao-acumulado"},
         ),
         Aplicacion(
             "edificios3d", "Edificios 3D", "La ciudad en tres dimensiones",

@@ -179,8 +179,11 @@ async function iniciar() {
   shadow.normalBias = Math.min(0.7, cfg.ancho * 0.00021);
   shadow.bias = -0.00007;
   scene.add(sun);
+  const baseMapa = cfg.baseMapa;
+  // Texturas locales con el norte arriba, compartidas por la cámara, el visor y el MP4.
+  const mascaras = baseMapa ? await Promise.all(baseMapa.capas.map(c => new T.TextureLoader().loadAsync(c.imagen))) : [];
   const groundMat = new T.MeshStandardMaterial({
-    color: 0x28353b,
+    color: baseMapa ? baseMapa.tierra : 0x28353b,
     roughness: 1,
     polygonOffset: true,
     polygonOffsetFactor: 1,
@@ -195,11 +198,27 @@ async function iniciar() {
     s.fragmentShader = 'varying vec2 vGround;\n' + s.fragmentShader;
     s.uniforms.stepMeters = { value: Math.pow(10, Math.floor(Math.log10(cfg.ancho / 4))) };
     s.fragmentShader = 'uniform float stepMeters;\n' + s.fragmentShader;
+    let pintarAgua = 'float agua = 0.;';
+    if (baseMapa) {
+      s.uniforms.cerca = {value: mascaras[0]};
+      s.uniforms.lejos = {value: mascaras[1]};
+      s.uniforms.anchoCerca = {value: baseMapa.capas[0].ancho};
+      s.uniforms.anchoLejos = {value: baseMapa.capas[1].ancho};
+      s.uniforms.colorAgua = {value: new T.Color(baseMapa.agua)};
+      s.fragmentShader = 'uniform sampler2D cerca, lejos; uniform float anchoCerca, anchoLejos; uniform vec3 colorAgua;\n' + s.fragmentShader;
+      pintarAgua = `
+        vec2 uv = vGround / anchoCerca, uvLejos = vGround / anchoLejos;
+        float detalle = 1.-smoothstep(.40,.49,max(abs(uv.x),abs(uv.y)));
+        float horizonte = 1.-smoothstep(.44,.50,max(abs(uvLejos.x),abs(uvLejos.y)));
+        float agua = mix(texture2D(lejos, uvLejos+.5).r,texture2D(cerca, uv+.5).r,detalle)*horizonte;
+        diffuseColor.rgb = mix(diffuseColor.rgb,colorAgua,agua);`;
+    }
     s.fragmentShader = s.fragmentShader.replace(
       '#include <color_fragment>',
       `#include <color_fragment>
+      ${pintarAgua}
       vec2 g=vGround/stepMeters; vec2 a=abs(fract(g-.5)-.5)/max(fwidth(g),vec2(.00001));
-      float grid=1.-smoothstep(.0,1.,min(a.x,a.y)); diffuseColor.rgb*=1.+.11*grid;`,
+      float grid=1.-smoothstep(.0,1.,min(a.x,a.y)); diffuseColor.rgb*=1.+.11*grid*(1.-agua);`,
     );
   };
   const ground = new T.Mesh(new T.PlaneGeometry(cfg.ancho * 50, cfg.ancho * 50), groundMat);
@@ -207,6 +226,13 @@ async function iniciar() {
   ground.position.y = -Math.max(0.04, cfg.ancho * 0.000035);
   ground.receiveShadow = true;
   scene.add(ground);
+  if (baseMapa) {
+    const pie = document.createElement('div'), muestra = document.createElement('i');
+    pie.className = 'hidrografia';
+    muestra.style.backgroundColor = baseMapa.agua;
+    pie.append(muestra, baseMapa.etiqueta + ' · ' + baseMapa.credito);
+    el('escena').querySelector('.lectura').append(pie);
+  }
 
   const [lon, lat] = cfg.centro;
   const coord = (v, p, n) => Math.abs(v).toFixed(3) + '° ' + (v < 0 ? n : p);

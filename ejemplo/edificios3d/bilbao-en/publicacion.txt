@@ -7,3 +7,4 @@ Height is estimated from the above-ground storey count of each building, at 3 m 
 
 ©Bizkaiko Foru Aldundia · 2026-11-01
 https://apli.bizkaia.eus/apps/Danok/INSPIRE/buildings.xml
+Hidrografía actual · © OpenStreetMap · © OpenMapTiles · OpenFreeMap · https://www.openstreetmap.org/copyright

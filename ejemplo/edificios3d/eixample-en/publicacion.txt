@@ -7,3 +7,4 @@ Each building part retains its footprint and setbacks. Its height is estimated a
 
 Dirección General del Catastro · 2026-08-21
 https://www.catastro.hacienda.gob.es/INSPIRE/buildings/ES.SDGC.BU.atom.xml
+Hidrografía actual · © OpenStreetMap · © OpenMapTiles · OpenFreeMap · https://www.openstreetmap.org/copyright

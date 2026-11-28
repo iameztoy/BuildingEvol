@@ -8,9 +8,15 @@ Estudio local para generar vídeos verticales (1080 × 1920) o apaisados (1920 �
 | Edificios 3D | Altura, época de construcción y movimiento de cámara. | [Eixample en apaisado con curva acumulada, 1870–2025](ejemplo/edificios3d/eixample/timelapse.mp4) · [Bilbao con curva acumulada, 1870–2026](ejemplo/edificios3d/bilbao/timelapse.mp4) · [Centro de Donostia, 1850–2025](ejemplo/edificios3d/donostia/timelapse.mp4) · [Ejemplo en inglés](ejemplo/edificios3d/donostia-en/timelapse.mp4) |
 | Clima | Dos lecturas de la temperatura de Sevilla, de enero de 1981 a octubre de 2026. | [Calendario radial](ejemplo/clima/sevilla/timelapse.mp4) · [Pulso estacional](ejemplo/clima/sevilla-pulso/timelapse.mp4) |
 
+## Mapas base urbanos
+
+En **Edificios** y **Edificios 3D**, el selector **Mapa base** ofrece **Oscuro · agua negra** por defecto, **Mineral · agua azul** sobre tierra gris verdosa y **Oscuro clásico · sin agua**. Abre **Vista previa del mapa y la paleta** para compararlos sobre la ría de Bilbao. **Elegir zona en el mapa** muestra el fondo en tu municipio. La selección se aplica al vídeo, la portada y el visor 3D descargable. En la terminal, añade `--mapa-base oscuro|mineral|clasico` (también `--basemap`).
+
+El estudio descarga los polígonos de agua y los ejes fluviales del encuadre, los reproyecta al sistema de los edificios y guarda las teselas para reutilizarlas. Costas, ríos, lagos y embalses representan la edición de la cartografía indicada en `datos.json` durante todo el recorrido. Los cauces que sólo tienen eje se trazan con un ancho simbólico. El detalle depende de la cobertura y de la escala. La escena 3D incorpora la hidrografía de los alrededores para los movimientos de cámara y se puede abrir sin conexión. El modo clásico funciona sin descargar hidrografía. Cartografía de © OpenStreetMap y © OpenMapTiles, distribuida por OpenFreeMap. [Fuente](https://openfreemap.org/) · [Capas de agua](https://openmaptiles.org/docs/schema/#water) · [Créditos y licencia](https://www.openstreetmap.org/copyright)
+
 ## Paletas de colores
 
-**Paleta de colores** ofrece cinco opciones en Edificios 2D, Edificios 3D y ambos estilos de Clima. **Atlas** es la predeterminada. **Terracota** recupera la gama urbana de la primera edición 3D. **Cyberpunk** combina neones, **Pastel** usa tonos suaves y **Atlántico** combina colores marinos y ocres. **Vista previa de la paleta** permite comparar el mismo detalle de Bilbao o de Sevilla antes de exportar.
+**Paleta de colores** ofrece cinco opciones en Edificios 2D, Edificios 3D y ambos estilos de Clima. **Atlas** es la predeterminada. **Terracota** recupera la gama urbana de la primera edición 3D. **Cyberpunk** combina neones, **Pastel** usa tonos suaves y **Atlántico** combina colores marinos y ocres. La vista previa permite comparar el mismo detalle de Bilbao o de Sevilla antes de exportar.
 
 Los edificios se agrupan siempre en las mismas cinco épocas. En Clima el centro de la escala representa una anomalía de 0 °C y los extremos corresponden a −3 y +3 °C. La ficha JSON guarda la paleta y los colores utilizados. La terminal admite `--paleta` o `--palette` con `atlas`, `terracota`, `cyberpunk`, `pastel` o `atlantico`.
 

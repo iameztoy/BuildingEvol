@@ -12,6 +12,7 @@ from atlas.formato import ORIENTACIONES
 from atlas.idiomas import IDIOMAS, mensaje_error, traductor
 from atlas.exportacion import FPS, FPS_MIN, FPS_MAX
 
+from visualizaciones.edificios.cartografia import BASE_INICIAL, BASES
 from visualizaciones.edificios.generar import Opciones, generar
 
 
@@ -19,6 +20,7 @@ def main() -> int:
     p = argparse.ArgumentParser(description=__doc__)
     p.add_argument("ciudad", help="municipio o código de cinco cifras (INE en Bizkaia y Gipuzkoa, catastral en la DGC)")
     p.add_argument("--idioma", "--language", choices=IDIOMAS, default="es", help="idioma de la edición / export language (es, en)")
+    p.add_argument("--mapa-base", "--basemap", choices=BASES, default=BASE_INICIAL, help="mapa base de tierra y agua")
     p.add_argument("--paleta", "--palette", choices=PALETAS, default=PREDETERMINADA, help="paleta de colores")
     p.add_argument("--orientacion", choices=ORIENTACIONES, default="vertical", help="vertical 9:16 u horizontal 16:9")
     p.add_argument("--fps", type=int, default=FPS, help=f"fotogramas por segundo ({FPS_MIN}–{FPS_MAX}, por defecto {FPS})")
@@ -40,7 +42,7 @@ def main() -> int:
     logging.basicConfig(format="%(message)s", level=logging.INFO)
     try:
         op = Opciones(args.ciudad, args.desde, args.hasta, args.segundos,
-                      tuple(args.centro) if args.centro else None, args.ancho_km, fps=args.fps, acumulativo=args.acumulativo, idioma=args.idioma, orientacion=args.orientacion, paleta=args.paleta)
+                      tuple(args.centro) if args.centro else None, args.ancho_km, fps=args.fps, acumulativo=args.acumulativo, idioma=args.idioma, orientacion=args.orientacion, paleta=args.paleta, mapa_base=args.mapa_base)
         if args.tres_d:
             from visualizaciones.edificios3d.camara import Camara, Posicion
             from visualizaciones.edificios3d.generar import generar as generar_3d

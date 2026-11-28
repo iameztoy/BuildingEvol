@@ -1,6 +1,6 @@
 {
   "motor": "Three.js r180 · WebGL 2",
-  "revision_color": 3,
+  "revision_color": 4,
   "representacion": "Colour shows construction year. The charts count buildings in the selected area. The scene also includes dated buildings around it. Lighting and facade textures are illustrative.",
   "partes_con_altura": 0,
   "fechados_entorno_fuera_del_recuento": 1424,
@@ -25,7 +25,9 @@
     "fps": 24,
     "acumulativo": false,
     "idioma": "en",
-    "orientacion": "vertical"
+    "orientacion": "vertical",
+    "paleta": "atlas",
+    "mapa_base": "oscuro"
   },
   "desde": 1850,
   "hasta": 2025,
@@ -240,6 +242,135 @@
   },
   "encuadre_sin_anio": 67,
   "recuento_al_final": 1548,
+  "mapa_base": "oscuro",
+  "hidrografia": {
+    "estilo": "oscuro",
+    "fuente": "https://tiles.openfreemap.org/planet",
+    "edicion": "20261122_124456_pt",
+    "credito": "© OpenStreetMap · © OpenMapTiles · OpenFreeMap",
+    "licencia_datos": "https://www.openstreetmap.org/copyright",
+    "capas": [
+      {
+        "zoom": 14,
+        "teselas_xy": [
+          [
+            8100,
+            5999
+          ],
+          [
+            8100,
+            6000
+          ],
+          [
+            8100,
+            6001
+          ],
+          [
+            8101,
+            5999
+          ],
+          [
+            8101,
+            6000
+          ],
+          [
+            8101,
+            6001
+          ],
+          [
+            8102,
+            5999
+          ],
+          [
+            8102,
+            6000
+          ],
+          [
+            8102,
+            6001
+          ],
+          [
+            8103,
+            5999
+          ],
+          [
+            8103,
+            6000
+          ],
+          [
+            8103,
+            6001
+          ]
+        ],
+        "bbox_m": [
+          580760.086261054,
+          4794998.924710735,
+          584810.086261054,
+          4799048.924710735
+        ]
+      },
+      {
+        "zoom": 11,
+        "teselas_xy": [
+          [
+            1011,
+            748
+          ],
+          [
+            1011,
+            749
+          ],
+          [
+            1011,
+            750
+          ],
+          [
+            1011,
+            751
+          ],
+          [
+            1012,
+            748
+          ],
+          [
+            1012,
+            749
+          ],
+          [
+            1012,
+            750
+          ],
+          [
+            1012,
+            751
+          ],
+          [
+            1013,
+            748
+          ],
+          [
+            1013,
+            749
+          ],
+          [
+            1013,
+            750
+          ],
+          [
+            1013,
+            751
+          ]
+        ],
+        "bbox_m": [
+          566585.086261054,
+          4780823.924710735,
+          598985.086261054,
+          4813223.924710735
+        ]
+      }
+    ]
+  },
+  "paleta": "atlas",
   "leyenda": {
     "Before 1900": "#FFD592",
     "1900–1939": "#F39975",

@@ -19,7 +19,10 @@
     "ancho_km": 4.9,
     "fps": 30,
     "acumulativo": false,
-    "idioma": "en"
+    "idioma": "en",
+    "orientacion": "vertical",
+    "paleta": "atlas",
+    "mapa_base": "oscuro"
   },
   "fuente": "Dirección General del Catastro, INSPIRE Buildings",
   "credito": "Dirección General del Catastro",
@@ -348,6 +351,65 @@
     1080,
     1920
   ],
+  "orientacion": "vertical",
+  "mapa_base": "oscuro",
+  "hidrografia": {
+    "estilo": "oscuro",
+    "fuente": "https://tiles.openfreemap.org/planet",
+    "edicion": "20261122_124456_pt",
+    "credito": "© OpenStreetMap · © OpenMapTiles · OpenFreeMap",
+    "licencia_datos": "https://www.openstreetmap.org/copyright",
+    "capas": [
+      {
+        "zoom": 14,
+        "teselas_xy": [
+          [
+            8289,
+            6118
+          ],
+          [
+            8289,
+            6119
+          ],
+          [
+            8289,
+            6120
+          ],
+          [
+            8290,
+            6118
+          ],
+          [
+            8290,
+            6119
+          ],
+          [
+            8290,
+            6120
+          ],
+          [
+            8291,
+            6118
+          ],
+          [
+            8291,
+            6119
+          ],
+          [
+            8291,
+            6120
+          ]
+        ],
+        "bbox_m": [
+          427740.257735321,
+          4580438.132667892,
+          432640.257735321,
+          4584294.614149373
+        ]
+      }
+    ]
+  },
+  "paleta": "atlas",
   "leyenda": {
     "Before 1900": "#FFD592",
     "1900–1939": "#F39975",

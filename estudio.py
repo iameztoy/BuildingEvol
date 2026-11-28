@@ -25,6 +25,7 @@ from atlas.formato import dimensiones
 from atlas.paletas import PALETAS, PREDETERMINADA, obtener_paleta
 from atlas.idiomas import INGLES, mensaje_error, traductor, validar_idioma
 from visualizaciones.clima.generar import validar_estilo
+from visualizaciones.edificios.cartografia import BASE_INICIAL, BASES, CREDITO, cargar_fondo, validar_base
 from visualizaciones.edificios.generar import Opciones, generar
 from visualizaciones.edificios.mapa import ETIQUETAS
 from visualizaciones.edificios.referencia import Referencia, Zona, inventario, miniatura, preparar, vista_zona
@@ -55,7 +56,7 @@ def zona_solicitada(ciudad: str, seleccion: dict) -> Zona:
 def ejecutar_trabajo(ident: str, app: Aplicacion, ciudad: str, fechas: list, fps: int,
                      zona: Zona | None = None, acumulativo: bool = False, estilo: str | None = None,
                      idioma: str = "es", camara: Camara | None = None, orientacion: str = "vertical",
-                     anterior: Path | None = None, paleta: str | None = None) -> None:
+                     anterior: Path | None = None, paleta: str | None = None, mapa_base: str | None = None) -> None:
     def actualizar(**campos):
         with ESTADO:
             TRABAJOS[ident].update(campos)
@@ -65,6 +66,8 @@ def ejecutar_trabajo(ident: str, app: Aplicacion, ciudad: str, fechas: list, fps
         opciones["idioma"] = idioma
         opciones["orientacion"] = orientacion
         opciones["paleta"] = paleta or PREDETERMINADA
+        if app.id in ("edificios", "edificios3d"):
+            opciones["mapa_base"] = mapa_base or BASE_INICIAL
         if camara is not None:
             opciones["camara"] = camara
         if acumulativo:
@@ -74,7 +77,7 @@ def ejecutar_trabajo(ident: str, app: Aplicacion, ciudad: str, fechas: list, fps
         def progreso(mensaje):
             actualizar(mensaje=mensaje)
         if anterior is not None:
-            ruta = reeditar(anterior, CACHE, progreso, paleta=paleta)
+            ruta = reeditar(anterior, CACHE, progreso, paleta=paleta, mapa_base=mapa_base)
         else:
             ruta = app.ejecutar(ciudad, *fechas, progreso, fps, **opciones)
         actualizar(estado="listo", resultado=app.edicion(ruta))
@@ -132,6 +135,7 @@ class Estudio(BaseHTTPRequestHandler):
             dimensiones(orientacion)
             paleta = valores.get("paleta", PREDETERMINADA)
             colores = obtener_paleta(paleta)
+            mapa_base = validar_base(valores.get("mapaBase", BASE_INICIAL))
             fps = validar_fps(valores.get("fps", FPS))
             ciudad = valores["ciudad"].strip()
             if len(ciudad) > 100:
@@ -143,6 +147,7 @@ class Estudio(BaseHTTPRequestHandler):
                 raise ValueError("Escribe un municipio.")
             if self.path == "/api/edificios/referencia":
                 ref, vista = preparar(ciudad, CACHE)
+                vista.fondo = cargar_fondo(vista, mapa_base, CACHE)
                 resultado = miniatura(vista, colores)
                 ident = secrets.token_hex(12)
                 with ESTADO:
@@ -158,7 +163,9 @@ class Estudio(BaseHTTPRequestHandler):
                     raise ValueError("El encuadre está disponible en Edificios.")
                 zona = zona_solicitada(ciudad, valores.get("zona"))
             if self.path == "/api/edificios/vista":
-                self.respuesta_json(200, miniatura(vista_zona(zona), colores))
+                vista = vista_zona(zona)
+                vista.fondo = cargar_fondo(vista, mapa_base, CACHE)
+                self.respuesta_json(200, miniatura(vista, colores))
                 return
             acumulativo = valores.get("acumulativo", False)
             if type(acumulativo) is not bool:
@@ -167,7 +174,7 @@ class Estudio(BaseHTTPRequestHandler):
                 raise ValueError("El gráfico acumulado está disponible en Edificios.")
             if self.path == "/api/edificios3d/previsualizar":
                 camara = leer_camara(valores.get("camara", {}))
-                op = Opciones(ciudad, *fechas, idioma=idioma, orientacion=orientacion, paleta=paleta, acumulativo=acumulativo,
+                op = Opciones(ciudad, *fechas, idioma=idioma, orientacion=orientacion, paleta=paleta, mapa_base=mapa_base, acumulativo=acumulativo,
                               centro=zona.centro if zona else None, ancho_km=zona.ancho_km if zona else None)
                 prep = preparar_3d(op, CACHE, preparado=(zona.datos, inventario(zona.datos)) if zona else None)
                 with TemporaryDirectory() as temporal:
@@ -225,7 +232,7 @@ class Estudio(BaseHTTPRequestHandler):
                     self.respuesta_json(409, {"error": traductor(idioma)("Ya hay una exportación en curso en este estudio.")})
                     return
                 hilo = threading.Thread(
-                    target=ejecutar_trabajo, args=(ident, APLICACIONES[app_id], ciudad, fechas, fps, zona, acumulativo, estilo, idioma, camara, orientacion, anterior, valores.get("paleta")), daemon=True
+                    target=ejecutar_trabajo, args=(ident, APLICACIONES[app_id], ciudad, fechas, fps, zona, acumulativo, estilo, idioma, camara, orientacion, anterior, valores.get("paleta"), valores.get("mapaBase")), daemon=True
                 )
                 try:
                     hilo.start()
@@ -236,7 +243,7 @@ class Estudio(BaseHTTPRequestHandler):
                 delegado = True
                 self.respuesta_json(202, {"id": ident})
                 return
-            opciones_edificios = Opciones(ciudad, *fechas, fps=fps, idioma=idioma, orientacion=orientacion, paleta=paleta, acumulativo=acumulativo, centro=zona.centro if zona else None,
+            opciones_edificios = Opciones(ciudad, *fechas, fps=fps, idioma=idioma, orientacion=orientacion, paleta=paleta, mapa_base=mapa_base, acumulativo=acumulativo, centro=zona.centro if zona else None,
                                          ancho_km=zona.ancho_km if zona else None)
             destino = generar(opciones_edificios, cache=CACHE, directorio_base=SALIDAS,
                               preparado=(zona.datos, inventario(zona.datos)) if zona else None)
@@ -275,6 +282,7 @@ class Estudio(BaseHTTPRequestHandler):
                 {
                     "estudio": "atlas-visualizaciones",
                     "ingles": INGLES,
+                    "mapasBase": BASES, "mapaBaseInicial": BASE_INICIAL, "creditoBase": CREDITO,
                     "paletaInicial": PREDETERMINADA,
                     "epocas": ETIQUETAS,
                     "paletas": [{"id": k, "nombre": p.nombre, "epocas": p.epocas, "anomalias": p.anomalias}
@@ -293,7 +301,7 @@ class Estudio(BaseHTTPRequestHandler):
             return
         if ruta in ("/", "/estudio.css", "/estudio.js", "/encuadre.js", "/camara.js"):
             archivo = RAIZ / "estudio" / ("index.html" if ruta == "/" else ruta[1:])
-        elif re.fullmatch(r"/paletas/(edificios|edificios3d|anillos|pulso)/[a-z]+\.webp", ruta):
+        elif re.fullmatch(r"/paletas/(edificios|edificios3d|anillos|pulso)/[a-z]+(?:-(?:oscuro|mineral))?\.webp", ruta):
             archivo = RAIZ / "ejemplo" / ruta.lstrip("/")
         elif re.fullmatch(r"/fuentes/[A-Za-z-]+\.ttf", ruta):
             archivo = RAIZ / "assets" / "fonts" / ruta.rsplit("/", 1)[1]
