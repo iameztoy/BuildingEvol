@@ -175,7 +175,8 @@ function mostrar(edicion, ejemplo) {
   el('archivos').replaceChildren(...edicion.archivos.map(f => {
     const a = document.createElement('a');
     a.href = archivoEdicion(edicion, f); a.download = idioma === 'en' ? ({'portada.jpg':'cover.jpg','publicacion.txt':'caption.txt','datos.json':'data.json','fuente.json':'source.json'}[f] || f) : f; a.textContent = t(archivos[f] || f);
-    if (f === 'escena.html') {
+    if (f === 'vuelo.mp4') a.textContent = t('Ver el vuelo en {anio}').replace('{anio}', edicion.hasta);
+    if (f === 'escena.html' || f === 'vuelo.mp4') {
       a.removeAttribute('download'); a.target = '_blank'; a.rel = 'noopener';
     }
     return a;

@@ -456,10 +456,10 @@ class Estudio(BaseHTTPRequestHandler):
             elif len(partes) == 4 and partes[0] == "ediciones" and partes[1] in APLICACIONES:
                 _, app_id, carpeta, nombre = partes
                 app = APLICACIONES[app_id]
-                if nombre not in app.archivos:
+                raiz, ejemplos = SALIDAS / app_id, app.ejemplos
+                if nombre not in app.archivos_publicables(ejemplos.get(carpeta)):
                     self.send_error(404)
                     return
-                raiz, ejemplos = SALIDAS / app_id, app.ejemplos
             else:
                 self.send_error(404)
                 return

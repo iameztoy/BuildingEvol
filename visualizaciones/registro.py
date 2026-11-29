@@ -83,6 +83,11 @@ class Aplicacion:
                 rutas[f"ejemplo-{estilo}"] = self.ejemplo.with_name(f"{self.ejemplo.name}-{estilo}")
         return rutas | {alias + "-en": ruta.with_name(ruta.name + "-en") for alias, ruta in rutas.items()}
 
+    def archivos_publicables(self, ejemplo: Path | None = None) -> tuple[str, ...]:
+        if self.id == "edificios3d" and ejemplo is not None and (ejemplo / "vuelo.mp4").is_file():
+            return (*self.archivos, "vuelo.mp4")
+        return self.archivos
+
     def edicion(self, carpeta: Path, es_ejemplo: bool = False) -> dict:
         meta = json.loads((carpeta / "datos.json").read_text(encoding="utf-8"))
         nombre = meta.get("nombre") or (
@@ -103,7 +108,7 @@ class Aplicacion:
             "mesEnCurso": meta.get("mes_en_curso", False),
             "segundos": meta["segundos"],
             "fps": meta.get("fps", FPS),
-            "archivos": self.archivos,
+            "archivos": self.archivos_publicables(carpeta if es_ejemplo else None),
             "orientacion": meta.get("orientacion", "vertical"),
             "diseno": meta.get("diseno", "clasico") if self.id == "edificios" else None,
             "mapaBase": meta.get("mapa_base", "clasico") if self.id != "clima" else None,

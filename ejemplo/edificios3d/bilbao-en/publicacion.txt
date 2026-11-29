@@ -1,10 +1,12 @@
-Bilbao · 1870–2026
+Bilbao · 1870–2025
 Buildings by year of construction · 3D
 
-Each building appears in its recorded year. The footprints and heights come from the current inventory and are shown on level ground. Buildings demolished before this edition are absent. Year construction was completed.
+Each building appears in its recorded year. Present-day footprints sit on the same terrain throughout the timeline. Buildings demolished before the inventory date are excluded. Year construction was completed.
 
-Height is estimated from the above-ground storey count of each building, at 3 m per storey. Dated footprints without a usable height keep their period colour and appear at ground level. Colour shows construction year. The charts count buildings in the selected area. The scene also includes dated buildings around it. Lighting and facade textures are illustrative.
+Height is estimated from the above-ground storey count of each building, at 3 m per storey. Dated footprints without a usable height keep their period colour and appear at ground level. The charts count dated buildings across the entire municipality throughout the timeline.
 
 ©Bizkaiko Foru Aldundia · 2026-11-01
 https://apli.bizkaia.eus/apps/Danok/INSPIRE/buildings.xml
-Hidrografía actual · © OpenStreetMap · © OpenMapTiles · OpenFreeMap · https://www.openstreetmap.org/copyright
+Present-day hydrography · © OpenStreetMap · © OpenMapTiles · OpenFreeMap · https://www.openstreetmap.org/copyright
+Terrain relief · Mapzen Terrain Tiles · https://github.com/tilezen/joerd/blob/master/docs/attribution.md
+CartoCiudad · IGN · https://www.cartociudad.es/geocoder/api/geocoder/find?id=48020&type=Municipio&geom=true
