@@ -128,6 +128,10 @@ En **Edificios**, escribe el municipio y pulsa **Generar vídeo**. Puedes añadi
 
 **Clima** cubre también los territorios forales mediante CartoCiudad y NASA POWER.
 
+## Ciudades fuera de España
+
+El buscador de **Edificios** y **Edificios 3D** trabaja hoy con fuentes españolas. Como posibles ampliaciones, Nueva York, Ámsterdam y Helsinki publican huellas fechadas y datos para el 3D. En París, una cronología por épocas permite incluir más huellas que una anual. En Milán hay geometría y volúmenes, pero queda por validar cómo asociar las fechas a cada edificio. [Comparativa de las cinco ciudades, fuentes y cobertura](visualizaciones/edificios/README.md#ciudades-fuera-de-españa)
+
 ## Organización y ampliación
 
 | Ruta | Responsabilidad |
