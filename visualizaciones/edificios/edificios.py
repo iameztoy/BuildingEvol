@@ -17,9 +17,9 @@ import shapely
 from pyproj import CRS, Transformer
 from shapely import Geometry, MultiPolygon, Polygon
 
-from . import b5m
+from . import b5m, nyc
 from .catalogo import Descarga, capa_gml
-from .fuentes import BIZKAIA, GIPUZKOA
+from .fuentes import BIZKAIA, GIPUZKOA, NYC
 
 GML = "{http://www.opengis.net/gml/3.2}"
 CACHE_VERSION = 1
@@ -185,7 +185,12 @@ def construir_cache(db: sqlite3.Connection, datos: Descarga, avance=None) -> Non
         CREATE TABLE metadatos(json TEXT NOT NULL);
     """)
     cuenta: Counter = Counter()
-    epsg = leer_b5m(db, datos, cuenta) if datos.fuente == GIPUZKOA else leer_gml(db, datos, cuenta, avance)
+    if datos.fuente == NYC:
+        epsg = nyc.leer(db, datos, cuenta, avance)
+    elif datos.fuente == GIPUZKOA:
+        epsg = leer_b5m(db, datos, cuenta)
+    else:
+        epsg = leer_gml(db, datos, cuenta, avance)
     db.execute("INSERT INTO metadatos VALUES (?)", (json.dumps({"epsg": epsg, "control_municipal": dict(cuenta)}),))
     db.commit()
 
@@ -197,10 +202,15 @@ class Inventario:
     geometrias: np.ndarray
     epsg: int
     control: dict
+    distrito: bool = False
+
+
+def indice_local(datos: Descarga) -> Path:
+    return datos.archivo.with_name(f"{datos.municipio.codigo}-{datos.sha256[:16]}-v{CACHE_VERSION}.sqlite")
 
 
 def cargar(datos: Descarga, avance=None) -> Inventario:
-    ruta = datos.archivo.with_name(f"{datos.municipio.codigo}-{datos.sha256[:16]}-v{CACHE_VERSION}.sqlite")
+    ruta = indice_local(datos)
     if not ruta.exists():
         logging.info("Leyendo las geometrías y los años de construcción…")
         with tempfile.NamedTemporaryFile(dir=ruta.parent, delete=False) as f:
@@ -225,4 +235,5 @@ def cargar(datos: Descarga, avance=None) -> Inventario:
     if not filas:
         raise ValueError("El municipio no contiene huellas válidas.")
     ids, anios, wkbs = zip(*filas)
-    return Inventario(np.asarray(ids), np.asarray(anios), shapely.from_wkb(list(wkbs)), meta["epsg"], meta["control_municipal"])
+    return Inventario(np.asarray(ids), np.asarray(anios), shapely.from_wkb(list(wkbs)), meta["epsg"], meta["control_municipal"],
+                      datos.fuente == NYC and datos.municipio.codigo != "nyc-0")

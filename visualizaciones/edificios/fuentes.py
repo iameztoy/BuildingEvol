@@ -31,3 +31,11 @@ GIPUZKOA = Fuente(
     "https://b5m.gipuzkoa.eus/web5000/es/informacion-legal",
     "DATE_CONSTRUCTION", "Año de construcción registrado en B5M",
 )
+
+NYC = Fuente(
+    "NYC Office of Technology and Innovation · Building Footprints", "NYC Office of Technology and Innovation",
+    "NYC Building Footprints",
+    "https://services6.arcgis.com/yG5s3afENB5iO9fj/arcgis/rest/services/BUILDING_view/FeatureServer/0",
+    "https://opendata.cityofnewyork.us/overview/#termsofuse",
+    "CONSTRUCTION_YEAR", "Año registrado de fin de construcción",
+)

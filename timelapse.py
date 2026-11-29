@@ -1,4 +1,4 @@
-"""Genera un timelapse de las huellas actuales de un municipio español."""
+"""Genera un timelapse de las huellas actuales de un municipio español o de Nueva York."""
 import argparse
 import logging
 import sqlite3
@@ -21,7 +21,7 @@ from visualizaciones.edificios3d.visor import Atmosfera, TONO_INICIAL, TONOS_TER
 
 def main() -> int:
     p = argparse.ArgumentParser(description=__doc__)
-    p.add_argument("ciudad", help="municipio o código de cinco cifras (INE en Bizkaia y Gipuzkoa, catastral en la DGC)")
+    p.add_argument("ciudad", help="municipio español, código de cinco cifras, New York City o uno de sus cinco distritos")
     p.add_argument("--idioma", "--language", choices=IDIOMAS, default="es", help="idioma de la edición / export language (es, en)")
     p.add_argument("--mapa-base", "--basemap", choices=BASES, default=BASE_INICIAL, help="mapa base de tierra y agua")
     p.add_argument("--paleta", "--palette", choices=PALETAS, default=PREDETERMINADA, help="paleta de colores")

@@ -18,7 +18,7 @@ from atlas.terreno import ATRIBUCION, Terreno, cargar_terreno
 from visualizaciones.edificios.cartografia import CREDITO, cargar_fondo, nivelar_mar
 from visualizaciones.edificios.catalogo import Descarga, adquirir
 from visualizaciones.edificios.edificios import Inventario, cargar
-from visualizaciones.edificios.fuentes import DGC, GIPUZKOA
+from visualizaciones.edificios.fuentes import DGC, GIPUZKOA, NYC
 from visualizaciones.edificios.generar import Opciones, periodo, validar
 from visualizaciones.edificios.municipal import vistas_municipales
 from visualizaciones.edificios.mapa import (
@@ -34,6 +34,7 @@ from visualizaciones.edificios.mapa import (
 from .alturas import METODOS, METROS_PLANTA, Volumenes, leer_volumenes
 from .camara import Camara, leer_camara
 from .escena import Escena, crear
+from .bloques import EscenaPorBloques, crear_bloques
 from .lamina import capturar
 from .visor import Atmosfera, TONO_INICIAL, guardar_visor, validar_tono
 
@@ -75,7 +76,7 @@ class Preparacion:
     datos: Descarga
     vista: Vista
     censo: Vista
-    escena: Escena
+    escena: Escena | EscenaPorBloques
     nombre: str
     inicio: int
     fin: int
@@ -215,7 +216,8 @@ def preparar(op, cache, progreso=logging.info, preparado=None, *, camara: Camara
     )
     if avance:
         avance("malla")
-    escena = crear(entorno, volumenes, fin, terreno, avance)
+    construir = crear_bloques if datos.fuente == NYC and len(huellas) > 18000 else crear
+    escena = construir(entorno, volumenes, fin, terreno, avance)
     escena = replace(escena, ancho=seleccion.limites[2] - seleccion.limites[0])
     partes = sum(len(volumenes.partes.get(i, ())) for i in ids)
     return Preparacion(
@@ -311,8 +313,13 @@ def generar(
             "El contador, el histograma y la curva se refieren al mapa cenital final durante toda la cronología. Cada edificio fechado del municipio cuya huella ocupa superficie en ese mapa cuenta una vez."
             if camara.cierre_cenital else "El color indica el año de construcción. Los gráficos cuentan los edificios del encuadre elegido. La escena incluye también los edificios fechados del entorno. La iluminación y las fachadas son ilustrativas."
         )
+        if datos.fuente == NYC:
+            tecnica = tr("Altura de la cubierta sobre el suelo publicada en pies por NYC OTI y convertida a metros.")
+            lectura += " " + tr("Antes de 2002, muchos años de construcción son aproximados.")
         if not censo.detalle:
             detalle = tr("Los gráficos cuentan los edificios fechados del municipio completo durante toda la cronología.")
+        if datos.fuente == NYC and datos.municipio.codigo != "nyc-0" and not censo.detalle:
+            detalle = tr("Los gráficos cuentan los edificios fechados de todo el distrito.")
         meta = {
             "motor": "Three.js r180 · WebGL 2",
             "revision_color": REVISION_COLOR,
@@ -356,11 +363,11 @@ def generar(
             "altura": {
                 "metodo": tr(metodo),
                 "descripcion": tecnica,
-                "campo": "AVERAGE_HEIGHT"
+                "campo": "HEIGHT_ROOF" if datos.fuente == NYC else "AVERAGE_HEIGHT"
                 if datos.fuente == GIPUZKOA
                 else "numberOfFloorsAboveGround",
                 "metros_por_planta": None
-                if datos.fuente == GIPUZKOA
+                if datos.fuente in (GIPUZKOA, NYC)
                 else METROS_PLANTA,
                 "con_altura_hasta_fin": prep.con_altura,
                 "sin_altura_hasta_fin": int(vista.anios.searchsorted(fin, side="right")) - prep.con_altura,

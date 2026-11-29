@@ -1,0 +1,11 @@
+Brooklyn · 1850–2025
+Edificios por año de construcción · 3D
+
+Cada edificio aparece en su año registrado. Se representan las huellas y alturas de la edición actual sobre un plano horizontal. Los edificios demolidos antes de la edición quedan fuera. Antes de 2002, muchos años de construcción son aproximados. Año registrado de fin de construcción.
+
+Altura de la cubierta sobre el suelo publicada en pies por NYC OTI y convertida a metros. Las huellas fechadas sin altura conservan el color de su época y se dibujan a ras de suelo. Los gráficos cuentan los edificios fechados de todo el distrito.
+
+NYC Office of Technology and Innovation · 2026-11-29
+https://services6.arcgis.com/yG5s3afENB5iO9fj/arcgis/rest/services/BUILDING_view/FeatureServer/0
+Hidrografía actual · © OpenStreetMap · © OpenMapTiles · OpenFreeMap · https://www.openstreetmap.org/copyright
+NYC Department of City Planning · Borough Boundaries · https://data.cityofnewyork.us/resource/gthc-hcne.geojson?%24where=borocode%3D%273%27

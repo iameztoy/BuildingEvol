@@ -97,6 +97,7 @@ class Aplicacion:
         ambito = meta.get("ambito_recuento")
         if self.id != "clima" and ambito in (None, "seleccion"):
             ambito = "seleccion" if (meta.get("opciones") or {}).get("ancho_km") else "municipio_completo"
+        archivos = self.archivos_publicables(carpeta if es_ejemplo else None)
         return {
             "carpeta": alias,
             "idioma": meta.get("idioma", "es"),
@@ -108,7 +109,9 @@ class Aplicacion:
             "mesEnCurso": meta.get("mes_en_curso", False),
             "segundos": meta["segundos"],
             "fps": meta.get("fps", FPS),
-            "archivos": self.archivos_publicables(carpeta if es_ejemplo else None),
+            "archivos": archivos,
+            "bytes": {f: (carpeta / f).stat().st_size for f in archivos if (carpeta / f).is_file()},
+            "distrito": str(meta.get("municipio", {}).get("codigo", "")) in {f"nyc-{i}" for i in range(1, 6)},
             "orientacion": meta.get("orientacion", "vertical"),
             "diseno": meta.get("diseno", "clasico") if self.id == "edificios" else None,
             "mapaBase": meta.get("mapa_base", "clasico") if self.id != "clima" else None,
@@ -160,7 +163,7 @@ APLICACIONES = {
             "Edificios",
             "Edificios por año de construcción",
             "Mira cómo aparece la trama de una ciudad al ordenar sus edificios actuales por año de construcción.",
-            "El estudio elige la fuente según el municipio. Gipuzkoa aporta el año de construcción, Bizkaia el de finalización y la DGC el de la unidad más antigua. Se muestran las huellas actuales con fecha. Álava y Navarra están pendientes de integración.",
+            "El estudio elige la fuente según el municipio. Gipuzkoa aporta el año de construcción, Bizkaia el de finalización y la DGC el de la unidad más antigua. Nueva York ofrece el año de fin de construcción para la ciudad y sus cinco distritos. Se muestran las huellas actuales con fecha. Álava y Navarra están pendientes de integración.",
             "https://www.catastro.hacienda.gob.es/webinspire/index.html",
             RAIZ / "ejemplo/barcelona",
             edificios,
@@ -171,10 +174,10 @@ APLICACIONES = {
         Aplicacion(
             "edificios3d", "Edificios 3D", "La ciudad en tres dimensiones",
             "Elige un barrio y recorre sus edificios por año de construcción con una cámara en movimiento.",
-            "Gipuzkoa publica la altura media en metros. En Bizkaia y en los municipios de la DGC se estiman 3 m por planta. El color indica la época de construcción. Las partes sin altura se dibujan a ras de suelo.",
+            "Nueva York publica la altura de cubierta sobre el suelo y Gipuzkoa la altura media en metros. En Bizkaia y en los municipios de la DGC se estiman 3 m por planta. El color indica la época de construcción. Las partes sin altura se dibujan a ras de suelo.",
             "https://b5m.gipuzkoa.eus/web5000/es/conjuntos-datos/edificios",
             RAIZ / "ejemplo/edificios3d/eixample", edificios_3d, ARCHIVOS + ("escena.html",),
-            muestras={k: RAIZ / "ejemplo/edificios3d" / k for k in ("donostia", "bilbao")},
+            muestras={k: RAIZ / "ejemplo/edificios3d" / k for k in ("donostia", "bilbao", "brooklyn")},
         ),
         Aplicacion(
             "clima",

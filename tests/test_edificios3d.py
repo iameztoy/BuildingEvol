@@ -243,7 +243,7 @@ class Edificios3D(unittest.TestCase):
         motor = (WEB / "motor.js").read_text(encoding="utf-8")
         muestras = app.ficha()["muestras"]
         self.assertEqual(
-            [m["nombre"] for m in muestras], ["Barcelona", "Donostia/San Sebastián", "Bilbao"]
+            [m["nombre"] for m in muestras], ["Barcelona", "Donostia/San Sebastián", "Bilbao", "Brooklyn"]
         )
         for m in muestras:
             for idioma, edicion in [("es", m), ("en", m["en"])]:
@@ -255,15 +255,21 @@ class Edificios3D(unittest.TestCase):
                                 f"El visor de {edicion['nombre']} ({idioma}) usa un motor antiguo")
                 datos = json.loads(visor.with_name("datos.json").read_text(encoding="utf-8"))
                 seleccion = edicion["ambitoRecuento"] != "municipio_completo"
-                if edicion["nombre"] in ("Bilbao", "Donostia/San Sebastián"):
+                if edicion["nombre"] in ("Bilbao", "Donostia/San Sebastián", "Brooklyn"):
                     self.assertFalse(seleccion)
                     self.assertEqual(edicion["hasta"], 2025)
                     self.assertEqual(datos["atmosfera"], {"rasante": True, "bruma": True, "reflejo": True})
                     self.assertTrue(edicion["cierreCenital"] and edicion["cierreMunicipal"] and edicion["acumulativo"])
-                    self.assertIn("vuelo.mp4", edicion["archivos"])
+                    if edicion["nombre"] == "Brooklyn":
+                        self.assertEqual(datos["recuento_al_final"], 326713)
+                        self.assertEqual(datos["limite_municipal"]["distrito_nyc"], "nyc-3")
+                    else:
+                        self.assertIn("vuelo.mp4", edicion["archivos"])
                     self.assertEqual(datos["acumulado_por_anio"]["2025"], datos["recuento_al_final"])
                     self.assertEqual(datos["pausa_entre_cierres_s"], 0.5)
-                if idioma == "es":
+                if edicion["nombre"] == "Brooklyn":
+                    nota = "Recuentos del distrito completo" if idioma == "es" else "Counts cover the entire borough"
+                elif idioma == "es":
                     nota = "Recuentos del área seleccionada" if seleccion else "Recuentos del municipio completo"
                 else:
                     nota = "Counts for the selected area" if seleccion else "Counts for the whole municipality"

@@ -2,6 +2,7 @@
 
 import math
 import re
+import sqlite3
 import xml.etree.ElementTree as ET
 import zipfile
 from contextlib import closing
@@ -12,11 +13,12 @@ from pyproj import CRS
 
 from visualizaciones.edificios import b5m
 from visualizaciones.edificios.catalogo import Descarga, capa_gml
-from visualizaciones.edificios.edificios import GML, huella
-from visualizaciones.edificios.fuentes import BIZKAIA, DGC, GIPUZKOA
+from visualizaciones.edificios.edificios import GML, huella, indice_local
+from visualizaciones.edificios.fuentes import BIZKAIA, DGC, GIPUZKOA, NYC
 
 METROS_PLANTA = 3.0
 METODOS = {
+    NYC: "Altura de cubierta de NYC OTI",
     GIPUZKOA: "Altura media de B5M (m)",
     BIZKAIA: "Altura estimada · plantas × 3 m",
     DGC: "Altura por parte · plantas × 3 m",
@@ -31,6 +33,10 @@ class Volumenes:
 
 def leer_volumenes(datos: Descarga, huellas: dict, epsg: int, avance=None) -> Volumenes:
     resultado = Volumenes()
+    if datos.fuente == NYC:
+        with closing(sqlite3.connect(indice_local(datos))) as db:
+            resultado.alturas = {ident: h for ident, h in db.execute("SELECT id, metros FROM alturas_nyc") if ident in huellas}
+        return resultado
     if datos.fuente == GIPUZKOA:
         with closing(b5m.abrir(datos.archivo)) as db:
             codigo = b5m.codigo_municipal(db, datos.municipio.nombre)

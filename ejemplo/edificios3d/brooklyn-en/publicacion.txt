@@ -1,0 +1,11 @@
+Brooklyn · 1850–2025
+Buildings by year of construction · 3D
+
+Each building appears in its recorded year. The footprints and heights come from the current inventory and are shown on level ground. Buildings demolished before this edition are absent. Many construction years before 2002 are approximate. Recorded year of construction completion.
+
+NYC OTI roof height above ground, converted from feet to metres. Dated footprints without a usable height keep their period colour and appear at ground level. The charts count dated buildings throughout the borough.
+
+NYC Office of Technology and Innovation · 2026-11-29
+https://services6.arcgis.com/yG5s3afENB5iO9fj/arcgis/rest/services/BUILDING_view/FeatureServer/0
+Present-day hydrography · © OpenStreetMap · © OpenMapTiles · OpenFreeMap · https://www.openstreetmap.org/copyright
+NYC Department of City Planning · Borough Boundaries · https://data.cityofnewyork.us/resource/gthc-hcne.geojson?%24where=borocode%3D%273%27

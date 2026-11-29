@@ -17,7 +17,7 @@ function crearSelectorZona() {
   const conCierre = () => activa.id === 'edificios3d' && id('cierre-cenital').checked;
 
   function resumen() {
-    id('zona-actual').textContent = seleccion ? distancia(ancho() / seleccion.zoom) + ' ' + t('de ancho') : t('Municipio completo');
+    id('zona-actual').textContent = seleccion ? distancia(ancho() / seleccion.zoom) + ' ' + t('de ancho') : ambitoCompleto();
     id('elegir-zona').textContent = seleccion ? t('Editar zona en el mapa') : t('Elegir zona en el mapa');
     id('quitar-zona').hidden = !seleccion;
   }
@@ -43,7 +43,7 @@ function crearSelectorZona() {
     id('mapa-detalle').hidden = !detalle || camara.zoom === 1;
     if (calles) situar(id('mapa-calles'), calles);
     id('mapa-calles').hidden = !callejero || !calles;
-    id('mapa-credito').textContent = callejero && calles ? t('Callejero © Sistema Cartográfico Nacional · CC BY 4.0') : [ref.credito, ref.creditoAgua].filter(Boolean).join(' · ');
+    id('mapa-credito').textContent = callejero && calles ? (ref.nyc ? 'USGS · The National Map' : t('Callejero © Sistema Cartográfico Nacional · CC BY 4.0')) : [ref.credito, ref.creditoAgua].filter(Boolean).join(' · ');
     id('capa-calles').setAttribute('aria-pressed', String(callejero));
     id('mapa-leyenda').hidden = callejero && !!calles;
     id('capa-huellas').setAttribute('aria-pressed', String(!callejero));
@@ -66,9 +66,9 @@ function crearSelectorZona() {
     if (final) estado = t('Plano cenital automático') + ' · ' + distancia(final.ancho) + ' ' + t('de ancho')
       + ' · ' + numero(final.fechados, 0) + ' ' + t('edificios con fecha en la edición actual.');
     if (municipal) estado = (activa.id === 'edificios3d' ? t('Plano cenital automático') + ' · ' : '')
-      + t('Municipio completo') + ' · ' + numero(ref.fechados, 0) + ' ' + t('edificios con fecha en la edición actual.');
+      + ambitoCompleto() + ' · ' + numero(ref.fechados, 0) + ' ' + t('edificios con fecha en la edición actual.');
     else if (camara.zoom > 1 && cantidad !== null && id('ambito').value === 'municipio') {
-      estado += ' · ' + t('Municipio completo') + ' · ' + numero(ref.fechados, 0) + ' ' + t('edificios con fecha en la edición actual.');
+      estado += ' · ' + ambitoCompleto() + ' · ' + numero(ref.fechados, 0) + ' ' + t('edificios con fecha en la edición actual.');
     }
     if (falloCalles) estado += ' ' + t('El callejero no está disponible.');
     id('mapa-estado').textContent = estado;
@@ -80,9 +80,12 @@ function crearSelectorZona() {
     const [oeste, sur, este, norte] = ref.limites;
     const cx = oeste + (este - oeste) * vista.x, cy = norte - (norte - sur) * vista.y;
     const dx = (este - oeste) / (2 * vista.zoom), dy = (norte - sur) / (2 * vista.zoom);
-    const url = new URL('https://www.ign.es/wms-inspire/ign-base');
+    const url = new URL(ref.nyc ? 'https://basemap.nationalmap.gov/arcgis/rest/services/USGSTopo/MapServer/export' : 'https://www.ign.es/wms-inspire/ign-base');
     const escala = Math.max(3, Math.round(mapa.clientWidth / 108));
-    url.search = new URLSearchParams({
+    url.search = new URLSearchParams(ref.nyc ? {
+      bbox:[cx-dx, cy-dy, cx+dx, cy+dy].join(','), bboxSR:ref.epsg, imageSR:ref.epsg,
+      size:[108*escala, 85*escala].join(','), format:'jpg', f:'image'
+    } : {
       SERVICE:'WMS', VERSION:'1.3.0', REQUEST:'GetMap', LAYERS:'IGNBaseTodo', STYLES:'',
       CRS:'EPSG:' + ref.epsg, BBOX:[cx-dx, cy-dy, cx+dx, cy+dy].join(','),
       WIDTH:108 * escala, HEIGHT:85 * escala, FORMAT:'image/jpeg'

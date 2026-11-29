@@ -17,12 +17,12 @@ import requests
 from atlas.municipios import LugarAusente, localizar
 from atlas.red import clave, sesion
 
-from . import b5m
-from .fuentes import BIZKAIA, DGC, GIPUZKOA, Fuente
+from . import b5m, nyc
+from .fuentes import BIZKAIA, DGC, GIPUZKOA, NYC, Fuente
 
 CATALOGO = DGC.catalogo
 LICENCIA = DGC.licencia
-COBERTURA = "Edificios cubre los municipios de la DGC, Bizkaia y Gipuzkoa."
+COBERTURA = "Edificios cubre los municipios de la DGC, Bizkaia y Gipuzkoa, y la ciudad de Nueva York y sus cinco distritos."
 
 
 class MunicipioAusente(ValueError):
@@ -192,6 +192,9 @@ def municipio_foral(consulta: str, cliente: requests.Session) -> Municipio:
 
 
 def seleccionar(consulta: str, cliente: requests.Session) -> Municipio:
+    numero = nyc.distrito(consulta)
+    if numero is not None:
+        return Municipio(f"nyc-{numero}", nyc.BARRIOS[numero], "New York", NYC.catalogo)
     nombre, _, provincia = consulta.partition(",")
     territorio = PROVINCIAS.get(clave(provincia))
     capital = CAPITALES.get(clave(nombre))
@@ -236,9 +239,22 @@ def archivo_zip(cliente: requests.Session, lugar: Municipio, cache: Path):
 def prever_archivo(consulta: str, cache: Path, datos: Descarga | None = None) -> dict:
     """Consulta catálogos y cabeceras sin descargar el cuerpo del inventario."""
     if datos:
+        if datos.fuente == NYC:
+            return prevision_nyc_local(datos)
         return dict(archivoBytes=datos.archivo.stat().st_size, descargaBytes=0, provincial=datos.fuente == GIPUZKOA, partes=datos.fuente == DGC)
     with sesion() as cliente:
         lugar = seleccionar(consulta, cliente)
+        if lugar.feed == NYC.catalogo:
+            numero = int(lugar.codigo[-1])
+            ruta, fecha = nyc.version(cliente, cache, numero)
+            if ruta.is_file():
+                with ruta.open("rb") as f:
+                    huella = hashlib.file_digest(f, "sha256").hexdigest()
+                return prevision_nyc_local(Descarga(lugar, nyc.url_consulta(numero), fecha, ruta, huella, "", NYC))
+            cuenta = nyc.respuesta(cliente, NYC.catalogo + "/query",
+                                   {"where": nyc.filtro(numero), "returnCountOnly": "true", "f": "json"})["count"]
+            return dict(archivoBytes=None, descargaBytes=None, provincial=False, partes=False,
+                        discoBytes=round(cuenta * (nyc.ZIP_POR_HUELLA + nyc.INDICE_POR_HUELLA)), discoEstimado=True)
         provincial = lugar.feed == GIPUZKOA.catalogo
         cabeceras = {}
         if provincial:
@@ -262,10 +278,23 @@ def prever_archivo(consulta: str, cache: Path, datos: Descarga | None = None) ->
         return dict(archivoBytes=tam, descargaBytes=tam, provincial=provincial, partes=fuente == DGC)
 
 
+def prevision_nyc_local(datos: Descarga) -> dict:
+    from .edificios import indice_local
+    tam = datos.archivo.stat().st_size
+    indice = indice_local(datos)
+    presente = indice.is_file()
+    indice_bytes = indice.stat().st_size if presente else round(tam * nyc.INDICE_POR_HUELLA / nyc.ZIP_POR_HUELLA)
+    return dict(archivoBytes=tam, descargaBytes=0, provincial=False, partes=False,
+                discoBytes=tam + indice_bytes, discoEstimado=not presente)
+
+
 def adquirir(consulta: str, cache: Path, avance=None) -> Descarga:
     with sesion() as cliente:
         lugar = seleccionar(consulta, cliente)
-        if lugar.feed == GIPUZKOA.catalogo:
+        if lugar.feed == NYC.catalogo:
+            fuente = NYC
+            destino, edicion, url = nyc.descargar(cliente, cache, int(lugar.codigo[-1]), avance)
+        elif lugar.feed == GIPUZKOA.catalogo:
             fuente, url = GIPUZKOA, b5m.URL
             destino, edicion = descargar_b5m(cliente, cache / "gipuzkoa", avance)
         else:

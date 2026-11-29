@@ -1,11 +1,11 @@
 # Atlas urbano
 
-Estudio local para generar vídeos verticales (1080 × 1920) o apaisados (1920 × 1080) a partir del nombre de un municipio español. Incluye tres aplicaciones.
+Estudio local para generar vídeos verticales (1080 × 1920) o apaisados (1920 × 1080) a partir de un nombre de lugar. Las dos aplicaciones de edificios cubren municipios españoles y Nueva York. La de clima cubre municipios españoles.
 
 | Aplicación | Qué muestra | Ejemplo |
 | --- | --- | --- |
 | Edificios | La aparición de las huellas actuales según el año registrado por la fuente oficial del municipio. | [Bilbao con gráficos sobre el mapa, 1860–2025](ejemplo/edificios/bilbao-superpuesto/timelapse.mp4) · [Barcelona, 1850–2026](ejemplo/barcelona/timelapse.mp4) · [Bilbao con curva acumulada, 2006–2025](ejemplo/edificios/bilbao-acumulado/timelapse.mp4) |
-| Edificios 3D | Altura, época de construcción y movimiento de cámara. | [Donostia desde La Concha, 1850–2025](ejemplo/edificios3d/donostia/timelapse.mp4) · [Vuelo sobre Bilbao en 2025](ejemplo/edificios3d/bilbao/vuelo.mp4) · [Bilbao con curva municipal, 1870–2025](ejemplo/edificios3d/bilbao/timelapse.mp4) · [Eixample, 1870–2025](ejemplo/edificios3d/eixample/timelapse.mp4) · [Bilbao en inglés](ejemplo/edificios3d/bilbao-en/vuelo.mp4) |
+| Edificios 3D | Altura, época de construcción y movimiento de cámara. | [Brooklyn, 1850–2025](ejemplo/edificios3d/brooklyn/timelapse.mp4) · [Donostia desde La Concha, 1850–2025](ejemplo/edificios3d/donostia/timelapse.mp4) · [Vuelo sobre Bilbao en 2025](ejemplo/edificios3d/bilbao/vuelo.mp4) · [Bilbao con curva municipal, 1870–2025](ejemplo/edificios3d/bilbao/timelapse.mp4) · [Eixample, 1870–2025](ejemplo/edificios3d/eixample/timelapse.mp4) · [Bilbao en inglés](ejemplo/edificios3d/bilbao-en/vuelo.mp4) |
 | Clima | Dos lecturas de la temperatura de Sevilla, de enero de 1981 a octubre de 2026. | [Calendario radial](ejemplo/clima/sevilla/timelapse.mp4) · [Pulso estacional](ejemplo/clima/sevilla-pulso/timelapse.mp4) |
 
 ## Mapas base urbanos
@@ -130,7 +130,11 @@ En **Edificios**, escribe el municipio y pulsa **Generar vídeo**. Puedes añadi
 
 ## Ciudades fuera de España
 
-El buscador de **Edificios** y **Edificios 3D** trabaja hoy con fuentes españolas. Como posibles ampliaciones, Nueva York, Ámsterdam y Helsinki publican huellas fechadas y datos para el 3D. En París, una cronología por épocas permite incluir más huellas que una anual. En Milán hay geometría y volúmenes, pero queda por validar cómo asociar las fechas a cada edificio. [Comparativa de las cinco ciudades, fuentes y cobertura](visualizaciones/edificios/README.md#ciudades-fuera-de-españa)
+En **Edificios** y **Edificios 3D**, escribe **Nueva York** para la ciudad completa o elige **Brooklyn**, **Manhattan**, **Bronx**, **Queens** o **Staten Island**. Al elegir un distrito se obtiene solo su inventario y la curva predeterminada cuenta ese distrito. Brooklyn ocupa **107,3 MB** de datos reutilizables entre 2D y 3D. La ciudad completa se estima en **352 MB**. [Espacio por distrito y método](visualizaciones/edificios/README.md#nueva-york-en-el-estudio)
+
+El ejemplo de Brooklyn parte de Downtown, llega a 2025 con 326.713 huellas y cierra con dos alejamientos hasta ver el distrito en cenital. Dura 20 segundos a 24 fps. [Vídeo en español](ejemplo/edificios3d/brooklyn/timelapse.mp4) · [English video](ejemplo/edificios3d/brooklyn-en/timelapse.mp4) · [Serie y encuadres](ejemplo/edificios3d/brooklyn/datos.json)
+
+Ámsterdam y Helsinki también publican huellas fechadas y datos para futuras ampliaciones. En París, una cronología por épocas permite incluir más huellas que una anual. En Milán hay geometría y volúmenes, pero queda por validar cómo asociar las fechas a cada edificio. [Comparativa de las cinco ciudades, fuentes y cobertura](visualizaciones/edificios/README.md#ciudades-fuera-de-españa)
 
 ## Organización y ampliación
 
@@ -149,6 +153,7 @@ Para añadir una visualización por ciudad, crea su carpeta bajo `visualizacione
 ## Terminal y pruebas
 
 ```sh
+.venv/bin/python timelapse.py Brooklyn --3d --centro -73.9885 40.6958 --ancho-km 2.6 --desde 1850 --hasta 2025 --acumulativo --cierre-municipal --inicio-camara -0.04 0.03 18 34 1.08 --luz-rasante --bruma --reflejo-agua --paleta terracota --fps 24 --segundos 12
 .venv/bin/python timelapse.py Donostia --3d --centro -1.979 43.3215 --ancho-km 1.35 --desde 1850 --hasta 2025 --fps 24 --segundos 12 --trayectoria orbita-derecha --inicio-camara -0.05 0.04 19 34 1.05
 .venv/bin/python timelapse.py Valencia --fps 24 --idioma en
 .venv/bin/python timelapse.py "San Sebastián" --fps 30

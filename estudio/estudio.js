@@ -107,6 +107,12 @@ function claveEdicion(app, estilo, lengua = idioma) {
   return lengua === 'en' ? base + '-en' : base;
 }
 
+function esDistritoNYC() {
+  const nombre = el('ciudad').value.split(',')[0].trim().toLowerCase();
+  return ['brooklyn','manhattan','queens','bronx','the bronx','staten island'].includes(nombre);
+}
+function ambitoCompleto() { return t(esDistritoNYC() ? 'Distrito completo' : 'Municipio completo'); }
+
 function ejemploActual() {
   return ejemploLocal(muestraActual || estiloActual?.ejemplo || activa.ejemplo);
 }
@@ -155,12 +161,12 @@ function mostrar(edicion, ejemplo) {
   if (edicion.orientacion === 'horizontal') el('periodo').textContent += ' · ' + t('Apaisado · 16:9');
   if (activa.id === 'edificios') el('periodo').textContent += ' · ' + nombreDiseno(edicion.diseno);
   if (estiloActual) el('periodo').textContent += ' · ' + t(estiloActual.nombre);
-  if (edicion.cierreMunicipal && !edicion.anchoCenitalKm) el('periodo').textContent += ' · ' + t('Municipio completo');
+  if (edicion.cierreMunicipal && !edicion.anchoCenitalKm) el('periodo').textContent += ' · ' + t(edicion.distrito ? 'Distrito completo' : 'Municipio completo');
   else if (edicion.anchoCenitalKm) el('periodo').textContent += ' · ' + t('Plano cenital final') + ' · ' + edicion.anchoCenitalKm.toLocaleString(locale(), {maximumFractionDigits:2}) + ' km';
   else if (edicion.anchoKm) el('periodo').textContent += ' · ' + t('Zona de') + ' ' + edicion.anchoKm.toLocaleString(locale(), {maximumFractionDigits:2}) + ' km';
   if (edicion.acumulativo) el('periodo').textContent += ' · ' + t('Con curva acumulada');
   if (edicion.ambitoRecuento) el('periodo').textContent += ' · ' + t(edicion.ambitoRecuento === 'municipio_completo'
-    ? 'Recuentos del municipio completo' : 'Recuentos del área seleccionada');
+    ? (edicion.distrito ? 'Recuentos del distrito completo' : 'Recuentos del municipio completo') : 'Recuentos del área seleccionada');
   for (const [id, etiqueta] of Object.entries(efectos)) {
     if (edicion.atmosfera?.[id]) el('periodo').textContent += ' · ' + t(etiqueta);
   }
@@ -179,6 +185,7 @@ function mostrar(edicion, ejemplo) {
     if (f === 'escena.html' || f === 'vuelo.mp4') {
       a.removeAttribute('download'); a.target = '_blank'; a.rel = 'noopener';
     }
+    if (edicion.bytes?.[f]) a.append(' · ' + volumenCamara(edicion.bytes[f]));
     return a;
   }));
 }
@@ -220,6 +227,9 @@ function opcion(grupo, id, nombre, ejemplo, cambiar) {
 function seleccionar(id, estilo, conservarPeriodo = false) {
   conservarPeriodo ||= !!activa && activa.id !== 'clima' && id !== 'clima';
   activa = catalogo.get(id);
+  if (id === 'clima') el('ciudad').removeAttribute('list');
+  else el('ciudad').setAttribute('list','lugares-edificios');
+  el('ciudad').placeholder = t(id === 'clima' ? 'Ej. Valencia' : 'Ej. Bilbao, Nueva York o Brooklyn');
   const muestras = activa.muestras || [];
   const params = new URL(location.href).searchParams;
   const muestraUrl = params.get('vista') === id ? params.get('muestra') : null;

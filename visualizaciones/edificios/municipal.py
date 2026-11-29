@@ -12,15 +12,16 @@ from pyproj import Transformer
 
 from atlas.municipios import GEOCODER, localizar
 from atlas.red import guardar_atomico, sesion
-from .fuentes import BIZKAIA, DGC, GIPUZKOA
+from .fuentes import BIZKAIA, DGC, GIPUZKOA, NYC
+from .nyc import LIMITE
 from .mapa import Vista, encuadrar
 
 
 def _limite_oficial(datos, epsg, cache):
     municipal = datos.municipio
-    if datos.fuente not in (DGC, BIZKAIA, GIPUZKOA):
+    if datos.fuente not in (DGC, BIZKAIA, GIPUZKOA, NYC):
         return None
-    origen = "catastro" if datos.fuente == DGC else "ine"
+    origen = "nyc" if datos.fuente == NYC else "catastro" if datos.fuente == DGC else "ine"
     ruta = cache / "limites-municipales" / f"{origen}-{municipal.codigo}-{epsg}.json"
     try:
         if ruta.is_file():
@@ -34,22 +35,33 @@ def _limite_oficial(datos, epsg, cache):
         with sesion() as cliente:
             # El identificador de Catastro puede diferir del código INE de CartoCiudad.
             codigo = municipal.codigo
-            if datos.fuente == DGC:
-                codigo = localizar(municipal.nombre, cliente).ine
-            r = cliente.get(
-                f"{GEOCODER}/find",
-                params={"id": str(int(codigo)), "type": "Municipio", "geom": "true"},
-                timeout=(5, 15),
-            )
-            r.raise_for_status()
-            d = r.json()
-            if (
-                not isinstance(d, dict)
-                or str(d.get("id")).zfill(5) != codigo
-                or d.get("type") != "Municipio"
-            ):
-                raise ValueError("El identificador municipal no coincide")
-            g = shapely.from_wkt(d["geom"])
+            if datos.fuente == NYC:
+                numero = int(codigo[-1])
+                params = {"$where": f"borocode='{numero}'"} if numero else {}
+                r = cliente.get(LIMITE, params=params, timeout=(8, 30))
+                r.raise_for_status()
+                rasgos = r.json()["features"]
+                esperados = {str(numero)} if numero else set("12345")
+                if {f["properties"]["borocode"] for f in rasgos} != esperados:
+                    raise ValueError("Faltan límites oficiales del distrito de Nueva York")
+                g = shapely.union_all([shapely.geometry.shape(f["geometry"]) for f in rasgos])
+            else:
+                if datos.fuente == DGC:
+                    codigo = localizar(municipal.nombre, cliente).ine
+                r = cliente.get(
+                    f"{GEOCODER}/find",
+                    params={"id": str(int(codigo)), "type": "Municipio", "geom": "true"},
+                    timeout=(5, 15),
+                )
+                r.raise_for_status()
+                d = r.json()
+                if (
+                    not isinstance(d, dict)
+                    or str(d.get("id")).zfill(5) != codigo
+                    or d.get("type") != "Municipio"
+                ):
+                    raise ValueError("El identificador municipal no coincide")
+                g = shapely.from_wkt(d["geom"])
             if (
                 g is None
                 or g.is_empty
@@ -61,9 +73,9 @@ def _limite_oficial(datos, epsg, cache):
             if not np.isfinite(bbox).all():
                 raise ValueError("Límites geográficos inválidos")
             ficha = {
-                "fuente": "CartoCiudad · IGN",
+                "fuente": "NYC Department of City Planning · Borough Boundaries" if datos.fuente == NYC else "CartoCiudad · IGN",
                 "url": r.url,
-                "ine": codigo,
+                ("distrito_nyc" if datos.fuente == NYC else "ine"): codigo,
                 "bbox_m": bbox,
             }
         guardar_atomico(ruta, json.dumps(ficha, ensure_ascii=False).encode())
@@ -76,7 +88,7 @@ def _limite_oficial(datos, epsg, cache):
         OSError,
         shapely.GEOSException,
     ) as exc:
-        logging.info("CartoCiudad: %s", exc)
+        logging.info("Límite territorial: %s", exc)
         return None
 
 

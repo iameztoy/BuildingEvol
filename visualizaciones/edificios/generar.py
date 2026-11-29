@@ -19,7 +19,7 @@ import numpy as np
 
 from .cartografia import BASE_INICIAL, CREDITO, validar_base
 from .catalogo import Descarga, adquirir, clave
-from .fuentes import DGC, GIPUZKOA, Fuente
+from .fuentes import DGC, GIPUZKOA, NYC, Fuente
 from .edificios import Inventario, cargar
 from .municipal import rectangulo_relativo, vistas_municipales
 from .mapa import ETIQUETAS, MAP_Y, MAP_H, W, Lamina, Plano, Vista, anio_parcial, cargar_fondo_plano, cifra, encuadrar, limites_del_plano, pie_mapa, serie_acumulada
@@ -201,7 +201,7 @@ def generar(op: Opciones, salida: Path | None = None, cache: Path = Path(".atlas
             "fuente": origen.nombre, "credito": origen.credito, "catalogo": origen.catalogo,
             "licencia": origen.licencia, "archivo_url": datos.url, "archivo_sha256": datos.sha256,
             "edicion": datos.edicion, "descarga_utc": datos.descargado,
-            "capa": "GFA_DSET_BU" if origen == GIPUZKOA else "Building",
+            "capa": "GFA_DSET_BU" if origen == GIPUZKOA else "BUILDING" if origen == NYC else "Building",
             "campo_temporal": origen.campo,
             "interpretacion": tr("Huellas actuales. {fecha}. Las demoliciones anteriores a la edición quedan fuera.").format(fecha=tr(origen.fecha)),
             "crs": f"EPSG:{inv.epsg}", "bbox_m": vista.limites, "centro_lonlat": vista.centro_geo,
@@ -230,10 +230,10 @@ def generar(op: Opciones, salida: Path | None = None, cache: Path = Path(".atlas
             nota_curva = tr("La línea suma los edificios actuales fechados hasta cada año. En los tramos más planos hay menos edificios con fecha de construcción en esos años. Cada edificio cuenta una vez, sea cual sea su uso o su número de viviendas.") + "\n\n"
             if anio_parcial(fin, datos.edicion):
                 nota_curva += tr("El último año es parcial. La edición es del {fecha}.").format(fecha=datos.edicion[:10]) + "\n\n"
-        if origen != GIPUZKOA:
+        if origen not in (GIPUZKOA, NYC):
             meta.update(zip_url=datos.url, zip_sha256=datos.sha256, edicion_atom=datos.edicion)
         (carpeta / "datos.json").write_text(json.dumps(meta, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
-        ambito = tr("este encuadre de" if censo.detalle else "el municipio de")
+        ambito = tr("este encuadre de" if censo.detalle else "el distrito de" if inv.distrito else "el municipio de")
         introduccion = tr("¿Cuándo se construyeron los edificios que hoy ves en {nombre}?").format(nombre=nombre)
         lectura = tr("En {ambito} {nombre}, {n} edificios actuales están fechados hasta {inicio} y {total} hasta {fin}. Cada color corresponde a una época.").format(
             ambito=ambito, nombre=nombre, inicio=inicio, fin=fin,

@@ -71,8 +71,11 @@ def guardar_visor(
     base_cierre=None, aspecto_salida=None, navegacion=None, radio_fondo=0, atmosfera: Atmosfera = Atmosfera(), censo=None, editor=False,
 ):
     # Las coordenadas ya están en metros locales; el formato es little-endian.
-    paquete = np.asarray(escena.vertices, dtype="<f4")
-    anios, cuentas = np.unique(escena.anios, return_counts=True)
+    bloques = getattr(escena, "bloques", None)
+    if bloques is None:
+        anios, cuentas = np.unique(escena.anios, return_counts=True)
+    else:
+        anios = cuentas = np.array([], dtype=int)
     censo = censo or vista
     anios_dato, totales = np.unique(censo.anios[censo.anios <= fin], return_counts=True)
     texto = {
@@ -154,9 +157,15 @@ def guardar_visor(
         acumulados = serie_acumulada(censo.anios, inicio, fin)
         config["acumulado"] = acumulados
         config["ejeAcumulado"] = limites_acumulados(acumulados[0], acumulados[-1])
-    malla = base64.b64encode(
-        gzip.compress(paquete.tobytes(), compresslevel=4, mtime=0)
-    ).decode()
+    if bloques is not None:
+        config["bloques"] = [ficha for ficha, _ in bloques]
+        malla = "\n".join(contenido for _, contenido in bloques)
+    else:
+        paquete = np.asarray(escena.vertices, dtype="<f4")
+        malla = base64.b64encode(gzip.compress(paquete.tobytes(), compresslevel=4, mtime=0)).decode()
+    if getattr(vista.inventario, "distrito", False):
+        config["distrito"] = True
+        config["textos"]["Edificios del municipio"] = tr("Edificios del distrito")
     empaquetar(
         carpeta,
         config,
@@ -181,7 +190,7 @@ def empaquetar(carpeta, config, malla, nombre, credito, edicion, tr, metodo, *, 
         "TITULO": html.escape(nombre),
         "MARCA": html.escape(tr("ATLAS URBANO")),
         "ARQUITECTURA": html.escape(tr("Arquitectura en 3D")),
-        "AMBITO": html.escape(tr("Recuentos del municipio completo") if config.get("recuentoMunicipal", bool(config.get("mapaMunicipal")))
+        "AMBITO": html.escape(tr("Recuentos del distrito completo" if config.get("distrito") else "Recuentos del municipio completo") if config.get("recuentoMunicipal", bool(config.get("mapaMunicipal")))
                               else tr("Recuentos del municipio en la vista cenital final") if config.get("mapaCenital")
                               else nota_recuentos(config["detalle"], config["idioma"])),
         "METODO": html.escape(metodo),
@@ -201,6 +210,8 @@ def empaquetar(carpeta, config, malla, nombre, credito, edicion, tr, metodo, *, 
         ),
         "ESTILO": (WEB / "escena.css").read_text(),
     }
+    if "bloques" in config:
+        tokens["MOTOR"] = (WEB / "bloques.js").read_text(encoding="utf-8") + "\n" + tokens["MOTOR"]
     if config.get("terreno"):
         tokens["MOTOR"] = (WEB / "terreno.js").read_text(encoding="utf-8") + "\n" + tokens["MOTOR"]
         tokens["LICENCIAS"] += "\n" + CREDITOS.read_text(encoding="utf-8")

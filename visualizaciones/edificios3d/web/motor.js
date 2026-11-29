@@ -75,7 +75,7 @@ async function iniciar() {
   const packet = el('malla'),
     encoded = packet.textContent.trim();
   packet.remove();
-  const raw = await leerPaquete(encoded);
+  const raw = cfg.bloques ? new ArrayBuffer(0) : await leerPaquete(encoded);
   const relieve = cfg.terreno ? await crearRelieve(cfg.terreno) : null;
   const stride = relieve ? 4 : 3;
   const floats = new Float32Array(raw),
@@ -186,6 +186,8 @@ async function iniciar() {
   );
   rims.material.onBeforeCompile = aplicarBruma;
   scene.add(rims);
+  const bloques = cfg.bloques ? await cargarBloques(encoded, cfg.bloques, scene, material, palette, relieve) : [];
+  for (const {ficha} of bloques) maxHeight = Math.max(maxHeight, ficha.altura);
   const hemi = new T.HemisphereLight(0xe4f2ff, 0x7f8385, 1.13);
   scene.add(hemi);
   const sun = new T.DirectionalLight(rasante ? 0xffdbb6 : 0xffe2bb, rasante ? 2.65 : 2.15);
@@ -497,6 +499,13 @@ async function iniciar() {
       geometry.setDrawRange(0, size);
       rimGeometry.setDrawRange(0, index ? lineCounts[index - 1] : 0);
       renderer.shadowMap.needsUpdate = true;
+    }
+    if (previous !== year || bloques.some(({g}) => !Number.isFinite(g.drawRange.count))) {
+      for (const {g, ficha} of bloques) {
+        const n = upperBound(ficha.anios, year);
+        g.setDrawRange(0, n ? ficha.indices[n-1] : 0);
+      }
+      if (bloques.length) renderer.shadowMap.needsUpdate = true;
     }
     el('fecha').value = year;
     if (!capture) el('anio-control').value = year;

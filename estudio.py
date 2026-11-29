@@ -30,6 +30,7 @@ from atlas.idiomas import INGLES, mensaje_error, traductor, validar_idioma
 from visualizaciones.clima.generar import validar_estilo
 from visualizaciones.clima.paletas import PALETAS_TERMICAS, PREDETERMINADA as TERMICA_INICIAL, obtener_paleta_termica
 from visualizaciones.edificios.cartografia import BASE_INICIAL, BASES, CREDITO, cargar_fondo, validar_base
+from visualizaciones.edificios.fuentes import NYC
 from visualizaciones.edificios.catalogo import adquirir, prever_archivo
 from atlas.red import guardar_atomico
 from visualizaciones.edificios.generar import Opciones, generar, periodo
@@ -322,7 +323,7 @@ class Estudio(BaseHTTPRequestHandler):
                 resultado = miniatura(vista, colores)
                 ident = guardar_referencia(ref)
                 self.respuesta_json(200, {**resultado, "referencia": ident, "epsg": ref.epsg,
-                                          "nombre": ref.datos.municipio.nombre, "credito": ref.datos.fuente.credito})
+                                          "nombre": ref.datos.municipio.nombre, "nyc": ref.datos.fuente == NYC, "credito": ref.datos.fuente.credito})
                 return
             zona = None
             if self.path == "/api/edificios/vista" or valores.get("zona") is not None:

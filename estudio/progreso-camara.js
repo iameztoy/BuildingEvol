@@ -3,6 +3,7 @@ const fasesCamara = {
   prevision: 'Consultando el catálogo y la caché…',
   cola: 'Esperando a que termine la otra vista del mapa…',
   catalogo: 'Localizando el inventario oficial…',
+  paginas: 'Descargando las huellas de Nueva York…',
   descarga: 'Descargando el inventario de edificios…',
   inventario: 'Leyendo las huellas y los años de construcción…',
   indice: 'Indexando las huellas del archivo local…',
@@ -27,7 +28,9 @@ function mostrarPrevisionCamara(info, opciones) {
     ? t('En caché') + ' (' + volumenCamara(info.archivoBytes) + ') · 0 MB ' + t('por descargar')
     : info.descargaBytes == null ? t('El proveedor no indica el tamaño pendiente.')
     : '≈ ' + volumenCamara(info.descargaBytes) + ' ' + t('por descargar');
-  el('camara-descarga').textContent = archivo + (info.provincial ? ' · ' + t('Archivo provincial') : '');
+  const disco = info.discoBytes == null ? '' : ' · ' + t('Inventario e índice en disco') + ' ' +
+    (info.discoEstimado ? '≈ ' : '') + volumenCamara(info.discoBytes);
+  el('camara-descarga').textContent = archivo + (info.provincial ? ' · ' + t('Archivo provincial') : '') + disco;
   let tiempo = t('Disponible al avanzar la preparación.');
   if (info.anteriorSegundos != null) {
     tiempo = '≈ ' + duracion(Math.max(1, Math.round(info.anteriorSegundos))) + ' · ' + t('medición anterior en este equipo');

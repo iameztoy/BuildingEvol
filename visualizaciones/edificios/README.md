@@ -1,12 +1,12 @@
 # Edificios por año de construcción
 
-Introduce un municipio en el estudio, por ejemplo «Bilbao», «Donostia», «San Sebastián», «Getaria» o «Maderuelo». También puedes ejecutar `python timelapse.py "Donostia" --fps 24` con el entorno del proyecto activado. El estudio consulta la edición vigente y conserva en caché el archivo original y las huellas procesadas por municipio y hash.
+Introduce un municipio en el estudio, por ejemplo «Bilbao», «Donostia», «San Sebastián», «Getaria» o «Maderuelo». Para Nueva York puedes elegir la ciudad o uno de sus cinco distritos. También puedes ejecutar `python timelapse.py "Donostia" --fps 24` con el entorno del proyecto activado. El estudio consulta la edición vigente y conserva en caché el archivo original y las huellas procesadas por municipio y hash.
 
 ## Elegir una zona en el estudio
 
 Introduce el municipio y pulsa **Elegir zona en el mapa**. El plano inicial muestra las huellas fechadas. Haz doble clic o usa la rueda para acercarte a un punto. También puedes usar los botones **+** y **−**, arrastrar con el dedo o el ratón y desplazarte con las flechas del teclado. **Ver todo** recupera la extensión inicial. El ancho mínimo del detalle es de 50 metros.
 
-**Callejero** permite localizar calles y barrios sobre el mismo encuadre usando el Mapa Base del Instituto Geográfico Nacional. La elaboración del vídeo utiliza las huellas de la edición municipal cargada al abrir el selector. El recuento previo incluye todas las huellas fechadas de la zona. El ámbito y el año final elegidos determinan el total del vídeo. [Callejero del Sistema Cartográfico Nacional · CC BY 4.0](https://www.ign.es/wms-inspire/ign-base?SERVICE=WMS&REQUEST=GetCapabilities)
+**Callejero** permite localizar calles y barrios sobre el mismo encuadre usando el Mapa Base del Instituto Geográfico Nacional en España y The National Map del USGS en Nueva York. La elaboración del vídeo utiliza las huellas de la edición municipal cargada al abrir el selector. El recuento previo incluye todas las huellas fechadas de la zona. El ámbito y el año final elegidos determinan el total del vídeo. [Callejero del Sistema Cartográfico Nacional · CC BY 4.0](https://www.ign.es/wms-inspire/ign-base?SERVICE=WMS&REQUEST=GetCapabilities)
 
 Pulsa **Usar este encuadre** y después **Generar vídeo**. El centro geográfico, el ancho en kilómetros y los límites proyectados quedan en `datos.json` para reproducir el recorte.
 
@@ -38,9 +38,32 @@ El encuadre de Barcelona contiene 25.145 huellas fechadas y 77 sin año utilizab
 
 El mapa usa una proyección métrica. La escala, la orientación y el encuadre permanecen fijos durante el recorrido. Los cinco periodos tienen los mismos límites en todas las ciudades. Las etiquetas, el año y el contador permiten seguir la secuencia además del color. Las barras tenues del gráfico representan registros que quedan por aparecer. Las huellas sin fecha utilizable se excluyen del mapa y del contador y se cuantifican en la ficha.
 
+## Nueva York en el estudio
+
+Escribe **Nueva York**, **New York City** o **NYC** para los cinco distritos juntos, o escribe el nombre de un distrito. El estudio solicita sus huellas por páginas a NYC OTI. Comprueba los identificadores de cada página y la edición antes de guardar el ZIP. Los dos módulos comparten el ZIP y un índice SQLite en `.atlas-cache/nyc/`. El ámbito predeterminado de los gráficos coincide con el nombre elegido, incluso si la cámara empieza en un barrio. Para el segundo alejamiento, la cámara utiliza el límite oficial del distrito o de la ciudad. [Límites de NYC Planning](https://data.cityofnewyork.us/City-Government/Borough-Boundaries/gthc-hcne)
+
+Se incluyen las huellas de edificios terminados, edificios en voladizo y garajes (códigos 2100, 1006 y 5110). Se identifica cada huella por `DOITT_ID` y el distrito por el primer dígito del BIN. El año proviene de `CONSTRUCTION_YEAR`. La altura de cubierta sobre el suelo (`HEIGHT_ROOF`) se convierte de pies a metros. Las huellas fechadas sin altura se dibujan a ras de suelo y conservan el color de su época. Se proyecta en WGS 84 / UTM 18N. El inventario de noviembre de 2026 refleja las huellas que seguían registradas en esa edición. Muchas fechas anteriores a 2002 son aproximadas, por lo que las décadas se interpretan mejor que los picos de un solo año. [Diccionario de NYC OTI](https://github.com/CityOfNewYork/nyc-geo-metadata/blob/main/Metadata/Metadata_BuildingFootprints.md)
+
+### Espacio en disco
+
+MB decimales. En Brooklyn se midieron ambos archivos. Las demás filas extrapolan sus bytes por huella a los recuentos oficiales del 29 de noviembre de 2026. La complejidad de los contornos varía por distrito. La ciudad tiene su propia caché si se prepara además de un distrito. [Servicio de edificios](https://services6.arcgis.com/yG5s3afENB5iO9fj/arcgis/rest/services/BUILDING_view/FeatureServer/0)
+
+| Ámbito | Huellas | ZIP local | Índice local | Total compartido 2D y 3D |
+| --- | ---: | ---: | ---: | ---: |
+| Manhattan | 45.019 | ≈ 4,2 MB | ≈ 10,4 MB | ≈ 14,6 MB |
+| Bronx | 104.070 | ≈ 9,7 MB | ≈ 24,1 MB | ≈ 33,9 MB |
+| **Brooklyn** | **329.852** | **30,9 MB** | **76,4 MB** | **107,3 MB** |
+| Queens | 460.680 | ≈ 43,2 MB | ≈ 106,7 MB | ≈ 149,9 MB |
+| Staten Island | 142.351 | ≈ 13,3 MB | ≈ 33,0 MB | ≈ 46,3 MB |
+| Nueva York completa | 1.081.972 | ≈ 101,4 MB | ≈ 250,6 MB | ≈ 352,0 MB |
+
+La transferencia HTTP se hace por páginas y puede diferir del tamaño del ZIP que se guarda en disco. Las teselas de agua o relieve, los archivos temporales de renderizado y cada exportación requieren espacio adicional. En la edición vertical de Brooklyn (20 s, 1080 × 1920, 24 fps), el MP4 en castellano ocupa **16,4 MB en 2D** y **25,9 MB en 3D**. El visor 3D autónomo ocupa **59,6 MB**. El estudio muestra el tamaño de los archivos de cada edición.
+
+La curva de Brooklyn en 2025 termina en **326.713** huellas. Las otras 3.139 se reparten entre 3.001 sin año utilizable y 138 fechadas en 2026. De las incluidas, 326.591 tienen altura publicada. El primer fotograma de 1850 ya incluye 965 huellas. [Vídeo](../../ejemplo/edificios3d/brooklyn/timelapse.mp4) · [Serie, alturas y encuadre](../../ejemplo/edificios3d/brooklyn/datos.json)
+
 ## Ciudades fuera de España
 
-Disponibilidad para futuras incorporaciones a **Edificios** y **Edificios 3D**, revisada el 29 de noviembre de 2026 mediante catálogos, esquemas y consultas de recuento. El estudio todavía necesita un conector para estas fuentes. La cobertura indicada corresponde a cada proveedor.
+Disponibilidad revisada el 29 de noviembre de 2026 mediante catálogos, esquemas y consultas de recuento. Nueva York está integrada en ambos módulos. París, Milán, Ámsterdam y Helsinki son posibles ampliaciones.
 
 | Ciudad y ámbito de la fuente | Cronología de las huellas | Alturas y acceso para el 3D |
 | --- | --- | --- |

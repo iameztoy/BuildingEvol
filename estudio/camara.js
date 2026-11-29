@@ -40,16 +40,21 @@ function crearEditorCamara() {
     }
     id('nombre-cierre').textContent = t(plano ? 'Terminar con una vista general (+4 s)' : 'Terminar en vista cenital (+4 s)');
     const c = valor();
+    id('ambito').options[0].textContent = ambitoCompleto();
     const municipal = id('ambito').value === 'municipio';
+    const distrito = esDistritoNYC();
     id('ayuda-ambito').textContent = t(municipal
-      ? 'El contador y los gráficos incluyen todo el municipio, incluso al acercar la cámara.'
+      ? (esDistritoNYC() ? 'El contador y los gráficos incluyen todo el distrito, incluso al acercar la cámara.' : 'El contador y los gráficos incluyen todo el municipio, incluso al acercar la cámara.')
       : c.cierre_cenital && !plano ? 'El contador y los gráficos usan el encuadre cenital final durante todo el vídeo.'
-      : c.cierre_municipal ? 'El último plano abarca todo el municipio.'
+      : c.cierre_municipal ? (distrito ? 'El último plano abarca todo el distrito.' : 'El último plano abarca todo el municipio.')
       : 'El contador y los gráficos usan la zona elegida en el mapa durante todo el vídeo.');
     id('ayuda-cenital').hidden = municipal || plano || !c.cierre_cenital || c.cierre_municipal;
     id('opcion-municipal').hidden = !c.cierre_cenital;
-    id('nombre-municipal').textContent = t(plano ? 'Segundo alejamiento al municipio completo (+4 s)' : 'Segundo plano cenital (+4 s)');
-    id('ayuda-municipal').textContent = t(plano
+    id('nombre-municipal').textContent = t(plano ? (distrito ? 'Segundo alejamiento al distrito completo (+4 s)' : 'Segundo alejamiento al municipio completo (+4 s)') : 'Segundo plano cenital (+4 s)');
+    id('ayuda-municipal').textContent = distrito
+      ? t(plano ? 'Pausa de 0,5 s entre planos. El contador y los gráficos abarcan todo el distrito desde el primer año.'
+        : 'Tras una pausa de 0,5 s, el cierre automático muestra todo el distrito. Puedes ajustar el encuadre y su zoom.')
+      : t(plano
       ? 'Pausa de 0,5 s entre planos. Al activarlo, el contador y los gráficos abarcan todo el municipio desde el primer año.'
       : 'Después de una pausa de 0,5 s, el cierre automático muestra todo el municipio. Puedes ajustar el último encuadre y su zoom.');
     id('opcion-terreno').hidden = plano;
@@ -169,7 +174,7 @@ function crearEditorCamara() {
         const {fechados, recuento, hasta} = resultado;
         id('camara-estado').textContent = new Intl.NumberFormat(locale()).format(fechados)
           + ' ' + t('edificios en el plano final hasta') + ' ' + hasta
-          + (id('ambito').value === 'municipio' ? ' · ' + t('Municipio completo') + ' · ' + new Intl.NumberFormat(locale()).format(recuento) : '');
+          + (id('ambito').value === 'municipio' ? ' · ' + ambitoCompleto() + ' · ' + new Intl.NumberFormat(locale()).format(recuento) : '');
       } catch (error) {
         if (vigente()) { id('camara-estado').textContent = error.message; consultaRecuento = null; }
       } finally {
@@ -188,7 +193,7 @@ function crearEditorCamara() {
     id('acciones-inicio').hidden = final;
     id('acciones-final').hidden = !final;
     id('alcance-final').textContent = t(id('ambito').value === 'municipio'
-      ? 'El contador y los gráficos incluyen todo el municipio, incluso al acercar la cámara.'
+      ? (esDistritoNYC() ? 'El contador y los gráficos incluyen todo el distrito, incluso al acercar la cámara.' : 'El contador y los gráficos incluyen todo el municipio, incluso al acercar la cámara.')
       : valor().cierre_municipal
       ? 'El primer alejamiento es automático. Los gráficos cuentan los edificios del municipio visibles en el último encuadre.'
       : 'El contador y los gráficos se recalculan para el encuadre que guardes.');

@@ -15,7 +15,7 @@ from pyproj import Transformer
 
 from .cartografia import CREDITO, Fondo, cargar_fondo, colores_base
 from .edificios import Inventario, poligonos
-from .fuentes import DGC, Fuente
+from .fuentes import DGC, NYC, Fuente
 
 W, H = 1080, 1920
 MAP_Y, MAP_H = 421, 850
@@ -32,8 +32,8 @@ def cifra(valor: int, idioma: str = "es") -> str:
     return f"{valor:,}" if idioma == "en" else f"{valor:,}".replace(",", ".")
 
 
-def nota_recuentos(detalle: bool, idioma: str) -> str:
-    return traductor(idioma)("Recuentos del área seleccionada" if detalle else "Recuentos del municipio completo")
+def nota_recuentos(detalle: bool, idioma: str, distrito: bool = False) -> str:
+    return traductor(idioma)("Recuentos del área seleccionada" if detalle else "Recuentos del distrito completo" if distrito else "Recuentos del municipio completo")
 
 
 @dataclass
@@ -231,7 +231,7 @@ def localizador(d: ImageDraw.ImageDraw, vista: Vista, idioma: str = "es", paleta
         izq, sup = pos(a, e)
         der, inf = pos(c, b)
         d.rectangle((max(861, izq), max(175, sup), min(1011, der), min(285, inf)), outline=paleta.acento_papel, width=2)
-    texto(d, (936, 304), traductor(idioma)("MUNICIPIO"), "fuerte", 19, SUAVE, "mt")
+    texto(d, (936, 304), traductor(idioma)("DISTRITO" if vista.inventario.distrito else "MUNICIPIO"), "fuerte", 19, SUAVE, "mt")
 
 
 def pie_mapa(d: ImageDraw.ImageDraw, vista: Vista, paleta: Paleta, idioma: str,
@@ -268,7 +268,7 @@ def base(vista: Vista, nombre: str, edicion: str, origen: Fuente = DGC, *, acumu
         x, y = 67 + dx, 104 + dy
         d.polygon([(x+4,y),(x+14,y),(x+17,y+3),(x+17,y+14),(x+14,y+17),(x+3,y+17),(x,y+14),(x,y+4)], fill=paleta.acento_papel)
     rotulo(d, 120, 131, tr("ATLAS URBANO"), TINTA, 28)
-    texto(d, (1013, 115), tr("ESPAÑA"), "fuerte", 25, SUAVE, "rt")
+    texto(d, (1013, 115), tr("ESTADOS UNIDOS" if origen == NYC else "ESPAÑA"), "fuerte", 25, SUAVE, "rt")
     d.line((67, 157, 1013, 157), fill=REGLA, width=2)
     tam = 152
     while fuente("titulo", tam).getlength(nombre) > 765 and tam > 24:
@@ -291,7 +291,7 @@ def base(vista: Vista, nombre: str, edicion: str, origen: Fuente = DGC, *, acumu
     texto(d, (1013, 1865), f"EPSG:{vista.inventario.epsg}", "normal", 22, SUAVE, "rt")
     if vista.fondo:
         texto(d, (67, 1895), CREDITO, "normal", 19, SUAVE)
-    texto(d, (1013, 1895), nota_recuentos((censo or vista).detalle, idioma), "normal", 19, SUAVE, "rt")
+    texto(d, (1013, 1895), nota_recuentos((censo or vista).detalle, idioma, vista.inventario.distrito), "normal", 19, SUAVE, "rt")
     return img
 
 
