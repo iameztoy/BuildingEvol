@@ -6,7 +6,7 @@ import html
 import json
 import re
 from pathlib import Path
-from dataclasses import asdict
+from dataclasses import asdict, dataclass
 
 import numpy as np
 
@@ -27,6 +27,24 @@ from visualizaciones.edificios.mapa import (
 WEB = Path(__file__).with_name("web")
 TONO_INICIAL = "grafito"
 TONOS_TERRENO = {"grafito": "#292D31", "mineral": "#8F998F"}
+
+
+@dataclass(frozen=True)
+class Atmosfera:
+    rasante: bool = False
+    bruma: bool = False
+    reflejo: bool = False
+
+    @classmethod
+    def leer(cls, valor: dict) -> "Atmosfera":
+        if (not isinstance(valor, dict) or valor.keys() - {"rasante", "bruma", "reflejo"}
+                or any(type(v) is not bool for v in valor.values())):
+            raise ValueError("Elige efectos de atmósfera válidos.")
+        return cls(**valor)
+
+    def validar_mapa(self, mapa_base: str) -> None:
+        if self.reflejo and mapa_base == "clasico":
+            raise ValueError("El reflejo requiere un mapa base con agua.")
 
 
 def validar_tono(tono: str) -> str:
@@ -50,7 +68,7 @@ def guardar_visor(
     acumulativo=False,
     paleta: Paleta = ATLAS,
     *, terreno: Terreno | None = None, seleccion=None, tono_terreno: str = TONO_INICIAL,
-    base_cierre=None, aspecto_salida=None, navegacion=None, radio_fondo=0,
+    base_cierre=None, aspecto_salida=None, navegacion=None, radio_fondo=0, atmosfera: Atmosfera = Atmosfera(),
 ):
     # Las coordenadas ya están en metros locales; el formato es little-endian.
     paquete = np.asarray(escena.vertices, dtype="<f4")
@@ -98,6 +116,7 @@ def guardar_visor(
         "colores": paleta.epocas,
         "limitesEpoca": LIMITES,
         "camara": asdict(camara),
+        "atmosfera": asdict(atmosfera),
         "etiquetas": list(map(tr, ETIQUETAS)),
     }
     if camara.cierre_cenital:

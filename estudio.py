@@ -37,7 +37,7 @@ from visualizaciones.edificios.mapa import ETIQUETAS, MAP_H, W, cargar_fondo_pla
 from visualizaciones.edificios.municipal import vistas_municipales, rectangulo_relativo
 from visualizaciones.edificios.referencia import Referencia, Zona, inventario, miniatura, preparar, vista_zona
 from visualizaciones.edificios3d.generar import cierre_local, preparar as preparar_3d, recortar_cierre, reeditar, vista_cenital
-from visualizaciones.edificios3d.visor import TONO_INICIAL, validar_tono
+from visualizaciones.edificios3d.visor import Atmosfera, TONO_INICIAL, validar_tono
 from visualizaciones.registro import APLICACIONES, CACHE, RAIZ, SALIDAS, Aplicacion
 
 PUBLICABLES = {"timelapse.mp4", "portada.jpg", "datos.json", "publicacion.txt"}
@@ -78,7 +78,8 @@ def ejecutar_trabajo(ident: str, app: Aplicacion, ciudad: str, fechas: list, fps
                      zona: Zona | None = None, acumulativo: bool = False, estilo: str | None = None,
                      idioma: str = "es", camara: Camara | None = None, orientacion: str = "vertical",
                      anterior: Path | None = None, paleta: str | None = None, mapa_base: str | None = None,
-                     con_terreno: bool = False, tono_terreno: str | None = None, diseno: str = DISENO_INICIAL) -> None:
+                     con_terreno: bool = False, tono_terreno: str | None = None, diseno: str = DISENO_INICIAL,
+                     atmosfera: Atmosfera | None = None) -> None:
     def actualizar(**campos):
         with ESTADO:
             trabajo = TRABAJOS[ident]
@@ -108,6 +109,8 @@ def ejecutar_trabajo(ident: str, app: Aplicacion, ciudad: str, fechas: list, fps
         if con_terreno:
             opciones["con_terreno"] = True
             opciones["tono_terreno"] = tono_terreno or TONO_INICIAL
+        if atmosfera is not None:
+            opciones["atmosfera"] = atmosfera
         if acumulativo:
             opciones["acumulativo"] = True
         if estilo is not None:
@@ -116,7 +119,7 @@ def ejecutar_trabajo(ident: str, app: Aplicacion, ciudad: str, fechas: list, fps
             actualizar(mensaje=mensaje)
         if anterior is not None:
             ruta = reeditar(anterior, CACHE, progreso, paleta=paleta, mapa_base=mapa_base,
-                            tono_terreno=tono_terreno, al_avanzar=al_avanzar)
+                            tono_terreno=tono_terreno, atmosfera=atmosfera, al_avanzar=al_avanzar)
         else:
             ruta = app.ejecutar(ciudad, *fechas, progreso, fps, al_avanzar=al_avanzar, **opciones)
         actualizar(estado="listo", fase="listo", restanteSegundos=None, resultado=app.edicion(ruta))
@@ -184,6 +187,13 @@ class Estudio(BaseHTTPRequestHandler):
             if "diseno" in valores and valores.get("visualizacion", "edificios") != "edificios":
                 raise ValueError("El diseño de gráficos se elige en Edificios 2D.")
             terreno = valores.get("terreno", False)
+            atmosfera = None
+            if "atmosfera" in valores:
+                if self.path != "/api/edificios3d/previsualizar" and not (
+                        self.path == "/api/trabajos" and valores.get("visualizacion") == "edificios3d"):
+                    raise ValueError("La atmósfera está disponible en Edificios 3D.")
+                atmosfera = Atmosfera.leer(valores["atmosfera"])
+                atmosfera.validar_mapa(mapa_base)
             tono = validar_tono(valores["tonoTerreno"]) if "tonoTerreno" in valores else None
             if type(terreno) is not bool or (terreno and self.path != "/api/edificios3d/previsualizar"
                                              and not (self.path == "/api/trabajos" and valores.get("visualizacion") == "edificios3d")):
@@ -285,7 +295,7 @@ class Estudio(BaseHTTPRequestHandler):
                                    editar_final=valores.get("editarFinal") is True and camara.cierre_cenital)
                 with TemporaryDirectory() as temporal:
                     carpeta = Path(temporal)
-                    prep.visor(carpeta, op, camara)
+                    prep.visor(carpeta, op, camara, atmosfera or Atmosfera())
                     resultado = {"html": (carpeta / "escena.html").read_text(encoding="utf-8")}
                     if valores.get("editarFinal") is True and camara.cierre_cenital:
                         resultado["referenciaFinal"] = guardar_referencia(ReferenciaCierre(
@@ -343,7 +353,7 @@ class Estudio(BaseHTTPRequestHandler):
                     self.respuesta_json(409, {"error": traductor(idioma)("Ya hay una exportación en curso en este estudio.")})
                     return
                 hilo = threading.Thread(
-                    target=ejecutar_trabajo, args=(ident, APLICACIONES[app_id], ciudad, fechas, fps, zona, acumulativo, estilo, idioma, camara, orientacion, anterior, valores.get("paleta"), valores.get("mapaBase"), terreno, tono, diseno), daemon=True
+                    target=ejecutar_trabajo, args=(ident, APLICACIONES[app_id], ciudad, fechas, fps, zona, acumulativo, estilo, idioma, camara, orientacion, anterior, valores.get("paleta"), valores.get("mapaBase"), terreno, tono, diseno, atmosfera), daemon=True
                 )
                 try:
                     hilo.start()
@@ -420,6 +430,8 @@ class Estudio(BaseHTTPRequestHandler):
             archivo = RAIZ / "estudio" / ("index.html" if ruta == "/" else ruta[1:])
         elif re.fullmatch(r"/paletas/(edificios|edificios3d|anillos|pulso)/[a-z]+(?:-[a-z]+)?\.webp", ruta):
             archivo = RAIZ / "ejemplo" / ruta.lstrip("/")
+        elif ruta in ("/atmosferas/comparativa.mp4", "/atmosferas/reflejo.mp4"):
+            archivo = RAIZ / "ejemplo" / "edificios3d" / ruta.lstrip("/")
         elif re.fullmatch(r"/fuentes/[A-Za-z-]+\.ttf", ruta):
             archivo = RAIZ / "assets" / "fonts" / ruta.rsplit("/", 1)[1]
         else:

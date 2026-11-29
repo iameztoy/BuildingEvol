@@ -31,7 +31,7 @@ def chrome_local():
 
 
 @contextmanager
-def capturar(archivo, tr, tam=TAM):
+def capturar(archivo, tr, tam=TAM, *, anio_fijo: int | None = None):
     with sync_playwright() as p:
         ejecutable = chrome_local()
         # Un entorno sin Chrome obtiene el navegador gestionado y lo reutiliza en posteriores ediciones.
@@ -65,7 +65,7 @@ def capturar(archivo, tr, tam=TAM):
                 )
 
             def dibujar(t):
-                pagina.evaluate("(t) => window.atlasFilm(t)", t)
+                pagina.evaluate("([t, anio]) => window.atlasFilm(t, undefined, anio)", [t, anio_fijo])
                 imagen = pagina.screenshot(type="jpeg", quality=97, timeout=120000)
                 return Image.open(BytesIO(imagen)).convert("RGB")
 

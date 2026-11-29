@@ -15,7 +15,7 @@ from .edificios.superpuesto import DISENO_INICIAL
 from .edificios.generar import Opciones, generar as render_edificios
 from .edificios3d.camara import Camara
 from .edificios3d.generar import generar as render_3d
-from .edificios3d.visor import TONO_INICIAL
+from .edificios3d.visor import Atmosfera, TONO_INICIAL
 from .edificios.referencia import Zona, inventario
 
 RAIZ = Path(__file__).resolve().parents[1]
@@ -41,11 +41,12 @@ def edificios(ciudad: str, desde: int | None, hasta: int | None, progreso: Progr
 def edificios_3d(ciudad: str, desde: int | None, hasta: int | None, progreso: Progreso, fps: int = FPS,
                  *, zona: Zona | None = None, camara: Camara = Camara(), idioma: str = "es",
                  orientacion: str = "vertical", acumulativo: bool = False, paleta: str = PREDETERMINADA, mapa_base: str = BASE_INICIAL,
-                 al_avanzar: ObservadorVideo | None = None, con_terreno: bool = False, tono_terreno: str = TONO_INICIAL) -> Path:
+                 al_avanzar: ObservadorVideo | None = None, con_terreno: bool = False, tono_terreno: str = TONO_INICIAL,
+                 atmosfera: Atmosfera = Atmosfera()) -> Path:
     op = Opciones(ciudad, desde, hasta, fps=fps, idioma=idioma, orientacion=orientacion, paleta=paleta, mapa_base=mapa_base, acumulativo=acumulativo, centro=zona.centro if zona else None,
                   ancho_km=zona.ancho_km if zona else None)
     return render_3d(op, camara, cache=CACHE, directorio_base=SALIDAS / "edificios3d", progreso=progreso, al_avanzar=al_avanzar, con_terreno=con_terreno,
-                     preparado=(zona.datos, inventario(zona.datos)) if zona else None, tono_terreno=tono_terreno)
+                     preparado=(zona.datos, inventario(zona.datos)) if zona else None, tono_terreno=tono_terreno, atmosfera=atmosfera)
 
 
 def clima(ciudad: str, desde: int | None, hasta: int | None, progreso: Progreso, fps: int = FPS,
@@ -106,6 +107,7 @@ class Aplicacion:
             "revisionColor": meta.get("revision_color"),
             "terreno": bool(meta.get("terreno")),
             "tonoTerreno": (meta.get("terreno") or {}).get("tono"),
+            "atmosfera": meta.get("atmosfera", {}),
             "cierrePantallaCompleta": meta.get("composicion_cierre") == "fotograma_completo",
             "cierreCenital": (meta.get("camara") or {}).get("cierre_cenital", False),
             "cierreMunicipal": (meta.get("camara") or {}).get("cierre_municipal", False),

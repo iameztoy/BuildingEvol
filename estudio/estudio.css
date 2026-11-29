@@ -219,6 +219,10 @@ body:has(#selector[open]) { overflow: hidden; }
 #opcion-acumulado, #opcion-cenital, #opcion-municipal, #opcion-terreno { margin: 14px 0; }
 #opcion-acumulado label, #opcion-cenital label, #opcion-municipal label, #opcion-terreno label { display: inline-flex; align-items: center; gap: 9px; cursor: pointer; margin: 0; }
 #opcion-acumulado input, #opcion-cenital input, #opcion-municipal input, #opcion-terreno input { width: 18px; height: 18px; padding: 0; margin: 0; accent-color: var(--acento); }
+#atmosfera label { display: flex; align-items: center; gap: 9px; margin: 10px 0; cursor: pointer; }
+#atmosfera input { width: 18px; height: 18px; margin: 0; accent-color: var(--acento); }
+#atmosfera label:has(input:disabled) { opacity: .6; }
+#atmosfera a { display: block; width: fit-content; margin-top: 8px; }
 #ayuda-acumulado { margin: 2px 0 0 27px; font-size: 14px; color: var(--suave); }
 
 #muestras-form:not([hidden]) { display:flex; align-items:center; justify-content:space-between; gap:10px; margin:0 0 9px; color:var(--suave); }

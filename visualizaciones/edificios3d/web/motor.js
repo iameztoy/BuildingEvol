@@ -57,6 +57,20 @@ async function iniciar() {
   scene.background = new T.Color(0x16232b);
   const grafito = cfg.terreno?.tono === 'grafito';
   scene.fog = new T.FogExp2(grafito ? 0x20262b : 0x33434b, 0.16 / cfg.ancho);
+  const {rasante, bruma, reflejo} = cfg.atmosfera || {};
+  const distanciaEnfoque = {value: 1}, vistaOblicua = {value: 0};
+  // Distancia en el espacio de la cámara, compartida por el suelo, los volúmenes y sus aristas.
+  function aplicarBruma(shader) {
+    if (!bruma) return;
+    shader.uniforms.distanciaEnfoque = distanciaEnfoque;
+    shader.uniforms.vistaOblicua = vistaOblicua;
+    shader.vertexShader = 'varying float profundidad;\n' + shader.vertexShader.replace(
+      '#include <project_vertex>', '#include <project_vertex>\nprofundidad = -mvPosition.z;');
+    shader.fragmentShader = 'varying float profundidad; uniform float distanciaEnfoque, vistaOblicua;\n' +
+      shader.fragmentShader.replace('#include <fog_fragment>', `#include <fog_fragment>
+        float velo = .34 * vistaOblicua * smoothstep(.66, 1.55, profundidad / distanciaEnfoque);
+        gl_FragColor.rgb = mix(gl_FragColor.rgb, vec3(.52,.60,.64), velo);`);
+  }
   const camera = new T.PerspectiveCamera(40, 1, 0.1, 1);
   const packet = el('malla'),
     encoded = packet.textContent.trim();
@@ -112,6 +126,7 @@ async function iniciar() {
   const material = new T.MeshStandardMaterial({ vertexColors: true, roughness: 0.88, fog: false });
   // Material detailing is symbolic. Silhouettes and setbacks come exclusively from the inventory.
   material.onBeforeCompile = (s) => {
+    aplicarBruma(s);
     s.vertexShader =
       'attribute float roofHeight; varying vec3 vMetric; varying vec3 vFace; varying float vTop;\n' +
       s.vertexShader;
@@ -169,12 +184,15 @@ async function iniciar() {
       depthWrite: false,
     }),
   );
+  rims.material.onBeforeCompile = aplicarBruma;
   scene.add(rims);
   const hemi = new T.HemisphereLight(0xe4f2ff, 0x7f8385, 1.13);
   scene.add(hemi);
-  const sun = new T.DirectionalLight(0xffe2bb, 2.15);
+  const sun = new T.DirectionalLight(rasante ? 0xffdbb6 : 0xffe2bb, rasante ? 2.65 : 2.15);
   const distanciaSol = cfg.ancho + (relieve ? relieve.max - relieve.min : 0);
-  sun.position.set(-0.75, 1.05, 0.58).multiplyScalar(distanciaSol);
+  if (rasante) sun.position.set(-.86, .40, .36);
+  else sun.position.set(-.75, 1.05, .58);
+  sun.position.multiplyScalar(distanciaSol);
   sun.castShadow = true;
   const shadowSize = cfg.ancho * 1.2,
     shadow = sun.shadow;
@@ -202,6 +220,7 @@ async function iniciar() {
     polygonOffsetUnits: 2,
   });
   groundMat.onBeforeCompile = (s) => {
+    aplicarBruma(s);
     s.vertexShader = 'varying vec2 vGround;\n' + s.vertexShader;
     s.vertexShader = s.vertexShader.replace(
       '#include <begin_vertex>',
@@ -224,6 +243,19 @@ async function iniciar() {
         float horizonte = 1.-smoothstep(.44,.50,max(abs(uvLejos.x),abs(uvLejos.y)));
         float agua = mix(texture2D(lejos, uvLejos+.5).r,texture2D(cerca, uv+.5).r,detalle)*horizonte;
         diffuseColor.rgb = mix(diffuseColor.rgb,colorAgua,agua);`;
+      if (reflejo) {
+        s.uniforms.direccionSol = {value: sun.position.clone().normalize()};
+        s.uniforms.anguloAgua = vistaOblicua;
+        s.vertexShader = 'varying vec3 haciaCamara;\n' + s.vertexShader.replace(
+          '#include <project_vertex>', '#include <project_vertex>\nhaciaCamara = cameraPosition - (modelMatrix * vec4(transformed,1.)).xyz;');
+        s.fragmentShader = 'varying vec3 haciaCamara; uniform vec3 direccionSol; uniform float anguloAgua;\n' + s.fragmentShader;
+        s.fragmentShader = s.fragmentShader.replace('#include <opaque_fragment>', `
+          vec3 vistaAgua = normalize(haciaCamara);
+          float fresnel = pow(1. - clamp(vistaAgua.y, 0., 1.), 2.);
+          float destello = pow(max(dot(reflect(-direccionSol, vec3(0.,1.,0.)), vistaAgua), 0.), 12.);
+          outgoingLight += agua * anguloAgua * fresnel * (vec3(.12,.17,.20) + vec3(.27,.23,.17)*destello);
+          #include <opaque_fragment>`);
+      }
     }
     s.fragmentShader = s.fragmentShader.replace(
       '#include <color_fragment>',
@@ -234,8 +266,9 @@ async function iniciar() {
     );
     if (relieve) {
       // Modelado tonal de las laderas con luz del noroeste, sin exagerar las cotas.
+      const direccionLadera = rasante ? 'normalize(vec2(-.86,-.36))' : 'vec2(-.78,.62)';
       s.vertexShader = 'varying float luzLadera;\n' + s.vertexShader.replace(
-        'vGround=position.xy;', 'vGround=position.xy; luzLadera=clamp(1.+2.6*dot(normal.xy,vec2(-.78,.62)),.46,1.58);',
+        'vGround=position.xy;', `vGround=position.xy; luzLadera=clamp(1.+2.6*dot(normal.xy,${direccionLadera}),.46,1.58);`,
       );
       s.fragmentShader = 'varying float luzLadera;\n' + s.fragmentShader.replace(
         '#include <roughnessmap_fragment>', 'diffuseColor.rgb*=mix(luzLadera,1.,agua);\n#include <roughnessmap_fragment>',
@@ -435,6 +468,8 @@ async function iniciar() {
     camera.position.set(east + dx, altura, -north + dz);
     // Conservar el rumbo también a 90°, donde lookAt pierde la referencia horizontal.
     camera.rotation.set(-inclinacion, yaw, 0, 'YXZ');
+    distanciaEnfoque.value = Math.hypot(dx, dz, altura - objetivo);
+    vistaOblicua.value = 1 - smooth(clamp((inclinacion - radians(35)) / radians(50), 0, 1));
     const offsetY = 0.035 * (1 - k);
     camera.setViewOffset(w, h, 0, h * offsetY, w, h);
     camera.updateProjectionMatrix();
@@ -508,9 +543,9 @@ async function iniciar() {
       aumento: base.aumento * (1 + (dz * 0.18 * avance) / (1 - dz * 0.09)),
     };
   }
-  function film(t, inicio = cfg.camara.inicio) {
+  function film(t, inicio = cfg.camara.inicio, anioFijo = null) {
     situar(posePelicula(t, inicio));
-    showYear(cfg.inicio + Math.floor((cfg.fin - cfg.inicio) * Math.min(t, 1) + 0.0000001));
+    showYear(anioFijo ?? (cfg.inicio + Math.floor((cfg.fin - cfg.inicio) * Math.min(t, 1) + 0.0000001)));
     render();
   }
   // 0–1 reproduce los años; 1–2 aleja la cámara manteniendo el último inventario.

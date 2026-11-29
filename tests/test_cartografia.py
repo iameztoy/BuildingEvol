@@ -31,7 +31,7 @@ from visualizaciones.edificios3d.alturas import Volumenes
 from visualizaciones.edificios3d.camara import Camara, Posicion
 from visualizaciones.edificios3d.escena import crear
 from visualizaciones.edificios3d.lamina import capturar, chrome_local
-from visualizaciones.edificios3d.visor import guardar_visor
+from visualizaciones.edificios3d.visor import Atmosfera, guardar_visor
 
 
 class Cartografia(unittest.TestCase):
@@ -109,7 +109,7 @@ class Cartografia(unittest.TestCase):
                 validar_base(malo)
 
     @unittest.skipUnless(chrome_local(), "Requiere Chrome o Chromium")
-    def test_el_norte_de_la_mascara_queda_al_norte_del_suelo_3d(self):
+    def test_mascara_y_reflejo_del_agua_en_la_vista_3d(self):
         inv = Inventario(
             np.array(["casa"]),
             np.array([2000]),
@@ -129,32 +129,27 @@ class Cartografia(unittest.TestCase):
         datos = Descarga(
             Municipio("12345", "Prueba", "", ""), "", "2025", Path("."), "", "", DGC
         )
-        camara = Camara(trayectoria="fija", inicio=Posicion(0, 0, 0, 85, 1))
         with TemporaryDirectory() as tmp:
             carpeta = Path(tmp)
-            guardar_visor(
-                carpeta,
-                escena,
-                vista,
-                "Prueba",
-                datos,
-                1999,
-                2000,
-                "es",
-                str,
-                "",
-                camara,
-            )
-            html = carpeta / "escena.html"
-            html.write_text(
-                html.read_text().replace(
-                    "</head>",
-                    "<style>main{visibility:hidden}#mapa{visibility:visible}</style></head>",
-                )
-            )
-            with capturar(html, str, (640, 480)) as cuadro:
-                inicio = np.asarray(cuadro(0), dtype=float)
+            def ver(elevacion, atmosfera=Atmosfera()):
+                camara = Camara(trayectoria="fija", inicio=Posicion(0, 0, 0, elevacion, 1))
+                guardar_visor(carpeta, escena, vista, "Prueba", datos, 1999, 2000, "es", str, "", camara,
+                              atmosfera=atmosfera)
+                html = carpeta / "escena.html"
+                html.write_text(html.read_text().replace("</head>",
+                    "<style>main{visibility:hidden}#mapa{visibility:visible}</style></head>"))
+                with capturar(html, str, (640, 480)) as cuadro:
+                    return np.asarray(cuadro(0), dtype=float)
+
+            inicio = ver(85)
             agua = inicio[100:130, 290:350].mean(axis=(0, 1))
             tierra = inicio[330:360, 290:350].mean(axis=(0, 1))
             self.assertGreater(agua[2] - agua[0], 15)
             self.assertGreater(tierra.mean() - agua.mean(), 25)
+            # La bruma y el reflejo desaparecen al mirar desde arriba.
+            np.testing.assert_array_equal(inicio, ver(85, Atmosfera(bruma=True, reflejo=True)))
+            antes = ver(32)
+            despues = ver(32, Atmosfera(reflejo=True))
+            cambio = despues - antes
+            self.assertGreater(cambio[100:130, 290:350].mean(), 4)
+            self.assertLess(np.abs(cambio[330:360, 290:350]).mean(), .5)

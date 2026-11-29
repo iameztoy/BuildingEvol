@@ -80,7 +80,7 @@ function crearEditorCamara() {
       body: JSON.stringify({
         ciudad: id('ciudad').value.trim(), zona: selectorZona.valor(), idioma,
         desde: anio('desde'), hasta: anio('hasta'), orientacion: id('orientacion').value,
-        paleta: paletaActual, mapaBase: baseActual(), terreno: id('terreno').checked,
+        paleta: paletaActual, mapaBase: baseActual(), terreno: id('terreno').checked, atmosfera: atmosferaActual(),
         ...(id('terreno').checked ? {tonoTerreno: id('tono-terreno').value} : {}),
         acumulativo: id('acumulativo').checked, camara: valor(), ...extra,
       }),

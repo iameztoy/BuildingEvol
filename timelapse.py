@@ -15,7 +15,7 @@ from atlas.exportacion import FPS, FPS_MIN, FPS_MAX, progreso_terminal
 from visualizaciones.edificios.cartografia import BASE_INICIAL, BASES
 from visualizaciones.edificios.generar import Opciones, generar
 from visualizaciones.edificios.superpuesto import DISENOS, DISENO_INICIAL
-from visualizaciones.edificios3d.visor import TONO_INICIAL, TONOS_TERRENO
+from visualizaciones.edificios3d.visor import Atmosfera, TONO_INICIAL, TONOS_TERRENO
 
 
 def main() -> int:
@@ -29,6 +29,9 @@ def main() -> int:
     p.add_argument("--fps", type=int, default=FPS, help=f"fotogramas por segundo ({FPS_MIN}–{FPS_MAX}, por defecto {FPS})")
     p.add_argument("--3d", dest="tres_d", action="store_true", help="genera el vídeo en perspectiva y el visor 3D")
     p.add_argument("--terreno", "--terrain", action="store_true", help="incorpora relieve mundial a la escena 3D")
+    p.add_argument("--luz-rasante", "--low-sun", action="store_true", help="ilumina la escena 3D con luz lateral de tarde")
+    p.add_argument("--bruma", "--haze", action="store_true", help="aplica bruma suave en los planos 3D lejanos")
+    p.add_argument("--reflejo-agua", "--water-glint", action="store_true", help="añade un reflejo a las superficies de agua en 3D")
     p.add_argument("--tono-terreno", "--terrain-tone", choices=TONOS_TERRENO,
                    help="activa el relieve 3D en grafito oscuro o mineral claro")
     p.add_argument("--cierre-cenital", "--cierre-general", "--overhead-ending", action="store_true",
@@ -57,6 +60,9 @@ def main() -> int:
     args = p.parse_args()
     logging.basicConfig(format="%(message)s", level=logging.INFO)
     try:
+        atmosfera = Atmosfera(args.luz_rasante, args.bruma, args.reflejo_agua)
+        if atmosfera != Atmosfera() and not args.tres_d:
+            p.error("La atmósfera está disponible en Edificios 3D.")
         op = Opciones(args.ciudad, args.desde, args.hasta, args.segundos,
                       tuple(args.centro) if args.centro else None, args.ancho_km, fps=args.fps, acumulativo=args.acumulativo, idioma=args.idioma, orientacion=args.orientacion, paleta=args.paleta, mapa_base=args.mapa_base)
         if args.tres_d:
@@ -79,7 +85,8 @@ def main() -> int:
                             cierre_cenital=args.cierre_cenital or args.cierre_municipal, cierre_municipal=args.cierre_municipal,
                             encuadre_final=final)
             salida = generar_3d(op, camara, args.salida, args.cache, al_avanzar=progreso_terminal(args.idioma),
-                                con_terreno=args.terreno or args.tono_terreno is not None, tono_terreno=args.tono_terreno or TONO_INICIAL)
+                                con_terreno=args.terreno or args.tono_terreno is not None, tono_terreno=args.tono_terreno or TONO_INICIAL,
+                                atmosfera=atmosfera)
         else:
             if args.encuadre_final or args.zoom_final is not None:
                 p.error("--encuadre-final / --zoom-final requiere --3d")

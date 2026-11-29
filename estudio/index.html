@@ -54,6 +54,14 @@
         <div id="opcion-encuadre-final" class="zona-acciones" hidden><button type="button" id="editar-final">Elegir encuadre final</button>
           <button type="button" id="quitar-final" hidden>Restablecer cierre automático</button></div>
       </fieldset>
+      <details id="atmosfera" class="ajustes" hidden><summary>Atmósfera e iluminación</summary>
+        <label><input type="checkbox" id="rasante"><span>Luz rasante de tarde</span></label>
+        <label><input type="checkbox" id="bruma"><span>Bruma suave a distancia</span></label>
+        <label><input type="checkbox" id="reflejo"><span>Reflejo tenue en el agua</span></label>
+        <small id="ayuda-reflejo" hidden>El reflejo requiere un mapa base con agua.</small>
+        <a href="/atmosferas/comparativa.mp4" target="_blank" rel="noopener">Comparar la iluminación en Bilbao</a>
+        <a href="/atmosferas/reflejo.mp4" target="_blank" rel="noopener">Ver el reflejo en la ría</a>
+      </details>
       <div class="frecuencia"><label for="fps">Fotogramas por segundo (fps)</label>
         <input type="number" id="fps" step="1" required list="frecuencias">
         <datalist id="frecuencias"><option value="12"></option><option value="24"></option><option value="25"></option><option value="30"></option><option value="50"></option><option value="60"></option><option value="120"></option></datalist>

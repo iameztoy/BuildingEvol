@@ -19,15 +19,28 @@ let viendoEjemplo = true;
 let urbanas, termicas, paletaActual, epocas, mapasBase, creditoBase;
 const grupoPaleta = () => activa.id === 'clima' ? termicas : urbanas;
 const baseActual = () => el('mapa-base-estilo').value;
+const efectos = {rasante:'Luz rasante de tarde', bruma:'Bruma suave a distancia', reflejo:'Reflejo tenue en el agua'};
+function atmosferaActual() {
+  return {rasante:el('rasante').checked, bruma:el('bruma').checked,
+    reflejo:baseActual() !== 'clasico' && el('reflejo').checked};
+}
+function actualizarReflejo() {
+  const sinAgua = baseActual() === 'clasico';
+  el('reflejo').disabled = ocupado || sinAgua;
+  el('ayuda-reflejo').hidden = !sinAgua;
+  if (sinAgua) el('reflejo').checked = false;
+}
 const nombreDiseno = diseno => t(diseno === 'superpuesto' ? 'Superpuestos al mapa' : 'Lámina clásica');
 
 function opcionesBase() {
   const seleccion = localStorage.getItem('atlas-mapa-base');
   el('mapa-base-estilo').replaceChildren(...Object.entries(mapasBase).map(([id, nombre]) => new Option(t(nombre), id)));
   if (Object.hasOwn(mapasBase, seleccion)) el('mapa-base-estilo').value = seleccion;
+  actualizarReflejo();
 }
 el('mapa-base-estilo').addEventListener('change', () => {
   localStorage.setItem('atlas-mapa-base', baseActual());
+  actualizarReflejo();
   mostrarMetodo();
   mostrarMuestraPaleta();
 });
@@ -146,6 +159,9 @@ function mostrar(edicion, ejemplo) {
   else if (edicion.anchoCenitalKm) el('periodo').textContent += ' · ' + t('Plano cenital final') + ' · ' + edicion.anchoCenitalKm.toLocaleString(locale(), {maximumFractionDigits:2}) + ' km';
   else if (edicion.anchoKm) el('periodo').textContent += ' · ' + t('Zona de') + ' ' + edicion.anchoKm.toLocaleString(locale(), {maximumFractionDigits:2}) + ' km';
   if (edicion.acumulativo) el('periodo').textContent += ' · ' + t('Con curva acumulada');
+  for (const [id, etiqueta] of Object.entries(efectos)) {
+    if (edicion.atmosfera?.[id]) el('periodo').textContent += ' · ' + t(etiqueta);
+  }
   if (edicion.cierreCenital) el('periodo').textContent += ' · ' + t(activa.id === 'edificios' ? 'Cierre con vista general' : 'Cierre cenital');
   if (activa.id !== 'clima') el('periodo').textContent += ' · ' + t(mapasBase[edicion.mapaBase || 'clasico']);
   if (edicion.terreno) el('periodo').textContent += ' · ' + t('Relieve del terreno') +
@@ -217,6 +233,7 @@ function seleccionar(id, estilo, conservarPeriodo = false) {
   el('diseno-form').hidden = id !== 'edificios';
   selectorZona.activar(id === 'edificios' || id === 'edificios3d');
   el('camara-form').hidden = id === 'clima';
+  el('atmosfera').hidden = id !== 'edificios3d';
   el('opcion-acumulado').hidden = id === 'clima';
   editorCamara.actualizar();
   el('estilo-form').hidden = !activa.estilos.length;
@@ -237,6 +254,7 @@ function bloquear(valor) {
   el('reeditar-color').disabled = valor;
   document.querySelectorAll('form input, form select, #zona-form button, #camara-form button, [name="visualizacion"]').forEach(e => e.disabled = valor);
   el('form').setAttribute('aria-busy', String(valor));
+  actualizarReflejo();
   el('estado').dataset.activo = String(valor);
 }
 
@@ -303,6 +321,7 @@ async function producir(pendiente) {
         if (activa.id !== 'clima') solicitud.camara = editorCamara.valor();
         if (activa.id === 'edificios3d') {
           solicitud.terreno = el('terreno').checked;
+          solicitud.atmosfera = atmosferaActual();
           if (solicitud.terreno) solicitud.tonoTerreno = el('tono-terreno').value;
         }
         pendiente = {app:activa.id, ciudad, estilo, idioma, solicitud, clave:crypto.randomUUID().replaceAll('-', '')};
@@ -355,6 +374,7 @@ el('reeditar-color').addEventListener('click', () => {
   const anterior = ediciones.get(claveEdicion(activa));
   const solicitud = {visualizacion:activa.id, ciudad:anterior.nombre, idioma, paleta:paletaActual, mapaBase:baseActual(), reeditar:anterior.carpeta};
   if (anterior.terreno && el('terreno').checked) solicitud.tonoTerreno = el('tono-terreno').value;
+  solicitud.atmosfera = atmosferaActual();
   producir({app:activa.id, ciudad:anterior.nombre, idioma, solicitud, clave:crypto.randomUUID().replaceAll('-', '')});
 });
 
@@ -372,6 +392,7 @@ async function restaurar(app, estilo, lengua) {
         const meta = await r.json();
         edicion.revisionColor = meta.revision_color;
         edicion.terreno = !!meta.terreno;
+        edicion.atmosfera = meta.atmosfera;
         edicion.tonoTerreno = meta.terreno?.tono;
         edicion.cierrePantallaCompleta = meta.composicion_cierre === 'fotograma_completo';
         edicion.cierreCenital = !!meta.camara?.cierre_cenital;

@@ -22,7 +22,7 @@ from visualizaciones.edificios3d.camara import Camara, Posicion, leer_camara
 from visualizaciones.edificios3d.escena import crear
 from visualizaciones.edificios3d.generar import REVISION_COLOR
 from visualizaciones.edificios3d.lamina import chrome_local
-from visualizaciones.edificios3d.visor import WEB, guardar_visor
+from visualizaciones.edificios3d.visor import Atmosfera, WEB, guardar_visor
 
 
 class Edificios3D(unittest.TestCase):
@@ -137,6 +137,15 @@ class Edificios3D(unittest.TestCase):
         for zoom, barrido in [("bad", "fijo"), ("fijo", []), (None, "este-oeste")]:
             with self.assertRaises(ValueError):
                 Camara(zoom, barrido)
+
+    def test_seleccion_de_atmosfera(self):
+        self.assertEqual(Atmosfera.leer({}), Atmosfera())
+        self.assertEqual(Atmosfera.leer({"rasante": True}), Atmosfera(rasante=True))
+        for invalido in (None, [], {"bruma": 1}, {"reflejo": "false"}, {"sol": True}):
+            with self.subTest(atmosfera=invalido), self.assertRaises(ValueError):
+                Atmosfera.leer(invalido)
+        with self.assertRaisesRegex(ValueError, "mapa base con agua"):
+            Atmosfera(reflejo=True).validar_mapa("clasico")
 
     def test_camara_del_formulario_y_ediciones_previas(self):
         self.assertEqual(

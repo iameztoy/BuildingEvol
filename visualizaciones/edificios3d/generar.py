@@ -34,7 +34,7 @@ from .alturas import METODOS, METROS_PLANTA, leer_volumenes
 from .camara import Camara, leer_camara
 from .escena import Escena, crear
 from .lamina import capturar
-from .visor import TONO_INICIAL, guardar_visor, validar_tono
+from .visor import Atmosfera, TONO_INICIAL, guardar_visor, validar_tono
 
 # La ficha conserva esta clave para reconocer también las ediciones anteriores.
 REVISION_COLOR = 4
@@ -88,7 +88,7 @@ class Preparacion:
     navegacion: tuple | None
     radio_fondo: float
 
-    def visor(self, carpeta, op, camara):
+    def visor(self, carpeta, op, camara, atmosfera: Atmosfera = Atmosfera()):
         ancho, alto = dimensiones(op.orientacion)
         guardar_visor(
             carpeta,
@@ -110,6 +110,7 @@ class Preparacion:
             base_cierre=self.base_cierre,
             aspecto_salida=ancho / alto,
             navegacion=self.navegacion, radio_fondo=self.radio_fondo,
+            atmosfera=atmosfera,
         )
 
 
@@ -228,7 +229,9 @@ def generar(
     progreso=logging.info,
     preparado=None,
     *, al_avanzar: ObservadorVideo | None = None, con_terreno: bool = False, tono_terreno: str = TONO_INICIAL,
+    atmosfera: Atmosfera = Atmosfera(),
 ) -> Path:
+    atmosfera.validar_mapa(op.mapa_base)
     prep = preparar(op, cache, progreso, preparado, camara=camara, con_terreno=con_terreno, tono_terreno=tono_terreno)
     datos, vista, nombre, inicio, fin = (
         prep.datos,
@@ -245,7 +248,7 @@ def generar(
     pasos_cierre = camara.segundos_cierre * op.fps
 
     def escribir(carpeta):
-        prep.visor(carpeta, op, camara)
+        prep.visor(carpeta, op, camara, atmosfera)
         progreso(tr("Renderizando el recorrido de cámara y el vídeo…"))
         with capturar(
             carpeta / "escena.html", tr, dimensiones(op.orientacion)
@@ -309,6 +312,7 @@ def generar(
             "pixeles": dimensiones(op.orientacion),
             "orientacion": op.orientacion,
             "camara": asdict(camara),
+            "atmosfera": asdict(atmosfera),
             "proyeccion_camara": "perspectiva",
             "crs": f"EPSG:{vista.inventario.epsg}",
             "bbox_m": vista.limites,
@@ -383,7 +387,7 @@ def generar(
 
 
 def reeditar(carpeta: Path, cache: Path, progreso=logging.info, *, paleta: str | None = None, mapa_base: str | None = None,
-             tono_terreno: str | None = None,
+             tono_terreno: str | None = None, atmosfera: Atmosfera | None = None,
              al_avanzar: ObservadorVideo | None = None) -> Path:
     """Genera una copia con el estilo actual y los parámetros guardados del vídeo."""
     meta = json.loads((carpeta / "datos.json").read_text(encoding="utf-8"))
@@ -397,6 +401,7 @@ def reeditar(carpeta: Path, cache: Path, progreso=logging.info, *, paleta: str |
         cache=cache,
         directorio_base=carpeta.parent,
         progreso=progreso, al_avanzar=al_avanzar, con_terreno=bool(meta.get("terreno")),
+        atmosfera=atmosfera if atmosfera is not None else Atmosfera.leer(meta.get("atmosfera", {})),
         tono_terreno=tono_terreno or (meta.get("terreno") or {}).get("tono") or
                      ("mineral" if meta.get("mapa_base") == "mineral" else TONO_INICIAL),
     )
