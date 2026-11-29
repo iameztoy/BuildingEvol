@@ -68,7 +68,7 @@ def guardar_visor(
     acumulativo=False,
     paleta: Paleta = ATLAS,
     *, terreno: Terreno | None = None, seleccion=None, tono_terreno: str = TONO_INICIAL,
-    base_cierre=None, aspecto_salida=None, navegacion=None, radio_fondo=0, atmosfera: Atmosfera = Atmosfera(), censo=None,
+    base_cierre=None, aspecto_salida=None, navegacion=None, radio_fondo=0, atmosfera: Atmosfera = Atmosfera(), censo=None, editor=False,
 ):
     # Las coordenadas ya están en metros locales; el formato es little-endian.
     paquete = np.asarray(escena.vertices, dtype="<f4")
@@ -165,11 +165,11 @@ def guardar_visor(
         datos.fuente.credito,
         datos.edicion,
         tr,
-        tr(metodo),
+        tr(metodo), editor=editor,
     )
 
 
-def empaquetar(carpeta, config, malla, nombre, credito, edicion, tr, metodo):
+def empaquetar(carpeta, config, malla, nombre, credito, edicion, tr, metodo, *, editor=False):
     titulo, _, alias = nombre.partition("/")
     interfaz = ("Vista de los datos", "Panel flotante", "Panel separado", "Solo mapa", "Pantalla completa",
                 "Salir de pantalla completa", "El navegador no ha permitido cambiar a pantalla completa.")
@@ -211,5 +211,7 @@ def empaquetar(carpeta, config, malla, nombre, credito, edicion, tr, metodo):
     ]:
         tokens[key] = base64.b64encode((FONT_DIR / archivo).read_bytes()).decode()
     plantilla = Path(__file__).with_name("visor.html").read_text()
+    if editor:
+        plantilla = plantilla.replace("<body>", "<body data-editor>", 1)
     contenido = re.sub(r"@([A-Z]+)@", lambda m: tokens[m[1]], plantilla)
     (carpeta / "escena.html").write_text(contenido, encoding="utf-8")

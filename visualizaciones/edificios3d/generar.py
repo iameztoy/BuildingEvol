@@ -90,7 +90,7 @@ class Preparacion:
     navegacion: tuple | None
     radio_fondo: float
 
-    def visor(self, carpeta, op, camara, atmosfera: Atmosfera = Atmosfera()):
+    def visor(self, carpeta, op, camara, atmosfera: Atmosfera = Atmosfera(), *, editor=False):
         ancho, alto = dimensiones(op.orientacion)
         guardar_visor(
             carpeta,
@@ -113,19 +113,23 @@ class Preparacion:
             aspecto_salida=ancho / alto,
             navegacion=self.navegacion, radio_fondo=self.radio_fondo,
             atmosfera=atmosfera,
-            censo=self.censo,
+            censo=self.censo, editor=editor,
         )
 
 
 def preparar(op, cache, progreso=logging.info, preparado=None, *, camara: Camara = Camara(), con_terreno: bool = False,
-             tono_terreno: str = TONO_INICIAL, editar_final: bool = False):
+             tono_terreno: str = TONO_INICIAL, editar_final: bool = False, avance=None):
     validar(op)
     validar_tono(tono_terreno)
     tr = traductor(op.idioma)
     progreso(tr("Localizando el municipio y obteniendo su inventario de edificios…"))
-    datos, inv = preparado if preparado else (adquirir(op.ciudad, cache), None)
+    datos, inv = preparado if preparado else (adquirir(op.ciudad, cache, avance), None)
+    if avance:
+        avance("inventario")
     if inv is None:
-        inv = cargar(datos)
+        inv = cargar(datos, avance)
+    if avance:
+        avance("encuadre")
     seleccion = encuadrar(inv, op.centro, op.ancho_km,
                           permitir_vacia=camara.cierre_cenital and op.ancho_km is not None)
     vista = seleccion
@@ -166,10 +170,14 @@ def preparar(op, cache, progreso=logging.info, preparado=None, *, camara: Camara
     censo_periodo = ciudad if editar_final and ciudad is not None else censo
     inicio, fin = periodo(censo_periodo, op, datos.edicion)
     if op.mapa_base != "clasico":
+        if avance:
+            avance("agua")
         progreso(tr("Cargando la hidrografía del encuadre…"))
     vista.fondo = cargar_fondo(seleccion, op.mapa_base, cache, perspectiva=True, radio_minimo=radio)
     terreno = None
     if con_terreno:
+        if avance:
+            avance("terreno")
         progreso(tr("Preparando el relieve del terreno…"))
         terreno = cargar_terreno(seleccion.limites, inv.epsg, cache, ancho_minimo=2*radio)
         nivelar_mar(terreno, cache)
@@ -196,14 +204,18 @@ def preparar(op, cache, progreso=logging.info, preparado=None, *, camara: Camara
     }
     if not huellas and censo.detalle:
         raise ValueError("No hay edificios fechados antes del final solicitado.")
-    volumenes = leer_volumenes(datos, huellas, inv.epsg) if huellas else Volumenes()
+    if avance:
+        avance("alturas")
+    volumenes = leer_volumenes(datos, huellas, inv.epsg, avance) if huellas else Volumenes()
     con_altura = len(ids.intersection(volumenes.alturas))
     nombre = (
         datos.municipio.nombre.title()
         if datos.fuente == DGC
         else datos.municipio.nombre
     )
-    escena = crear(entorno, volumenes, fin, terreno)
+    if avance:
+        avance("malla")
+    escena = crear(entorno, volumenes, fin, terreno, avance)
     escena = replace(escena, ancho=seleccion.limites[2] - seleccion.limites[0])
     partes = sum(len(volumenes.partes.get(i, ())) for i in ids)
     return Preparacion(

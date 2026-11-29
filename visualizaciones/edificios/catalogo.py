@@ -102,13 +102,21 @@ def capa_gml(nombre: str, fuente: Fuente) -> bool:
     return nombre.lower().endswith(".building.gml")
 
 
-def escribir_descarga(respuesta: requests.Response, ruta: Path) -> None:
+def escribir_descarga(respuesta: requests.Response, ruta: Path, avance=None) -> None:
+    longitud = respuesta.headers.get("Content-Length", "")
+    total = int(longitud) if isinstance(longitud, str) and longitud.isdecimal() and not respuesta.headers.get("Content-Encoding") else None
+    recibidos = 0
+    if avance:
+        avance("descarga", recibidos, total)
     with ruta.open("wb") as salida:
         for bloque in respuesta.iter_content(1024 * 1024):
             salida.write(bloque)
+            if avance:
+                recibidos += len(bloque)
+                avance("descarga", recibidos, total)
 
 
-def guardar_zip(cliente: requests.Session, url: str, destino: Path, fuente: Fuente) -> None:
+def guardar_zip(cliente: requests.Session, url: str, destino: Path, fuente: Fuente, avance=None) -> None:
     destino.parent.mkdir(parents=True, exist_ok=True)
     if destino.is_file() and zipfile.is_zipfile(destino):
         return
@@ -118,7 +126,7 @@ def guardar_zip(cliente: requests.Session, url: str, destino: Path, fuente: Fuen
     try:
         with cliente.get(url, stream=True, timeout=(15, 120)) as respuesta:
             respuesta.raise_for_status()
-            escribir_descarga(respuesta, ruta)
+            escribir_descarga(respuesta, ruta, avance)
         with zipfile.ZipFile(ruta) as z:
             if not any(capa_gml(n, fuente) for n in z.namelist()):
                 raise ValueError("El ZIP descargado no contiene la capa Building.")
@@ -127,15 +135,21 @@ def guardar_zip(cliente: requests.Session, url: str, destino: Path, fuente: Fuen
         ruta.unlink(missing_ok=True)
 
 
-def descargar_b5m(cliente: requests.Session, carpeta: Path) -> tuple[Path, str]:
-    """Revalida el archivo provincial y toma la edición de la propia capa B5M."""
-    carpeta.mkdir(parents=True, exist_ok=True)
+def cache_b5m(carpeta: Path):
     formato = "%Y%m%dT%H%M%S"
     anterior = max(carpeta.glob("edificios-????????T??????.gpkg"), default=None)
     cabeceras = {}
     if anterior:
         fecha = datetime.strptime(anterior.stem.removeprefix("edificios-"), formato).replace(tzinfo=timezone.utc)
         cabeceras["If-Modified-Since"] = format_datetime(fecha, usegmt=True)
+    return anterior, cabeceras
+
+
+def descargar_b5m(cliente: requests.Session, carpeta: Path, avance=None) -> tuple[Path, str]:
+    """Revalida el archivo provincial y toma la edición de la propia capa B5M."""
+    carpeta.mkdir(parents=True, exist_ok=True)
+    formato = "%Y%m%dT%H%M%S"
+    anterior, cabeceras = cache_b5m(carpeta)
     with cliente.get(b5m.URL, headers=cabeceras, stream=True, timeout=(15, 120)) as r:
         if r.status_code == 304 and anterior:
             return anterior, b5m.edicion(anterior)
@@ -143,7 +157,7 @@ def descargar_b5m(cliente: requests.Session, carpeta: Path) -> tuple[Path, str]:
         with tempfile.NamedTemporaryFile(dir=carpeta, delete=False) as temporal:
             ruta = Path(temporal.name)
         try:
-            escribir_descarga(r, ruta)
+            escribir_descarga(r, ruta, avance)
             edicion = b5m.edicion(ruta)
             if r.headers.get("Last-Modified"):
                 version = parsedate_to_datetime(r.headers["Last-Modified"]).astimezone(timezone.utc).strftime(formato)
@@ -204,25 +218,59 @@ def seleccionar(consulta: str, cliente: requests.Session) -> Municipio:
             raise error_dgc
 
 
-def adquirir(consulta: str, cache: Path) -> Descarga:
+def archivo_zip(cliente: requests.Session, lugar: Municipio, cache: Path):
+    fuente = BIZKAIA if lugar.feed == BIZKAIA.catalogo else DGC
+    feed = leer_feed(cliente, lugar.feed)
+    entrada = next((e for e in feed.findall("{*}entry")
+                    if re.match(rf"\s*{lugar.codigo}\s*-", e.findtext("{*}title", ""))), None)
+    if entrada is None:
+        raise ValueError(f"{fuente.nombre} no publica una descarga para {lugar.nombre} ({lugar.codigo}).")
+    url = enlace(entrada, lugar.feed)
+    edicion = entrada.findtext("{*}updated", "").strip()
+    fecha = datetime.fromisoformat(edicion.replace("Z", "+00:00")).date()
+    carpeta = cache / "bizkaia" if fuente == BIZKAIA else cache
+    destino = carpeta / f"{lugar.codigo}-{fecha.isoformat()}.zip"
+    return fuente, url, edicion, destino
+
+
+def prever_archivo(consulta: str, cache: Path, datos: Descarga | None = None) -> dict:
+    """Consulta catálogos y cabeceras sin descargar el cuerpo del inventario."""
+    if datos:
+        return dict(archivoBytes=datos.archivo.stat().st_size, descargaBytes=0, provincial=datos.fuente == GIPUZKOA, partes=datos.fuente == DGC)
+    with sesion() as cliente:
+        lugar = seleccionar(consulta, cliente)
+        provincial = lugar.feed == GIPUZKOA.catalogo
+        cabeceras = {}
+        if provincial:
+            fuente = GIPUZKOA
+            url = b5m.URL
+            ruta, cabeceras = cache_b5m(cache / "gipuzkoa")
+        else:
+            fuente, url, _, ruta = archivo_zip(cliente, lugar, cache)
+            if ruta.is_file() and zipfile.is_zipfile(ruta):
+                return dict(archivoBytes=ruta.stat().st_size, descargaBytes=0, provincial=False, partes=fuente == DGC)
+        try:
+            with cliente.head(url, headers={"Accept-Encoding": "identity", **cabeceras},
+                              allow_redirects=True, timeout=(4, 6)) as r:
+                if r.status_code == 304 and ruta and ruta.is_file():
+                    return dict(archivoBytes=ruta.stat().st_size, descargaBytes=0, provincial=provincial, partes=False)
+                r.raise_for_status()
+                longitud = r.headers.get("Content-Length", "")
+                tam = int(longitud) if longitud.isdecimal() and int(longitud) > 0 else None
+        except requests.RequestException:
+            tam = None
+        return dict(archivoBytes=tam, descargaBytes=tam, provincial=provincial, partes=fuente == DGC)
+
+
+def adquirir(consulta: str, cache: Path, avance=None) -> Descarga:
     with sesion() as cliente:
         lugar = seleccionar(consulta, cliente)
         if lugar.feed == GIPUZKOA.catalogo:
             fuente, url = GIPUZKOA, b5m.URL
-            destino, edicion = descargar_b5m(cliente, cache / "gipuzkoa")
+            destino, edicion = descargar_b5m(cliente, cache / "gipuzkoa", avance)
         else:
-            fuente = BIZKAIA if lugar.feed == BIZKAIA.catalogo else DGC
-            feed = leer_feed(cliente, lugar.feed)
-            entrada = next((e for e in feed.findall("{*}entry")
-                            if re.match(rf"\s*{lugar.codigo}\s*-", e.findtext("{*}title", ""))), None)
-            if entrada is None:
-                raise ValueError(f"{fuente.nombre} no publica una descarga para {lugar.nombre} ({lugar.codigo}).")
-            url = enlace(entrada, lugar.feed)
-            edicion = entrada.findtext("{*}updated", "").strip()
-            fecha = datetime.fromisoformat(edicion.replace("Z", "+00:00")).date()
-            carpeta = cache / "bizkaia" if fuente == BIZKAIA else cache
-            destino = carpeta / f"{lugar.codigo}-{fecha.isoformat()}.zip"
-            guardar_zip(cliente, url, destino, fuente)
+            fuente, url, edicion, destino = archivo_zip(cliente, lugar, cache)
+            guardar_zip(cliente, url, destino, fuente, avance)
     with destino.open("rb") as f:
         huella = hashlib.file_digest(f, "sha256").hexdigest()
     descargado = datetime.fromtimestamp(destino.stat().st_mtime, timezone.utc).isoformat()

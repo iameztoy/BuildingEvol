@@ -73,7 +73,7 @@ def validar_superficie(geom: Geometry) -> tuple[Geometry, bool]:
     return geom, reparada
 
 
-def leer_gml(db: sqlite3.Connection, datos: Descarga, cuenta: Counter) -> int:
+def leer_gml(db: sqlite3.Connection, datos: Descarga, cuenta: Counter, avance=None) -> int:
     sistemas: set[str] = set()
     ids: set[str] = set()
     bizkaia = datos.fuente == BIZKAIA
@@ -85,6 +85,10 @@ def leer_gml(db: sqlite3.Connection, datos: Descarga, cuenta: Counter) -> int:
         if len(capas) != 1:
             raise ValueError("Se esperaba una única capa Building.")
         with z.open(capas[0]) as gml:
+            total = z.getinfo(capas[0]).file_size
+            umbral = 262144
+            if avance:
+                avance("indice", 0, total)
             eventos = ET.iterparse(gml, events=("start", "end"))
             _, raiz = next(eventos)
             for evento, nodo in eventos:
@@ -94,6 +98,10 @@ def leer_gml(db: sqlite3.Connection, datos: Descarga, cuenta: Counter) -> int:
                 if b is None:
                     raise ValueError("Miembro inesperado en la capa Building.")
                 cuenta["registros"] += 1
+                if avance and gml.tell() >= umbral:
+                    leidos = gml.tell()
+                    avance("indice", leidos, total)
+                    umbral = leidos + 262144
                 ident = b.get(f"{GML}id", "")
                 if not ident:
                     raise ValueError("Edificio sin identificador GML.")
@@ -119,6 +127,8 @@ def leer_gml(db: sqlite3.Connection, datos: Descarga, cuenta: Counter) -> int:
                     else:
                         guardar_edificio(db, datos, cuenta, ident, fecha, geom, reparada)
                 raiz.clear()
+            if avance:
+                avance("indice", total, total)
     crs = {CRS.from_user_input(s).to_epsg() for s in sistemas}
     if len(crs) != 1 or None in crs:
         raise ValueError(f"CRS mixto o desconocido en el GML: {sistemas}")
@@ -168,15 +178,14 @@ def leer_b5m(db: sqlite3.Connection, datos: Descarga, cuenta: Counter) -> int:
     return 25830
 
 
-def construir_cache(db: sqlite3.Connection, datos: Descarga) -> None:
+def construir_cache(db: sqlite3.Connection, datos: Descarga, avance=None) -> None:
     db.executescript("""
         CREATE TABLE edificios(id TEXT PRIMARY KEY, anio INTEGER, wkb BLOB NOT NULL);
         CREATE TABLE incidencias(id TEXT, motivo TEXT);
         CREATE TABLE metadatos(json TEXT NOT NULL);
     """)
     cuenta: Counter = Counter()
-    lector = leer_b5m if datos.fuente == GIPUZKOA else leer_gml
-    epsg = lector(db, datos, cuenta)
+    epsg = leer_b5m(db, datos, cuenta) if datos.fuente == GIPUZKOA else leer_gml(db, datos, cuenta, avance)
     db.execute("INSERT INTO metadatos VALUES (?)", (json.dumps({"epsg": epsg, "control_municipal": dict(cuenta)}),))
     db.commit()
 
@@ -190,7 +199,7 @@ class Inventario:
     control: dict
 
 
-def cargar(datos: Descarga) -> Inventario:
+def cargar(datos: Descarga, avance=None) -> Inventario:
     ruta = datos.archivo.with_name(f"{datos.municipio.codigo}-{datos.sha256[:16]}-v{CACHE_VERSION}.sqlite")
     if not ruta.exists():
         logging.info("Leyendo las geometrías y los años de construcción…")
@@ -199,12 +208,14 @@ def cargar(datos: Descarga) -> Inventario:
         try:
             db = sqlite3.connect(temporal)
             try:
-                construir_cache(db, datos)
+                construir_cache(db, datos, avance)
             finally:
                 db.close()
             temporal.replace(ruta)
         finally:
             temporal.unlink(missing_ok=True)
+    if avance:
+        avance("inventario")
     db = sqlite3.connect(ruta)
     try:
         meta = json.loads(db.execute("SELECT json FROM metadatos").fetchone()[0])

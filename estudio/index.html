@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
   <link rel="icon" href="data:,"><title>Atlas urbano · Estudio de visualizaciones</title>
-  <link rel="stylesheet" href="/estudio.css"><script defer src="/encuadre.js"></script><script defer src="/plano.js"></script><script defer src="/camara.js"></script><script defer src="/estudio.js"></script>
+  <link rel="stylesheet" href="/estudio.css"><script defer src="/encuadre.js"></script><script defer src="/plano.js"></script><script defer src="/progreso-camara.js"></script><script defer src="/camara.js"></script><script defer src="/estudio.js"></script>
 </head>
 <body>
 <header><div class="marca"><i class="manzana" aria-hidden="true"></i>Atlas urbano</div><span class="submarca">Estudio de visualizaciones</span>
@@ -132,6 +132,16 @@
 <dialog id="editor-camara" aria-labelledby="camara-titulo">
   <div class="mapa-cabecera"><h2 id="camara-titulo">Vista inicial de la cámara</h2><button type="button" id="cerrar-camara" aria-label="Cerrar">×</button></div>
   <p role="status" id="camara-estado"></p>
+  <div id="camara-prevision" hidden>
+    <dl><dt>Inventario de edificios</dt><dd id="camara-descarga"></dd>
+      <dt>Preparación local estimada</dt><dd id="camara-estimacion"></dd></dl>
+    <p id="camara-capas"></p>
+    <button type="button" id="preparar-camara">Preparar vista 3D</button>
+  </div>
+  <div id="camara-progreso" hidden>
+    <progress id="camara-barra" max="100" aria-labelledby="camara-estado"></progress>
+    <p id="camara-detalle"></p>
+  </div>
   <div id="camara-controles" hidden>
     <div id="marco-camara"><iframe id="camara-previa" title="Vista previa del encuadre 3D"></iframe></div>
     <div id="acciones-inicio"><div class="botones-camara"><button type="button" id="girar-camara" aria-pressed="true">Girar e inclinar</button>

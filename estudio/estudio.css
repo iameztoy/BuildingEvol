@@ -239,6 +239,12 @@ body:has(#selector[open]) { overflow: hidden; }
 .botones-camara button { background:#37525b; }
 .botones-camara [aria-pressed=true], #guardar-camara, #guardar-final { background:var(--acento); }
 #editor-camara p { font-size:15px; margin:10px 0; }
+#camara-prevision dl { display:grid; grid-template-columns:auto 1fr; align-items:baseline; gap:.5em 1.5em; margin:1em 0; }
+#camara-prevision dt { color:var(--tinta); font-weight:600; }
+#camara-prevision dd { margin:0; }
+#camara-progreso progress { display:block; width:100%; height:12px; accent-color:var(--acento); }
+#camara-detalle { font-variant-numeric:tabular-nums; }
+@media(max-width:520px) { #camara-prevision dl { grid-template-columns:1fr; gap:.25em; } #camara-prevision dd { margin-bottom:.5em; } }
 .zoom-final { display:flex; align-items:center; justify-content:center; gap:.5rem; }
 .zoom-final label, .zoom-final input { margin:0; width:auto; }
 .zoom-final input { flex:1; min-width:3rem; max-width:15rem; }

@@ -17,7 +17,7 @@ class Escena:
     ancho: float
 
 
-def crear(vista: Vista, volumenes: Volumenes, fin: int, terreno: Terreno | None = None) -> Escena:
+def crear(vista: Vista, volumenes: Volumenes, fin: int, terreno: Terreno | None = None, avance=None) -> Escena:
     oeste, sur, este, norte = vista.limites
     origen = np.array([(oeste + este) / 2, (sur + norte) / 2])
     vertices, anios = [], []
@@ -62,9 +62,12 @@ def crear(vista: Vista, volumenes: Volumenes, fin: int, terreno: Terreno | None 
                 paredes[:, :, 2] = [0, 0, h, 0, h, h]
                 agregar(paredes.reshape(-1, 3, 3), anio)
 
-    for ident, anio, geom in zip(vista.ids, vista.anios, vista.geometria):
+    total = int(vista.anios.searchsorted(fin, side="right"))
+    for i, (ident, anio, geom) in enumerate(zip(vista.ids, vista.anios, vista.geometria)):
         if anio > fin:
             break
+        if avance and i % 64 == 0:
+            avance("malla", i, total)
         if terreno is not None:
             base, pie = terreno.apoyo(geom, origen)
         partes = volumenes.partes.get(ident)
@@ -76,6 +79,8 @@ def crear(vista: Vista, volumenes: Volumenes, fin: int, terreno: Terreno | None 
             extruir(resto, 0, anio)
         else:
             extruir(geom, volumenes.alturas.get(ident, 0), anio)
+    if avance:
+        avance("malla", total, total)
     return Escena(
         np.concatenate(vertices) if vertices else np.empty((0, 3, 4 if terreno is not None else 3), dtype=np.float32),
         np.concatenate(anios) if anios else np.empty(0, dtype=np.int16),

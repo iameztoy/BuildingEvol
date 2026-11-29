@@ -30,7 +30,8 @@ from atlas.idiomas import INGLES, mensaje_error, traductor, validar_idioma
 from visualizaciones.clima.generar import validar_estilo
 from visualizaciones.clima.paletas import PALETAS_TERMICAS, PREDETERMINADA as TERMICA_INICIAL, obtener_paleta_termica
 from visualizaciones.edificios.cartografia import BASE_INICIAL, BASES, CREDITO, cargar_fondo, validar_base
-from visualizaciones.edificios.catalogo import adquirir
+from visualizaciones.edificios.catalogo import adquirir, prever_archivo
+from atlas.red import guardar_atomico
 from visualizaciones.edificios.generar import Opciones, generar, periodo
 from visualizaciones.edificios.superpuesto import DISENO_INICIAL, validar_diseno
 from visualizaciones.edificios.mapa import ETIQUETAS, MAP_H, W, cargar_fondo_plano, encuadrar, encuadrar_limites, limites_del_plano, validar_ambito, vista_recuento
@@ -142,8 +143,83 @@ class Estudio(BaseHTTPRequestHandler):
         self.end_headers()
         self.wfile.write(cuerpo)
 
+    def servir_previa(self, op, camara, zona, terreno, tono, atmosfera, final, ajustes, reloj):
+        """Entrega eventos pequeños mientras prepara la escena. El cliente antiguo recibe su JSON habitual."""
+        flujo = self.headers.get("Accept") == "application/x-ndjson"
+        ultima_fase, ultimo_aviso, inicio_local = None, 0, None
+        turno = False
+
+        def emitir(evento):
+            self.wfile.write((json.dumps(evento, ensure_ascii=False) + "\n").encode("utf-8"))
+            self.wfile.flush()
+
+        def avance(fase, hechos=0, total=None):
+            nonlocal ultima_fase, ultimo_aviso, inicio_local
+            ahora = monotonic()
+            if fase == "inventario" and inicio_local is None:
+                inicio_local = ahora
+            if fase != ultima_fase or ahora - ultimo_aviso >= 0.45 or (total and hechos == total):
+                emitir(dict(tipo="progreso", fase=fase, hechos=hechos, total=total))
+                ultima_fase, ultimo_aviso = fase, ahora
+
+        if flujo:
+            self.send_response(200)
+            self.send_header("Content-Type", "application/x-ndjson; charset=utf-8")
+            self.send_header("Cache-Control", "no-store")
+            self.end_headers()
+        try:
+            if flujo:
+                turno = MAPA_OCUPADO.acquire(blocking=False)
+                while not turno:
+                    avance("cola")
+                    turno = MAPA_OCUPADO.acquire(timeout=1)
+                avance("inventario" if zona else "catalogo")
+            prep = preparar_3d(op, CACHE, preparado=(zona.datos, inventario(zona.datos)) if zona else None,
+                               camara=camara, con_terreno=terreno, tono_terreno=tono or TONO_INICIAL,
+                               editar_final=final, avance=avance if flujo else None)
+            if flujo:
+                avance("empaquetado")
+            with TemporaryDirectory() as temporal:
+                carpeta = Path(temporal)
+                prep.visor(carpeta, op, camara, atmosfera or Atmosfera(), editor=flujo)
+                ruta = carpeta / "escena.html"
+                resultado = {}
+                if final:
+                    resultado["referenciaFinal"] = guardar_referencia(ReferenciaCierre(
+                        op.ciudad, prep.datos, prep.base_cierre, prep.vista.inventario.epsg, ajustes,
+                        (prep.fin, int(prep.censo.anios.searchsorted(prep.fin, side="right"))) if op.ambito == "municipio" else None))
+                if not flujo:
+                    self.respuesta_json(200, {**resultado, "html": ruta.read_text(encoding="utf-8")})
+                    return
+                if inicio_local is not None:
+                    medicion = dict(segundos=round(monotonic()-inicio_local, 1), archivoBytes=prep.datos.archivo.stat().st_size)
+                    try:
+                        guardar_atomico(reloj, json.dumps(medicion).encode())
+                    except OSError:
+                        logging.warning("No se pudo guardar el tiempo de la vista previa.")
+                total = ruta.stat().st_size
+                emitir(dict(tipo="escena", total=total, **resultado))
+                with ruta.open(encoding="utf-8", newline="") as f:
+                    while parte := f.read(128 * 1024):
+                        emitir(dict(tipo="html", texto=parte, bytes=len(parte.encode("utf-8"))))
+                emitir(dict(tipo="fin"))
+        except (BrokenPipeError, ConnectionResetError):
+            return
+        except Exception as exc:
+            if not flujo:
+                raise
+            logging.exception("Preparación de la cámara interrumpida")
+            try:
+                emitir(dict(tipo="error", error=mensaje_error(str(exc) or "No se pudo preparar la escena 3D.", op.idioma)))
+            except (BrokenPipeError, ConnectionResetError):
+                pass
+        finally:
+            if turno:
+                MAPA_OCUPADO.release()
+
     def do_POST(self) -> None:
-        es_mapa = self.path in ("/api/edificios/referencia", "/api/edificios/vista", "/api/edificios/recorrido", "/api/edificios3d/previsualizar")
+        es_previa = self.path in ("/api/edificios3d/previsualizar", "/api/edificios3d/prevision")
+        es_mapa = es_previa or self.path in ("/api/edificios/referencia", "/api/edificios/vista", "/api/edificios/recorrido")
         if not es_mapa and self.path not in ("/generar", "/api/trabajos"):
             self.send_error(404)
             return
@@ -162,7 +238,8 @@ class Estudio(BaseHTTPRequestHandler):
         idioma = "en" if self.headers.get("Accept-Language", "").startswith("en") else "es"
         cerrojo = MAPA_OCUPADO if es_mapa else OCUPADO
         adquirido = False
-        if self.path != "/api/trabajos":
+        flujo = self.path == "/api/edificios3d/previsualizar" and self.headers.get("Accept") == "application/x-ndjson"
+        if not flujo and self.path not in ("/api/trabajos", "/api/edificios3d/prevision"):
             adquirido = cerrojo.acquire(timeout=60 if es_mapa else 0)
             if not adquirido:
                 mensaje = "El mapa está cargando otra vista. Vuelve a intentarlo." if es_mapa else "Ya hay una exportación en curso en este estudio."
@@ -194,13 +271,13 @@ class Estudio(BaseHTTPRequestHandler):
             terreno = valores.get("terreno", False)
             atmosfera = None
             if "atmosfera" in valores:
-                if self.path != "/api/edificios3d/previsualizar" and not (
+                if not es_previa and not (
                         self.path == "/api/trabajos" and valores.get("visualizacion") == "edificios3d"):
                     raise ValueError("La atmósfera está disponible en Edificios 3D.")
                 atmosfera = Atmosfera.leer(valores["atmosfera"])
                 atmosfera.validar_mapa(mapa_base)
             tono = validar_tono(valores["tonoTerreno"]) if "tonoTerreno" in valores else None
-            if type(terreno) is not bool or (terreno and self.path != "/api/edificios3d/previsualizar"
+            if type(terreno) is not bool or (terreno and not es_previa
                                              and not (self.path == "/api/trabajos" and valores.get("visualizacion") == "edificios3d")):
                 raise ValueError("La opción de relieve está disponible en Edificios 3D.")
             fps = validar_fps(valores.get("fps", FPS))
@@ -266,12 +343,28 @@ class Estudio(BaseHTTPRequestHandler):
                 raise ValueError("La opción del gráfico acumulado debe ser verdadera o falsa.")
             if acumulativo and self.path == "/api/trabajos" and valores.get("visualizacion") not in ("edificios", "edificios3d"):
                 raise ValueError("El gráfico acumulado está disponible en Edificios.")
-            if self.path == "/api/edificios3d/previsualizar":
+            if es_previa:
                 camara = leer_camara(valores.get("camara", {}))
                 op = Opciones(ciudad, *fechas, idioma=idioma, orientacion=orientacion, paleta=paleta, mapa_base=mapa_base, acumulativo=acumulativo, ambito=ambito,
                               centro=zona.centro if zona else None, ancho_km=zona.ancho_km if zona else None)
                 ajustes = (op.centro, op.ancho_km, orientacion, camara.cierre_municipal, ambito, op.desde, op.hasta)
+                final = valores.get("editarFinal") is True and camara.cierre_cenital
+                firma = (ciudad.casefold(), ajustes, camara.cierre_cenital, final, mapa_base, terreno, camara.encuadre_final)
+                reloj = CACHE / "tiempos-camara" / (hashlib.sha256(repr(firma).encode()).hexdigest() + ".json")
+                if self.path == "/api/edificios3d/prevision":
+                    info = prever_archivo(ciudad, CACHE, zona.datos if zona else None)
+                    try:
+                        medicion = json.loads(reloj.read_text(encoding="utf-8"))
+                        if info["archivoBytes"] == medicion["archivoBytes"]:
+                            info["anteriorSegundos"] = medicion["segundos"]
+                    except (OSError, KeyError, ValueError):
+                        pass
+                    info["zonaLocal"] = bool(zona and not (camara.cierre_municipal or final))
+                    self.respuesta_json(200, info)
+                    return
                 if valores.get("soloRecuentoFinal") is True and camara.cierre_cenital:
+                    if flujo:
+                        raise ValueError("El recuento de edificios requiere una consulta JSON.")
                     token = valores.get("referenciaFinal")
                     with ESTADO:
                         ref = REFERENCIAS.get(token) if isinstance(token, str) else None
@@ -303,18 +396,7 @@ class Estudio(BaseHTTPRequestHandler):
                     self.respuesta_json(200, {"fechados": int(vista.anios.searchsorted(fin, side="right")),
                                               "recuento": total, "hasta": fin})
                     return
-                prep = preparar_3d(op, CACHE, preparado=(zona.datos, inventario(zona.datos)) if zona else None,
-                                   camara=camara, con_terreno=terreno, tono_terreno=tono or TONO_INICIAL,
-                                   editar_final=valores.get("editarFinal") is True and camara.cierre_cenital)
-                with TemporaryDirectory() as temporal:
-                    carpeta = Path(temporal)
-                    prep.visor(carpeta, op, camara, atmosfera or Atmosfera())
-                    resultado = {"html": (carpeta / "escena.html").read_text(encoding="utf-8")}
-                    if valores.get("editarFinal") is True and camara.cierre_cenital:
-                        resultado["referenciaFinal"] = guardar_referencia(ReferenciaCierre(
-                            ciudad, prep.datos, prep.base_cierre, prep.vista.inventario.epsg, ajustes,
-                            (prep.fin, int(prep.censo.anios.searchsorted(prep.fin, side="right"))) if ambito == "municipio" else None))
-                    self.respuesta_json(200, resultado)
+                self.servir_previa(op, camara, zona, terreno, tono, atmosfera, final, ajustes, reloj)
                 return
             if self.path == "/api/trabajos":
                 app_id = valores.get("visualizacion")
@@ -440,7 +522,7 @@ class Estudio(BaseHTTPRequestHandler):
                 200 if trabajo else 404, trabajo or {"error": "Esta tarea ya no está en el estudio."}
             )
             return
-        if ruta in ("/", "/estudio.css", "/estudio.js", "/encuadre.js", "/camara.js", "/plano.js"):
+        if ruta in ("/", "/estudio.css", "/estudio.js", "/encuadre.js", "/camara.js", "/progreso-camara.js", "/plano.js"):
             archivo = RAIZ / "estudio" / ("index.html" if ruta == "/" else ruta[1:])
         elif re.fullmatch(r"/paletas/(edificios|edificios3d|anillos|pulso)/[a-z]+(?:-[a-z]+)?\.webp", ruta):
             archivo = RAIZ / "ejemplo" / ruta.lstrip("/")

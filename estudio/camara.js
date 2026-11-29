@@ -8,6 +8,7 @@ function crearEditorCamara() {
     version = 0,
     animacion,
     origenEnsayo, editandoFinal = false, consultaRecuento, temporizadorRecuento, referenciaFinal;
+  let peticion, reloj, datosAvance, inicioEspera, urlEscena;
   const finales = new Map();
   const movimientos = {edificios:'fija', edificios3d:'recorrido'};
   let modulo;
@@ -79,18 +80,61 @@ function crearEditorCamara() {
     id('girar-camara').setAttribute('aria-pressed', String(modo === 'girar'));
     id('mover-camara').setAttribute('aria-pressed', String(modo === 'mover'));
   }
-  function solicitarVista(extra) {
+  function opcionesVista(extra) {
     const anio = (k) => (id(k).value === '' ? null : Number(id(k).value));
+    return {
+      ciudad: id('ciudad').value.trim(), zona: selectorZona.valor(), idioma,
+      desde: anio('desde'), hasta: anio('hasta'), orientacion: id('orientacion').value,
+      paleta: paletaActual, mapaBase: baseActual(), terreno: id('terreno').checked, atmosfera: atmosferaActual(),
+      ...(id('terreno').checked ? {tonoTerreno: id('tono-terreno').value} : {}),
+      acumulativo: id('acumulativo').checked, ambito: id('ambito').value, camara: valor(), ...extra,
+    };
+  }
+  function solicitarVista(extra) {
     return consultar('/api/edificios3d/previsualizar', {
-      method: 'POST', headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        ciudad: id('ciudad').value.trim(), zona: selectorZona.valor(), idioma,
-        desde: anio('desde'), hasta: anio('hasta'), orientacion: id('orientacion').value,
-        paleta: paletaActual, mapaBase: baseActual(), terreno: id('terreno').checked, atmosfera: atmosferaActual(),
-        ...(id('terreno').checked ? {tonoTerreno: id('tono-terreno').value} : {}),
-        acumulativo: id('acumulativo').checked, ambito: id('ambito').value, camara: valor(), ...extra,
-      }),
+      method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(opcionesVista(extra)),
     });
+  }
+  function pintarAvance() {
+    const {fase, hechos, total, inicio, partida} = datosAvance;
+    const barra = id('camara-barra'), detalles = [];
+    if (total > 0) {
+      const pct = Math.min(100, Math.floor(100 * hechos / total));
+      barra.value = pct;
+      detalles.push(pct + ' %');
+    } else barra.removeAttribute('value');
+    if (fase === 'malla' && total > 0) {
+      const fmt = new Intl.NumberFormat(locale());
+      detalles.push(fmt.format(hechos) + ' / ' + fmt.format(total) + ' ' + t('edificios'));
+    } else if (['descarga', 'indice', 'alturas', 'entrega'].includes(fase) && (hechos || total)) {
+      detalles.push(volumenCamara(hechos) + (total ? ' / ' + volumenCamara(total) : ''));
+    }
+    const ahora = performance.now(), segundos = (ahora - inicio) / 1000;
+    if (segundos >= 2 && hechos > partida && total > hechos) {
+      detalles.push(t('Restante en esta fase') + ' ≈ ' + duracion(Math.ceil((total-hechos)*segundos/(hechos-partida))));
+    }
+    detalles.push(t('Tiempo transcurrido') + ' ' + duracion(Math.floor((ahora-inicioEspera)/1000)));
+    id('camara-detalle').textContent = detalles.join(' · ');
+  }
+  function avance(fase, hechos = 0, total = null) {
+    if (fase !== datosAvance?.fase) {
+      datosAvance = {fase, inicio: performance.now(), partida: hechos};
+      id('camara-estado').textContent = t(fasesCamara[fase]);
+    }
+    Object.assign(datosAvance, {hechos, total});
+    pintarAvance();
+  }
+  function iniciarEspera(fase) {
+    clearInterval(reloj);
+    inicioEspera = performance.now();
+    datosAvance = null;
+    id('camara-progreso').hidden = false;
+    avance(fase);
+    reloj = setInterval(pintarAvance, 1000);
+  }
+  function finEspera() {
+    clearInterval(reloj);
+    id('camara-progreso').hidden = true;
   }
   function contarFinal(ancla) {
     const clave = JSON.stringify(ancla);
@@ -136,32 +180,63 @@ function crearEditorCamara() {
       ? 'El primer alejamiento es automático. Los gráficos cuentan los edificios del municipio visibles en el último encuadre.'
       : 'El contador y los gráficos se recalculan para el encuadre que guardes.');
     id('camara-controles').hidden = true;
-    id('camara-estado').textContent = t('Preparando la vista 3D del municipio…');
+    id('camara-prevision').hidden = true;
     id('marco-camara').style.setProperty(
       '--proporcion',
       id('orientacion').value === 'horizontal' ? 16 / 9 : 9 / 16,
     );
     dialogo.showModal();
+    const opciones = opcionesVista({editarFinal: final});
+    peticion = new AbortController();
+    const {signal} = peticion;
+    iniciarEspera('prevision');
+    let info;
     try {
-      const data = await solicitarVista({editarFinal: final});
-      if (token !== version) return;
-      referenciaFinal = data.referenciaFinal;
-      // El iframe necesita sus dimensiones definitivas para componer la escena.
-      id('camara-controles').hidden = false;
-      id('camara-controles').inert = true;
-      marco.srcdoc = data.html.replace('<body>', '<body data-editor>');
+      info = await consultar('/api/edificios3d/prevision', {method: 'POST', signal,
+        headers: {'Content-Type': 'application/json'}, body: JSON.stringify(opciones)});
     } catch (e) {
-      if (token === version) id('camara-estado').textContent = e.message;
+      if (token !== version || signal.aborted) return;
+      info = {};
+      id('camara-estado').textContent = e.message;
     }
+    if (token !== version || signal.aborted) return;
+    finEspera();
+    if ('descargaBytes' in info) id('camara-estado').textContent = '';
+    mostrarPrevisionCamara(info, opciones);
+    id('camara-prevision').hidden = false;
+    id('preparar-camara').onclick = async () => {
+      id('camara-prevision').hidden = true;
+      iniciarEspera('catalogo');
+      try {
+        const data = await recibirEscenaCamara(opciones, signal, (fase, hechos, total) => {
+          if (token === version) avance(fase, hechos, total);
+        });
+        if (token !== version || signal.aborted) return;
+        referenciaFinal = data.referenciaFinal;
+        avance('webgl');
+        id('camara-controles').hidden = false;
+        id('camara-controles').inert = true;
+        urlEscena = URL.createObjectURL(data.documento);
+        marco.src = urlEscena;
+      } catch (e) {
+        if (token === version && !signal.aborted) {
+          finEspera();
+          id('camara-estado').textContent = e.message;
+          id('camara-prevision').hidden = false;
+        }
+      }
+    };
   }
   id('editar-camara').onclick = () => abrir(false);
   id('editar-final').onclick = () => abrir(true);
   window.addEventListener('message', (e) => {
     if (!dialogo.open || e.source !== marco.contentWindow) return;
     if (e.data === 'atlas-camara-error') {
+      finEspera();
       id('camara-controles').hidden = true;
       id('camara-estado').textContent = t('La vista previa necesita WebGL 2.');
     } else if (e.data === 'atlas-camara-lista' && visor()) {
+      finEspera();
       id('camara-estado').textContent = '';
       id('camara-controles').inert = false;
       if (editandoFinal) {
@@ -248,7 +323,11 @@ function crearEditorCamara() {
     ++version;
     clearTimeout(temporizadorRecuento);
     detener();
-    marco.removeAttribute('srcdoc');
+    peticion?.abort();
+    finEspera();
+    marco.removeAttribute('src');
+    if (urlEscena) URL.revokeObjectURL(urlEscena);
+    urlEscena = null;
   });
   id('trayectoria').addEventListener('change', () => {
     movimientos[modulo] = id('trayectoria').value;

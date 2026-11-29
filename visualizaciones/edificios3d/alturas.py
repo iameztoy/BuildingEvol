@@ -29,7 +29,7 @@ class Volumenes:
     partes: dict[str, list] = field(default_factory=dict)
 
 
-def leer_volumenes(datos: Descarga, huellas: dict, epsg: int) -> Volumenes:
+def leer_volumenes(datos: Descarga, huellas: dict, epsg: int, avance=None) -> Volumenes:
     resultado = Volumenes()
     if datos.fuente == GIPUZKOA:
         with closing(b5m.abrir(datos.archivo)) as db:
@@ -69,6 +69,10 @@ def leer_volumenes(datos: Descarga, huellas: dict, epsg: int) -> Volumenes:
                 "No se ha encontrado una capa única con el número de plantas."
             )
         with archivo.open(capas[0]) as contenido:
+            total = archivo.getinfo(capas[0]).file_size
+            umbral = 262144
+            if avance:
+                avance("alturas", 0, total)
             eventos = ET.iterparse(contenido, events=("start", "end"))
             _, raiz = next(eventos)
             etiqueta = "BuildingPart" if partes else "Building"
@@ -79,6 +83,10 @@ def leer_volumenes(datos: Descarga, huellas: dict, epsg: int) -> Volumenes:
                 ):
                     continue
                 b = nodo.find("{*}" + etiqueta)
+                if avance and contenido.tell() >= umbral:
+                    leidos = contenido.tell()
+                    avance("alturas", leidos, total)
+                    umbral = leidos + 262144
                 raiz.clear()
                 if b is None:
                     continue
@@ -112,4 +120,6 @@ def leer_volumenes(datos: Descarga, huellas: dict, epsg: int) -> Volumenes:
                         continue
                     resultado.partes.setdefault(ident, []).append((geometria, h))
                 resultado.alturas[ident] = max(resultado.alturas.get(ident, 0), h)
+            if avance:
+                avance("alturas", total, total)
     return resultado
