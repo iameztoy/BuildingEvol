@@ -90,11 +90,6 @@ function crearEditorCamara() {
       acumulativo: id('acumulativo').checked, ambito: id('ambito').value, camara: valor(), ...extra,
     };
   }
-  function solicitarVista(extra) {
-    return consultar('/api/edificios3d/previsualizar', {
-      method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(opcionesVista(extra)),
-    });
-  }
   function pintarAvance() {
     const {fase, hechos, total, inicio, partida} = datosAvance;
     const barra = id('camara-barra'), detalles = [];
@@ -138,10 +133,23 @@ function crearEditorCamara() {
   }
   function contarFinal(ancla) {
     const clave = JSON.stringify(ancla);
-    if (consultaRecuento?.clave !== clave) {
-      consultaRecuento = {clave, resultado: solicitarVista({soloRecuentoFinal: true, referenciaFinal, camara: {...valor(), encuadre_final: ancla}})};
-    }
-    return consultaRecuento.resultado;
+    if (consultaRecuento?.clave === clave) return consultaRecuento.resultado;
+    const anterior = consultaRecuento?.resultado, {signal} = peticion;
+    const opciones = opcionesVista({soloRecuentoFinal: true, referenciaFinal, camara: {...valor(), encuadre_final: ancla}});
+    const consulta = {clave};
+    consultaRecuento = consulta;
+    consulta.resultado = (async () => {
+      // Al arrastrar, deja terminar la petición en curso y cuenta solo el último encuadre pendiente.
+      if (anterior) await anterior.catch(() => {});
+      if (signal.aborted || consultaRecuento !== consulta) return;
+      return consultar('/api/edificios3d/previsualizar', {
+        method: 'POST', signal, headers: {'Content-Type': 'application/json'}, body: JSON.stringify(opciones),
+      });
+    })();
+    return consulta.resultado;
+  }
+  function esperarRecuento() {
+    if (datosAvance?.fase !== 'recuento' || id('camara-progreso').hidden) iniciarEspera('recuento');
   }
   function actualizarRecuento() {
     clearTimeout(temporizadorRecuento);
@@ -152,16 +160,20 @@ function crearEditorCamara() {
     id('alejar-final').disabled = zoom <= .25;
     id('acercar-final').disabled = zoom >= 32;
     const token = version, ancla = visor().leerFinal();
-    id('camara-estado').textContent = t('Comprobando los edificios del encuadre…');
+    esperarRecuento();
     temporizadorRecuento = setTimeout(async () => {
-      const vigente = () => version === token && visor()?.leerFinal() === ancla;
+      const vigente = () => dialogo.open && version === token && visor()?.leerFinal() === ancla;
       try {
-        const {fechados, recuento, hasta} = await contarFinal(ancla);
-        if (vigente()) id('camara-estado').textContent = new Intl.NumberFormat(locale()).format(fechados)
+        const resultado = await contarFinal(ancla);
+        if (!vigente() || !resultado) return;
+        const {fechados, recuento, hasta} = resultado;
+        id('camara-estado').textContent = new Intl.NumberFormat(locale()).format(fechados)
           + ' ' + t('edificios en el plano final hasta') + ' ' + hasta
           + (id('ambito').value === 'municipio' ? ' · ' + t('Municipio completo') + ' · ' + new Intl.NumberFormat(locale()).format(recuento) : '');
       } catch (error) {
         if (vigente()) { id('camara-estado').textContent = error.message; consultaRecuento = null; }
+      } finally {
+        if (vigente()) finEspera();
       }
     }, 240);
   }
@@ -171,6 +183,7 @@ function crearEditorCamara() {
     const token = ++version;
     editandoFinal = final;
     consultaRecuento = null;
+    dialogo.classList.remove('recontando-final');
     id('camara-titulo').textContent = t(final ? 'Encuadre del último plano' : 'Vista inicial de la cámara');
     id('acciones-inicio').hidden = final;
     id('acciones-final').hidden = !final;
@@ -240,6 +253,7 @@ function crearEditorCamara() {
       id('camara-estado').textContent = '';
       id('camara-controles').inert = false;
       if (editandoFinal) {
+        dialogo.classList.add('recontando-final');
         visor().editarFinal(valor().encuadre_final);
         actualizarRecuento();
       } else herramienta('girar');
@@ -304,16 +318,19 @@ function crearEditorCamara() {
     const token = version, ancla = visor().leerFinal();
     clearTimeout(temporizadorRecuento);
     id('camara-controles').inert = true;
-    id('camara-estado').textContent = t('Comprobando los edificios del encuadre…');
+    esperarRecuento();
     try {
-      await contarFinal(ancla);
+      const resultado = await contarFinal(ancla);
+      if (!resultado || token !== version || visor()?.leerFinal() !== ancla) return;
     } catch (error) {
       if (token === version) { id('camara-estado').textContent = error.message; consultaRecuento = null; }
       return;
     } finally {
-      if (token === version) id('camara-controles').inert = false;
+      if (token === version) {
+        if (visor()?.leerFinal() === ancla) finEspera();
+        id('camara-controles').inert = false;
+      }
     }
-    if (token !== version) return;
     if (ancla) finales.set(claveFinal(), ancla);
     else finales.delete(claveFinal());
     actualizar();

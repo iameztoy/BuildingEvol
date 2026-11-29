@@ -14,6 +14,7 @@ const fasesCamara = {
   empaquetado: 'Empaquetando la escena 3D…',
   entrega: 'Pasando la escena del estudio al navegador…',
   webgl: 'Abriendo la vista 3D en el navegador…',
+  recuento: 'Comprobando los edificios del encuadre…',
 };
 
 function volumenCamara(bytes) {
