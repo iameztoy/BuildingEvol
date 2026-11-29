@@ -118,9 +118,17 @@ class DobleCierre(unittest.TestCase):
             for formato, w, h in (("horizontal", 640, 360), ("vertical", 360, 640)):
                 op = replace(self.op, orientacion=formato)
                 muestras = []
-                for final in (None, ancla):
+                auto_municipal = preparar(op, raiz, preparado=self.fuente, camara=self.camara)
+                a, b, c, d = auto_municipal.base_cierre
+                sur = self.fuente[1].geometrias[2].centroid
+                alto = max(d-b, (c-a)*h/w) / 8
+                libre = EncuadreFinal(.5 + ((a+c)/2-sur.x)/(alto*w/h), .5 + (sur.y-(b+d)/2)/alto, 8)
+                for final in (None, ancla, libre):
                     camara = replace(self.camara, encuadre_final=final)
                     p = preparar(op, raiz, preparado=self.fuente, camara=camara)
+                    if final == libre:
+                        self.assertEqual(p.vista.ids.tolist(), ["sur"])
+                        self.assertEqual(set(p.escena.anios), {1880, 1930, 2000})
                     p.visor(raiz, op, camara)
                     pag = browser.new_page(viewport={"width": w, "height": h}, offline=True)
                     pag.goto((raiz / "escena.html").as_uri() + "#export")
@@ -142,12 +150,18 @@ class DobleCierre(unittest.TestCase):
                       });
                     }"""))
                     pag.close()
-                auto, manual = muestras
+                auto, manual, recorte = muestras
                 self.assertEqual(auto[:-1], manual[:-1])
                 self.assertEqual(auto[-1]["cuenta"], manual[-1]["cuenta"])
                 np.testing.assert_allclose(manual[-1]["centro"], [ancla.x, ancla.y], atol=1e-6)
                 esquinas = np.array(manual[-1]["esquinas"])
                 self.assertTrue(np.all((esquinas >= -1e-6) & (esquinas <= 1+1e-6)))
+                for normal, acercado in zip(auto[:-1], recorte[:-1]):
+                    np.testing.assert_allclose(acercado["cam"], normal["cam"])
+                self.assertEqual(recorte[-1]["cuenta"], "1")
+                np.testing.assert_allclose(recorte[-1]["centro"], [libre.x, libre.y], atol=1e-6)
+                np.testing.assert_allclose(np.diff(recorte[-1]["esquinas"], axis=0),
+                                           8*np.diff(auto[-1]["esquinas"], axis=0), atol=1e-6)
             browser.close()
 
     def test_municipio_sin_limite_oficial_y_sin_barrio_elegido(self):

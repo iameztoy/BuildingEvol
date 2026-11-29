@@ -5,6 +5,7 @@ import hashlib
 import secrets
 import webbrowser
 from collections import OrderedDict
+from dataclasses import dataclass
 import json
 import logging
 import mimetypes
@@ -32,10 +33,10 @@ from visualizaciones.edificios.cartografia import BASE_INICIAL, BASES, CREDITO, 
 from visualizaciones.edificios.catalogo import adquirir
 from visualizaciones.edificios.generar import Opciones, generar, periodo
 from visualizaciones.edificios.superpuesto import DISENO_INICIAL, validar_diseno
-from visualizaciones.edificios.mapa import ETIQUETAS, MAP_H, W, cargar_fondo_plano, limites_del_plano
+from visualizaciones.edificios.mapa import ETIQUETAS, MAP_H, W, cargar_fondo_plano, encuadrar, encuadrar_limites, limites_del_plano
 from visualizaciones.edificios.municipal import vistas_municipales, rectangulo_relativo
 from visualizaciones.edificios.referencia import Referencia, Zona, inventario, miniatura, preparar, vista_zona
-from visualizaciones.edificios3d.generar import cierre_local, preparar as preparar_3d, reeditar, vista_cenital
+from visualizaciones.edificios3d.generar import cierre_local, preparar as preparar_3d, recortar_cierre, reeditar, vista_cenital
 from visualizaciones.edificios3d.visor import TONO_INICIAL, validar_tono
 from visualizaciones.registro import APLICACIONES, CACHE, RAIZ, SALIDAS, Aplicacion
 
@@ -47,6 +48,11 @@ REFERENCIAS: OrderedDict[str, Referencia] = OrderedDict()
 MAPA_OCUPADO = threading.Lock()
 TRABAJOS = OrderedDict()
 ESTADO = threading.Lock()
+
+
+@dataclass(frozen=True)
+class ReferenciaCierre(Referencia):
+    ajustes: tuple
 
 
 def guardar_referencia(ref):
@@ -248,7 +254,8 @@ class Estudio(BaseHTTPRequestHandler):
                 camara = leer_camara(valores.get("camara", {}))
                 op = Opciones(ciudad, *fechas, idioma=idioma, orientacion=orientacion, paleta=paleta, mapa_base=mapa_base, acumulativo=acumulativo,
                               centro=zona.centro if zona else None, ancho_km=zona.ancho_km if zona else None)
-                if valores.get("soloRecuentoFinal") is True and camara.cierre_cenital and not camara.cierre_municipal:
+                ajustes = (op.centro, op.ancho_km, orientacion, camara.cierre_municipal)
+                if valores.get("soloRecuentoFinal") is True and camara.cierre_cenital:
                     token = valores.get("referenciaFinal")
                     with ESTADO:
                         ref = REFERENCIAS.get(token) if isinstance(token, str) else None
@@ -258,7 +265,18 @@ class Estudio(BaseHTTPRequestHandler):
                         datos = ref.datos
                     else:
                         datos = adquirir(ciudad, CACHE)
-                    vista, _ = cierre_local(inventario(datos), op, camara.encuadre_final)
+                    inv = inventario(datos)
+                    w, h = dimensiones(orientacion)
+                    if isinstance(ref, ReferenciaCierre) and ref.consulta == ciudad and ref.ajustes == ajustes:
+                        rect = (camara.encuadre_final.limites(ref.limites, w/h, camara.cierre_municipal)
+                                if camara.encuadre_final else ref.limites)
+                        vista = encuadrar_limites(inv, rect, huellas_completas=True)
+                    elif camara.cierre_municipal:
+                        seleccion = encuadrar(inv, op.centro, op.ancho_km, permitir_vacia=True)
+                        _, completa, _ = vistas_municipales(datos, seleccion, CACHE)
+                        vista = recortar_cierre(completa, camara.encuadre_final, w/h, municipal=True)
+                    else:
+                        vista, _ = cierre_local(inv, op, camara.encuadre_final)
                     _, fin = periodo(vista, op, datos.edicion)
                     self.respuesta_json(200, {"fechados": int(vista.anios.searchsorted(fin, side="right")), "hasta": fin})
                     return
@@ -269,9 +287,9 @@ class Estudio(BaseHTTPRequestHandler):
                     carpeta = Path(temporal)
                     prep.visor(carpeta, op, camara)
                     resultado = {"html": (carpeta / "escena.html").read_text(encoding="utf-8")}
-                    if valores.get("editarFinal") is True and not zona and not camara.cierre_municipal:
-                        resultado["referenciaFinal"] = guardar_referencia(Referencia(ciudad, prep.datos, prep.seleccion.limites,
-                                                                                     prep.vista.inventario.epsg))
+                    if valores.get("editarFinal") is True and camara.cierre_cenital:
+                        resultado["referenciaFinal"] = guardar_referencia(ReferenciaCierre(
+                            ciudad, prep.datos, prep.base_cierre, prep.vista.inventario.epsg, ajustes))
                     self.respuesta_json(200, resultado)
                 return
             if self.path == "/api/trabajos":

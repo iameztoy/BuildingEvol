@@ -235,6 +235,10 @@ body:has(#selector[open]) { overflow: hidden; }
 .botones-camara button { background:#37525b; }
 .botones-camara [aria-pressed=true], #guardar-camara, #guardar-final { background:var(--acento); }
 #editor-camara p { font-size:15px; margin:10px 0; }
+.zoom-final { display:flex; align-items:center; justify-content:center; gap:.5rem; }
+.zoom-final label, .zoom-final input { margin:0; width:auto; }
+.zoom-final input { flex:1; min-width:3rem; max-width:15rem; }
+.zoom-final output { min-width:4em; font-variant-numeric:tabular-nums; }
 
 #paleta-form { margin:16px 0; }
 #paletas { display:grid; grid-template-columns:repeat(5,minmax(0,1fr)); gap:5px; }

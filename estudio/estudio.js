@@ -142,7 +142,7 @@ function mostrar(edicion, ejemplo) {
   if (edicion.orientacion === 'horizontal') el('periodo').textContent += ' · ' + t('Apaisado · 16:9');
   if (activa.id === 'edificios') el('periodo').textContent += ' · ' + nombreDiseno(edicion.diseno);
   if (estiloActual) el('periodo').textContent += ' · ' + t(estiloActual.nombre);
-  if (edicion.cierreMunicipal) el('periodo').textContent += ' · ' + t('Municipio completo');
+  if (edicion.cierreMunicipal && !edicion.anchoCenitalKm) el('periodo').textContent += ' · ' + t('Municipio completo');
   else if (edicion.anchoCenitalKm) el('periodo').textContent += ' · ' + t('Plano cenital final') + ' · ' + edicion.anchoCenitalKm.toLocaleString(locale(), {maximumFractionDigits:2}) + ' km';
   else if (edicion.anchoKm) el('periodo').textContent += ' · ' + t('Zona de') + ' ' + edicion.anchoKm.toLocaleString(locale(), {maximumFractionDigits:2}) + ' km';
   if (edicion.acumulativo) el('periodo').textContent += ' · ' + t('Con curva acumulada');

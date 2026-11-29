@@ -65,7 +65,8 @@ function crearSelectorZona() {
       : numero(cantidad, 0) + ' ' + t('edificios con fecha en la edición actual.');
     if (final) estado = t('Plano cenital automático') + ' · ' + distancia(final.ancho) + ' ' + t('de ancho')
       + ' · ' + numero(final.fechados, 0) + ' ' + t('edificios con fecha en la edición actual.');
-    if (municipal) estado = t('Municipio completo') + ' · ' + numero(ref.fechados, 0) + ' ' + t('edificios con fecha en la edición actual.');
+    if (municipal) estado = (activa.id === 'edificios3d' ? t('Plano cenital automático') + ' · ' : '')
+      + t('Municipio completo') + ' · ' + numero(ref.fechados, 0) + ' ' + t('edificios con fecha en la edición actual.');
     if (falloCalles) estado += ' ' + t('El callejero no está disponible.');
     id('mapa-estado').textContent = estado;
   }

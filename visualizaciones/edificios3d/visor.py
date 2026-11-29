@@ -50,7 +50,7 @@ def guardar_visor(
     acumulativo=False,
     paleta: Paleta = ATLAS,
     *, terreno: Terreno | None = None, seleccion=None, tono_terreno: str = TONO_INICIAL,
-    base_cierre=None, aspecto_salida=None,
+    base_cierre=None, aspecto_salida=None, navegacion=None, radio_fondo=0,
 ):
     # Las coordenadas ya están en metros locales; el formato es little-endian.
     paquete = np.asarray(escena.vertices, dtype="<f4")
@@ -104,10 +104,14 @@ def guardar_visor(
         x0, y0, x1, y1 = base_cierre or vista.limites
         config["mapaCenital"] = {"ancho": x1 - x0, "alto": y1 - y0}
         config["aspectoSalida"] = aspecto_salida
+        config["radioFondo"] = radio_fondo
+        if navegacion is not None:
+            config["limitesNavegacion"] = navegacion
         if seleccion:
             config["detalle"] = seleccion.detalle
             config["centro"] = seleccion.centro_geo
     if camara.cierre_municipal:
+        config["recuentoMunicipal"] = not vista.detalle
         a, b, c, d = seleccion.limites
         config["mapaMunicipal"] = {
             **config["mapaCenital"], "este": (x0+x1-a-c)/2, "norte": (y0+y1-b-d)/2,
@@ -157,7 +161,7 @@ def empaquetar(carpeta, config, malla, nombre, credito, edicion, tr, metodo):
         "TITULO": html.escape(nombre),
         "MARCA": html.escape(tr("ATLAS URBANO")),
         "ARQUITECTURA": html.escape(tr("Arquitectura en 3D")),
-        "AMBITO": html.escape(tr("Recuentos del municipio completo") if config.get("mapaMunicipal")
+        "AMBITO": html.escape(tr("Recuentos del municipio completo") if config.get("recuentoMunicipal", bool(config.get("mapaMunicipal")))
                               else tr("Recuentos del municipio en la vista cenital final") if config.get("mapaCenital")
                               else nota_recuentos(config["detalle"], config["idioma"])),
         "METODO": html.escape(metodo),

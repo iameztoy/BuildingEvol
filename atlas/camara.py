@@ -9,6 +9,8 @@ SEGUNDOS_CENITAL = 4
 AMPLIACION_CENITAL = 1.6
 PAUSA_MUNICIPAL = 0.5
 ZOOM_MUNICIPAL = 3.5
+ZOOM_FINAL_MIN = 0.25
+ZOOM_FINAL_MAX = 32
 
 
 @dataclass(frozen=True)
@@ -36,19 +38,30 @@ class Posicion:
 
 @dataclass(frozen=True)
 class EncuadreFinal:
-    """Posición del centro de referencia en el fotograma, desde arriba a la izquierda."""
+    """Posición relativa del centro de referencia, que puede quedar fuera del fotograma al hacer zoom."""
 
     x: float
     y: float
+    aumento: float | None = None
 
     def __post_init__(self):
+        if self.aumento is not None:
+            if (isinstance(self.aumento, bool) or not isinstance(self.aumento, (float, int))
+                    or not ZOOM_FINAL_MIN <= self.aumento <= ZOOM_FINAL_MAX):
+                raise ValueError("El zoom final debe estar entre 0,25× y 32×.")
+            if not all(isinstance(v, (float, int)) and not isinstance(v, bool) and abs(v) <= 1e7 for v in (self.x, self.y)):
+                raise ValueError("Elige una posición válida para el plano final.")
+            return
+        # Las ediciones antiguas guardaban un ancla sin zoom y ajustaban el municipio al marco.
         if not all(type(v) in (float, int) and 0.25 <= v <= 0.75 for v in (self.x, self.y)):
             raise ValueError("El centro del plano final debe quedar entre el 25 % y el 75 % de cada eje.")
 
     def limites(self, base, aspecto, municipal):
         a, b, c, d = base
         alto = max(d-b, (c-a)/aspecto)
-        if municipal:
+        if self.aumento is not None:
+            alto /= self.aumento
+        elif municipal:
             # Conservar el término y las huellas completas al desplazar su centro.
             alto = max((d-b)/(2*min(self.y, 1-self.y)), (c-a)/(aspecto*2*min(self.x, 1-self.x)))
         ancho = alto * aspecto
@@ -150,7 +163,7 @@ def leer_camara(valores, *, plana=False):
     campos = dict(valores)
     if campos.get("encuadre_final") is not None:
         final = campos["encuadre_final"]
-        if not isinstance(final, dict) or set(final) != {"x", "y"}:
+        if not isinstance(final, dict) or set(final) not in ({"x", "y"}, {"x", "y", "aumento"}):
             raise ValueError("Elige una posición válida para el plano final.")
         campos["encuadre_final"] = EncuadreFinal(**final)
     if campos.get("inicio") is not None:

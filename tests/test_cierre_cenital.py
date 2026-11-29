@@ -44,6 +44,11 @@ class CierreCenital(unittest.TestCase):
         self.assertAlmostEqual(manual.vista.limites[2]-manual.vista.limites[0], auto.vista.limites[2]-auto.vista.limites[0])
 
     def test_validacion_encuadre_final(self):
+        for zoom in (False, 0, .24, 33, float('nan'), float('inf')):
+            with self.assertRaises(ValueError):
+                leer_camara({"cierre_cenital": True, "encuadre_final": {"x": .5, "y": .5, "aumento": zoom}})
+        libre = leer_camara({"cierre_cenital": True, "encuadre_final": {"x": 1.3, "y": -.4, "aumento": 2}})
+        self.assertEqual(libre.encuadre_final.limites((0,0,200,100), 2, False), (-30, -20, 70, 30))
         for valor in ({}, {"x": True, "y": .5}, {"x": .5, "y": float("nan")}, {"x": .2, "y": .7}):
             with self.subTest(valor=valor), self.assertRaises(ValueError):
                 leer_camara({"cierre_cenital": True, "encuadre_final": valor})

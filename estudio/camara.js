@@ -41,6 +41,10 @@ function crearEditorCamara() {
     const c = valor();
     id('ayuda-cenital').hidden = plano || !c.cierre_cenital || c.cierre_municipal;
     id('opcion-municipal').hidden = !c.cierre_cenital;
+    id('nombre-municipal').textContent = t(plano ? 'Segundo alejamiento al municipio completo (+4 s)' : 'Segundo plano cenital (+4 s)');
+    id('ayuda-municipal').textContent = t(plano
+      ? 'Pausa de 0,5 s entre planos. Al activarlo, el contador y los gráficos abarcan todo el municipio desde el primer año.'
+      : 'Después de una pausa de 0,5 s, el cierre automático muestra todo el municipio. Puedes ajustar el último encuadre y su zoom.');
     id('opcion-terreno').hidden = plano;
     id('opcion-tono-terreno').hidden = plano || !id('terreno').checked;
     id('ver-cenital').hidden = plano || !c.cierre_cenital;
@@ -91,7 +95,12 @@ function crearEditorCamara() {
   }
   function actualizarRecuento() {
     clearTimeout(temporizadorRecuento);
-    if (valor().cierre_municipal) return;
+    const zoom = visor().leerZoomFinal();
+    id('zoom-final').value = Math.log2(zoom);
+    id('aumento-final').value = new Intl.NumberFormat(locale(), {maximumFractionDigits: 2}).format(zoom) + '×';
+    id('zoom-final').setAttribute('aria-valuetext', id('aumento-final').value);
+    id('alejar-final').disabled = zoom <= .25;
+    id('acercar-final').disabled = zoom >= 32;
     const token = version, ancla = visor().leerFinal();
     id('camara-estado').textContent = t('Comprobando los edificios del encuadre…');
     temporizadorRecuento = setTimeout(async () => {
@@ -115,7 +124,7 @@ function crearEditorCamara() {
     id('acciones-inicio').hidden = final;
     id('acciones-final').hidden = !final;
     id('alcance-final').textContent = t(valor().cierre_municipal
-      ? 'El primer alejamiento se mantiene. El último plano se amplía si hace falta para incluir todo el municipio.'
+      ? 'El primer alejamiento es automático. Los gráficos cuentan los edificios del municipio visibles en el último encuadre.'
       : 'El contador y los gráficos se recalculan para el encuadre que guardes.');
     id('camara-controles').hidden = true;
     id('camara-estado').textContent = t('Preparando la vista 3D del municipio…');
@@ -203,21 +212,22 @@ function crearEditorCamara() {
   };
   id('cerrar-camara').onclick = () => dialogo.close();
   id('centrar-final').onclick = () => { visor().editarFinal(null); actualizarRecuento(); };
+  id('zoom-final').oninput = (e) => visor().zoomFinal(2 ** Number(e.target.value));
+  id('acercar-final').onclick = () => visor().zoomFinal(visor().leerZoomFinal() * 1.2);
+  id('alejar-final').onclick = () => visor().zoomFinal(visor().leerZoomFinal() / 1.2);
   id('quitar-final').onclick = () => { finales.delete(claveFinal()); actualizar(); };
   id('guardar-final').onclick = async () => {
-    const token = version, camara = valor(), ancla = visor().leerFinal();
-    if (!camara.cierre_municipal) {
-      clearTimeout(temporizadorRecuento);
-      id('camara-controles').inert = true;
-      id('camara-estado').textContent = t('Comprobando los edificios del encuadre…');
-      try {
-        await contarFinal(ancla);
-      } catch (error) {
-        if (token === version) { id('camara-estado').textContent = error.message; consultaRecuento = null; }
-        return;
-      } finally {
-        if (token === version) id('camara-controles').inert = false;
-      }
+    const token = version, ancla = visor().leerFinal();
+    clearTimeout(temporizadorRecuento);
+    id('camara-controles').inert = true;
+    id('camara-estado').textContent = t('Comprobando los edificios del encuadre…');
+    try {
+      await contarFinal(ancla);
+    } catch (error) {
+      if (token === version) { id('camara-estado').textContent = error.message; consultaRecuento = null; }
+      return;
+    } finally {
+      if (token === version) id('camara-controles').inert = false;
     }
     if (token !== version) return;
     if (ancla) finales.set(claveFinal(), ancla);

@@ -1,4 +1,11 @@
 {
+  "Zoom final": "Final zoom",
+  "Restablecer encuadre y zoom": "Reset framing and zoom",
+  "El zoom final debe estar entre 0,25× y 32×.": "Final zoom must be between 0.25× and 32×.",
+  "Arrastra para encuadrar. Usa la rueda para hacer zoom sobre un punto o las flechas para ajustar la posición.": "Drag to frame the shot. Scroll to zoom around a point or use the arrow keys to fine-tune the position.",
+  "Segundo plano cenital (+4 s)": "Second overhead shot (+4 s)",
+  "Después de una pausa de 0,5 s, el cierre automático muestra todo el municipio. Puedes ajustar el último encuadre y su zoom.": "After a 0.5 s pause, the automatic ending shows the whole municipality. You can adjust the framing and zoom of the last shot.",
+  "El primer alejamiento es automático. Los gráficos cuentan los edificios del municipio visibles en el último encuadre.": "The first zoom-out is automatic. The charts count municipal buildings in the final frame.",
   "Plano cenital automático": "Automatic overhead framing",
   "edificios en el plano final hasta": "buildings in the final frame through",
   "Elegir encuadre final": "Choose final framing",

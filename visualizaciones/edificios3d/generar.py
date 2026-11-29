@@ -6,8 +6,10 @@ from collections import Counter
 from dataclasses import asdict, dataclass, replace
 from pathlib import Path
 
+import shapely
+
 from atlas.paletas import obtener_paleta
-from atlas.camara import AMPLIACION_CENITAL, EncuadreFinal, PAUSA_MUNICIPAL, SEGUNDOS_CENITAL, ZOOM_MUNICIPAL
+from atlas.camara import AMPLIACION_CENITAL, PAUSA_MUNICIPAL, SEGUNDOS_CENITAL, ZOOM_FINAL_MIN, ZOOM_MUNICIPAL
 from atlas.formato import dimensiones
 from atlas.exportacion import ObservadorVideo, guardar_edicion, pasos_animados, secuencia
 from atlas.idiomas import traductor
@@ -47,14 +49,24 @@ def vista_cenital(inv: Inventario, centro: tuple[float, float] | None, ancho_km:
     return encuadrar(inv, centro, ancho_final, aspecto=aspecto, permitir_vacia=permitir_vacia)
 
 
+def recortar_cierre(base, final, aspecto, *, municipal=False, permitir_vacia=False):
+    """Aplica el rectángulo exportado al censo y conserva el ámbito municipal cuando cabe completo."""
+    if final is None:
+        return base
+    rect = final.limites(base.limites, aspecto, municipal)
+    caja = shapely.box(*rect)
+    if permitir_vacia and not caja.intersects(shapely.box(*shapely.total_bounds(base.inventario.geometrias))):
+        raise ValueError("No hay edificios fechados en el encuadre.")
+    if municipal and (final.aumento is None or caja.covers(shapely.box(*base.limites))):
+        return base
+    return encuadrar_limites(base.inventario, rect, huellas_completas=True, permitir_vacia=permitir_vacia)
+
+
 def cierre_local(inv, op, final, *, permitir_vacia=False):
     w, h = dimensiones(op.orientacion)
     base = (vista_cenital(inv, op.centro, op.ancho_km, orientacion=op.orientacion, permitir_vacia=permitir_vacia or final is not None)
             if op.ancho_km else encuadrar(inv, None, None, aspecto=w/h))
-    if final is None:
-        return base, base.limites
-    rect = final.limites(base.limites, w/h, False)
-    return encuadrar_limites(inv, rect, huellas_completas=True, permitir_vacia=permitir_vacia), base.limites
+    return recortar_cierre(base, final, w/h, permitir_vacia=permitir_vacia), base.limites
 
 
 @dataclass
@@ -73,6 +85,8 @@ class Preparacion:
     limite_municipal: dict | None
     tono_terreno: str
     base_cierre: tuple | None
+    navegacion: tuple | None
+    radio_fondo: float
 
     def visor(self, carpeta, op, camara):
         ancho, alto = dimensiones(op.orientacion)
@@ -95,6 +109,7 @@ class Preparacion:
             seleccion=self.seleccion,
             base_cierre=self.base_cierre,
             aspecto_salida=ancho / alto,
+            navegacion=self.navegacion, radio_fondo=self.radio_fondo,
         )
 
 
@@ -114,9 +129,12 @@ def preparar(op, cache, progreso=logging.info, preparado=None, *, camara: Camara
     radio = 0
     w, h = dimensiones(op.orientacion)
     base_cierre = None
+    ciudad = None
+    navegacion = None
     if camara.cierre_municipal:
-        seleccion, vista, limite_municipal = vistas_municipales(datos, seleccion, cache)
-        base_cierre = vista.limites
+        seleccion, ciudad, limite_municipal = vistas_municipales(datos, seleccion, cache)
+        base_cierre = ciudad.limites
+        vista = recortar_cierre(ciudad, camara.encuadre_final, w/h, municipal=True, permitir_vacia=editar_final)
     elif camara.cierre_cenital:
         vista, base_cierre = cierre_local(inv, op, camara.encuadre_final, permitir_vacia=editar_final)
     x0, y0, x1, y1 = seleccion.limites
@@ -126,16 +144,20 @@ def preparar(op, cache, progreso=logging.info, preparado=None, *, camara: Camara
         rect = limites_del_plano(base_cierre, (w, h))
         if camara.encuadre_final:
             rect = camara.encuadre_final.limites(base_cierre, w/h, camara.cierre_municipal)
-        # Incluir en la previsualización el terreno y las huellas que se pueden revelar al arrastrar.
         marcos = [rect]
         if editar_final:
-            marcos.extend(EncuadreFinal(x, y).limites(base_cierre, w/h, camara.cierre_municipal)
-                          for x in (.25, .75) for y in (.25, .75))
+            # Se puede recorrer todo el inventario, también al empezar en un barrio pequeño.
+            ciudad = ciudad or encuadrar(inv, None, None)
+            a, b, c, d = ciudad.limites
+            navegacion = (a-cx, b-cy, c-cx, d-cy)
+            oeste, sur, este, norte = limites_del_plano(base_cierre, (w, h))
+            ancho, alto = (este-oeste)/ZOOM_FINAL_MIN, (norte-sur)/ZOOM_FINAL_MIN
+            marcos.append((a-ancho, b-alto, c+ancho, d+alto))
         radio_final = max(max(cx-a, c-cx, cy-b, d-cy) for a, b, c, d in marcos)
         if camara.cierre_municipal or camara.encuadre_final or editar_final:
             radio = 1.25 * radio_final
     # Durante el arrastre el último año disponible puede pertenecer a otra parte del mapa.
-    censo_periodo = encuadrar(inv, None, None) if editar_final and not camara.cierre_municipal else vista
+    censo_periodo = ciudad if editar_final and ciudad is not None else vista
     inicio, fin = periodo(censo_periodo, op, datos.edicion)
     if op.mapa_base != "clasico":
         progreso(tr("Cargando la hidrografía del encuadre…"))
@@ -149,9 +171,8 @@ def preparar(op, cache, progreso=logging.info, preparado=None, *, camara: Camara
     progreso(tr("Preparando alturas, cubiertas y fachadas…"))
     # El entorno da continuidad a la perspectiva durante el recorrido.
     margen = 4 if camara.cierre_cenital else 1.8
-    if camara.cierre_municipal:
-        # Todas las huellas municipales, expresadas respecto al centro de la cámara inicial.
-        entorno = replace(vista, limites=seleccion.limites)
+    if ciudad is not None:
+        entorno = replace(ciudad, limites=seleccion.limites)
     elif (camara.encuadre_final or editar_final) and camara.cierre_cenital:
         if op.ancho_km:
             ancho = max(margen * op.ancho_km, 2*radio_final/1000)
@@ -194,6 +215,7 @@ def preparar(op, cache, progreso=logging.info, preparado=None, *, camara: Camara
         limite_municipal,
         tono_terreno,
         base_cierre,
+        navegacion, radio,
     )
 
 
@@ -267,7 +289,7 @@ def generar(
             "El contador, el histograma y la curva se refieren al mapa cenital final durante toda la cronología. Cada edificio fechado del municipio cuya huella ocupa superficie en ese mapa cuenta una vez."
             if camara.cierre_cenital else "El color indica el año de construcción. Los gráficos cuentan los edificios del encuadre elegido. La escena incluye también los edificios fechados del entorno. La iluminación y las fachadas son ilustrativas."
         )
-        if camara.cierre_municipal:
+        if camara.cierre_municipal and not vista.detalle:
             detalle = tr("Los gráficos cuentan los edificios fechados del municipio completo durante toda la cronología.")
         meta = {
             "motor": "Three.js r180 · WebGL 2",
@@ -331,7 +353,7 @@ def generar(
             meta["bbox_camara_final_m"] = (camara.encuadre_final.limites(prep.base_cierre, tam[0]/tam[1], camara.cierre_municipal)
                                            if camara.encuadre_final else limites_del_plano(prep.base_cierre, tam))
         if camara.cierre_municipal:
-            meta.update(ambito_recuento="municipio_completo", limite_municipal=prep.limite_municipal,
+            meta.update(ambito_recuento="vista_cenital_final" if vista.detalle else "municipio_completo", limite_municipal=prep.limite_municipal,
                         segundos_cierre_cenital=SEGUNDOS_CENITAL, pausa_entre_cierres_s=PAUSA_MUNICIPAL,
                         segundos_zoom_municipal=ZOOM_MUNICIPAL)
         if prep.terreno is not None:

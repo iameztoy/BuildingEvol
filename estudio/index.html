@@ -47,7 +47,7 @@
           <select id="tono-terreno"><option value="grafito">Grafito oscuro</option><option value="mineral">Mineral claro</option></select></div>
         <div id="opcion-cenital"><label><input type="checkbox" id="cierre-cenital" aria-describedby="ayuda-cenital"><span id="nombre-cierre">Terminar en vista cenital (+4 s)</span></label>
           <small id="ayuda-cenital" hidden>El contador y los gráficos usan el área del mapa cenital final durante todo el vídeo. Puedes elegir por separado dónde empieza la cámara.</small></div>
-        <div id="opcion-municipal" hidden><label><input type="checkbox" id="cierre-municipal" aria-describedby="ayuda-municipal"><span>Segundo alejamiento al municipio completo (+4 s)</span></label>
+        <div id="opcion-municipal" hidden><label><input type="checkbox" id="cierre-municipal" aria-describedby="ayuda-municipal"><span id="nombre-municipal">Segundo alejamiento al municipio completo (+4 s)</span></label>
           <small id="ayuda-municipal">Pausa de 0,5 s entre planos. Al activarlo, el contador y los gráficos abarcan todo el municipio desde el primer año.</small></div>
         <div class="zona-acciones"><button type="button" id="editar-camara">Elegir vista inicial en 3D</button>
           <button type="button" id="quitar-camara" hidden>Restablecer inicio automático</button></div>
@@ -129,9 +129,14 @@
     <p>Arrastra la escena o usa las flechas sobre el mapa. La vista elegida será el primer encuadre del vídeo.</p>
     <div class="botones-camara"><button type="button" id="ensayar">Probar movimiento</button><button type="button" id="ver-cenital" hidden>Ver plano final</button><button type="button" id="guardar-camara">Usar esta vista inicial</button></div></div>
     <div id="acciones-final" hidden>
-      <p>Arrastra el mapa hasta colocar la ciudad donde la quieras ver. Para afinar, usa las flechas con el mapa enfocado.</p>
+      <div class="zoom-final"><label for="zoom-final">Zoom final</label>
+        <button type="button" id="alejar-final" aria-label="Alejar">−</button>
+        <input type="range" id="zoom-final" min="-2" max="5" step="0.01" value="0">
+        <button type="button" id="acercar-final" aria-label="Acercar">+</button>
+        <output for="zoom-final" id="aumento-final">1×</output></div>
+      <p>Arrastra para encuadrar. Usa la rueda para hacer zoom sobre un punto o las flechas para ajustar la posición.</p>
       <p id="alcance-final"></p>
-      <div class="botones-camara"><button type="button" id="centrar-final">Volver al centro automático</button>
+      <div class="botones-camara"><button type="button" id="centrar-final">Restablecer encuadre y zoom</button>
         <button type="button" id="guardar-final">Usar este encuadre final</button></div>
     </div>
   </div>

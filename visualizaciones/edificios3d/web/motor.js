@@ -245,21 +245,22 @@ async function iniciar() {
   const municipio = cfg.mapaMunicipal;
   const baseFinal = municipio || cfg.mapaCenital;
   const aspectoSalida = cfg.aspectoSalida || frame.clientWidth / frame.clientHeight;
+  const altoAutomatico = baseFinal && Math.max(baseFinal.alto, baseFinal.ancho / aspectoSalida);
   let anclaFinal = cfg.camara.encuadre_final || null, editandoFinal = false;
   // Misma composición métrica que EncuadreFinal.limites, también en un explorador de otro tamaño.
   function componerFinal(ancla) {
     if (!ancla) return baseFinal;
     const {x, y} = ancla;
-    const alto = municipio
-      ? Math.max(baseFinal.alto / (2 * Math.min(y, 1-y)), baseFinal.ancho / (aspectoSalida * 2 * Math.min(x, 1-x)))
-      : Math.max(baseFinal.alto, baseFinal.ancho / aspectoSalida);
+    let alto = altoAutomatico;
+    if (ancla.aumento != null) alto /= ancla.aumento;
+    else if (municipio) alto = Math.max(baseFinal.alto / (2 * Math.min(y, 1-y)), baseFinal.ancho / (aspectoSalida * 2 * Math.min(x, 1-x)));
     const ancho = alto * aspectoSalida;
     return {ancho, alto, este: (baseFinal.este || 0) + (.5-x)*ancho, norte: (baseFinal.norte || 0) + (y-.5)*alto};
   }
   let mapaFinal = componerFinal(anclaFinal);
   const extension = baseFinal ? Math.max(baseFinal.ancho, baseFinal.alto * aspectoSalida, baseFinal.ancho / aspectoSalida, baseFinal.alto) : 0;
   const radioFinal = anclaFinal || editor ? 1.5 * extension : (municipio?.ancho || 0);
-  const horizonte = Math.max(cfg.ancho * 25, Math.abs(baseFinal?.este || 0) + Math.abs(baseFinal?.norte || 0) + radioFinal);
+  const horizonte = Math.max(cfg.ancho * 25, cfg.radioFondo || 0, Math.abs(baseFinal?.este || 0) + Math.abs(baseFinal?.norte || 0) + radioFinal);
   const ground = new T.Mesh(relieve ? relieve.geometria(Math.max(horizonte, cfg.terreno.ancho)) : new T.PlaneGeometry(horizonte * 2, horizonte * 2), groundMat);
   ground.rotation.x = -Math.PI / 2;
   ground.position.y = -Math.max(0.04, cfg.ancho * 0.000035);
@@ -290,7 +291,7 @@ async function iniciar() {
   slider.max = cfg.fin;
   const legend = el('leyenda');
   const labels = [...cfg.etiquetas];
-  el('cuenta-etiqueta').textContent = tr(municipio ? 'Edificios del municipio' : cfg.mapaCenital ? 'Edificios del plano final' : cfg.detalle ? 'Edificios del encuadre' : 'Edificios hasta ese año');
+  el('cuenta-etiqueta').textContent = tr((cfg.recuentoMunicipal ?? !!municipio) ? 'Edificios del municipio' : cfg.mapaCenital ? 'Edificios del plano final' : cfg.detalle ? 'Edificios del encuadre' : 'Edificios hasta ese año');
   el('curva-panel').hidden = !cfg.acumulado;
   labels.forEach((value, i) => {
     const span = document.createElement('span'),
@@ -406,7 +407,7 @@ async function iniciar() {
   }
   function aumentoActual() {
     if (!zoomCenital || libre) return zoom;
-    const final = zoomCenital, partida = Math.max(zoom, 1.25 * final);
+    const final = zoomCenital, partida = Math.max(zoom, 1.25 * zoomPrimerPlanoAutomatico);
     if (avanceMunicipal) return final * Math.pow(zoomMunicipal / final, avanceMunicipal);
     return partida * Math.pow(final / partida, avanceCenital);
   }
@@ -520,8 +521,8 @@ async function iniciar() {
     const k = smooth(clamp(tiempo / (municipio?.primerCierre || segundosCierre), 0, 1));
     const m = municipio ? smooth(clamp((tiempo - municipio.primerCierre - municipio.pausa) / municipio.movimiento, 0, 1)) : 0;
     // Desplazar el centro en proporción a los metros revelados para mantener el barrio a la vista.
-    const razon = municipio ? municipio.ancho / cfg.mapaCenital.ancho : 1;
-    const pan = razon > 1 ? Math.expm1(m * Math.log(razon)) / (razon - 1) : m;
+    const razon = municipio ? (anclaFinal?.aumento != null ? zoomCenital / zoomMunicipal : municipio.ancho / cfg.mapaCenital.ancho) : 1;
+    const pan = Math.abs(razon - 1) > 1e-8 ? Math.expm1(m * Math.log(razon)) / (razon - 1) : m;
     const giroAlNorte = ((540 - p.azimut) % 360) - 180;
     return {
       azimut: p.azimut + giroAlNorte * k, elevacion: p.elevacion + (90 - p.elevacion) * k,
@@ -534,7 +535,9 @@ async function iniciar() {
     if (segundos <= duracionRecorrido || !segundosCierre) return Math.min(1, segundos / duracionRecorrido);
     return 1 + Math.min(1, (segundos - duracionRecorrido) / segundosCierre);
   }
+  let zoomPrimerPlanoAutomatico;
   function actualizarZoomFinal(aspect) {
+    if (segundosCierre) zoomPrimerPlanoAutomatico = zoomParaMapa(aspect, cfg.mapaCenital);
     if (segundosCierre) zoomCenital = zoomParaMapa(aspect, municipio ? cfg.mapaCenital : mapaFinal);
     if (municipio) zoomMunicipal = zoomParaMapa(aspect, mapaFinal);
   }
@@ -544,10 +547,28 @@ async function iniciar() {
     actualizarZoomFinal(frame.clientWidth / frame.clientHeight);
     film(2);
   }
-  function desplazarFinal(dx, dy) {
-    const {x, y} = anclaFinal || {x: .5, y: .5};
-    encuadrarFinal({x: clamp(x + dx, .25, .75), y: clamp(y + dy, .25, .75)});
+  function zoomDelCierre() {
+    return anclaFinal?.aumento ?? (anclaFinal ? altoAutomatico / mapaFinal.alto : 1);
+  }
+  function moverFinal(x, y, aumento) {
+    if (cfg.limitesNavegacion) {
+      const [oeste, sur, este, norte] = cfg.limitesNavegacion;
+      const alto = altoAutomatico / aumento, ancho = alto * aspectoSalida;
+      const cx = baseFinal.este || 0, cy = baseFinal.norte || 0;
+      x = clamp(x, (cx-este)/ancho, 1+(cx-oeste)/ancho);
+      y = clamp(y, (sur-cy)/alto, 1+(norte-cy)/alto);
+    }
+    encuadrarFinal({x, y, aumento});
     parent.postMessage('atlas-final-movido', location.origin === 'null' ? '*' : location.origin);
+  }
+  function desplazarFinal(dx, dy) {
+    moverFinal((anclaFinal?.x ?? .5) + dx, (anclaFinal?.y ?? .5) + dy, zoomDelCierre());
+  }
+  function zoomFinal(valor, px = .5, py = .5, dx = 0, dy = 0) {
+    const aumento = clamp(valor, .25, 32), factor = aumento / zoomDelCierre();
+    if (Math.abs(factor - 1) < 1e-10 && !dx && !dy) return;
+    // Mantener bajo el cursor la misma coordenada del mapa, incluso tras desplazar la cámara.
+    moverFinal(px + dx + ((anclaFinal?.x ?? .5) - px)*factor, py + dy + ((anclaFinal?.y ?? .5) - py)*factor, aumento);
   }
   function resize() {
     const w = frame.clientWidth,
@@ -623,20 +644,42 @@ async function iniciar() {
     render();
   };
   let herramienta = 'girar';
+  const toquesFinal = new Map();
   canvas.onpointerdown = (e) => {
-    if (!editandoFinal) explorar();
+    if (editandoFinal) {
+      if (toquesFinal.size < 2) {
+        canvas.setPointerCapture(e.pointerId);
+        toquesFinal.set(e.pointerId, [e.clientX, e.clientY]);
+      }
+      return;
+    }
+    explorar();
     canvas.setPointerCapture(e.pointerId);
     drag = [e.clientX, e.clientY];
   };
   canvas.onpointermove = (e) => {
+    if (editandoFinal) {
+      const previo = toquesFinal.get(e.pointerId);
+      if (!previo) return;
+      toquesFinal.delete(e.pointerId);
+      const otro = toquesFinal.values().next().value;
+      toquesFinal.set(e.pointerId, [e.clientX, e.clientY]);
+      const rect = canvas.getBoundingClientRect();
+      const dx = (e.clientX-previo[0])/rect.width, dy = (e.clientY-previo[1])/rect.height;
+      if (!otro) desplazarFinal(dx, dy);
+      else {
+        const distancia = Math.hypot(previo[0]-otro[0], previo[1]-otro[1]);
+        if (distancia < 1) return;
+        const factor = Math.hypot(e.clientX-otro[0], e.clientY-otro[1]) / distancia;
+        const px = ((previo[0]+otro[0])/2-rect.left)/rect.width, py = ((previo[1]+otro[1])/2-rect.top)/rect.height;
+        zoomFinal(zoomDelCierre()*factor, px, py, dx/2, dy/2);
+      }
+      return;
+    }
     if (!drag) return;
     const dx = e.clientX - drag[0],
       dy = e.clientY - drag[1];
     drag = [e.clientX, e.clientY];
-    if (editandoFinal) {
-      desplazarFinal(dx / frame.clientWidth, dy / frame.clientHeight);
-      return;
-    }
     if (e.shiftKey || (editor && herramienta === 'mover')) {
       const m = cfg.ancho / (zoom * frame.clientWidth);
       east += (-dx * Math.cos(yaw) - dy * Math.sin(yaw)) * m;
@@ -651,18 +694,28 @@ async function iniciar() {
     }
     render();
   };
-  canvas.onlostpointercapture = () => {
+  canvas.onlostpointercapture = (e) => {
+    toquesFinal.delete(e.pointerId);
     drag = null;
   };
   canvas.addEventListener(
     'wheel',
     (e) => {
       e.preventDefault();
-      if (!editandoFinal) scale(Math.exp(-e.deltaY * 0.0015));
+      const factor = Math.exp(-e.deltaY * 0.0015);
+      if (editandoFinal) {
+        const rect = canvas.getBoundingClientRect();
+        zoomFinal(zoomDelCierre() * factor, (e.clientX-rect.left)/rect.width, (e.clientY-rect.top)/rect.height);
+      } else scale(factor);
     },
     { passive: false },
   );
   canvas.onkeydown = (e) => {
+    if (editandoFinal && ['+', '=', '-'].includes(e.key)) {
+      e.preventDefault();
+      zoomFinal(zoomDelCierre() * (e.key === '-' ? 1/1.2 : 1.2));
+      return;
+    }
     if (!['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown'].includes(e.key)) return;
     e.preventDefault();
     const dx = Number(e.key === 'ArrowRight') - Number(e.key === 'ArrowLeft');
@@ -726,10 +779,11 @@ async function iniciar() {
       duracionEnsayo: 3.2 + segundosCierre,
       editarFinal(ancla) {
         editandoFinal = true;
-        document.body.classList.toggle('reencuadre-local', !municipio);
+        document.body.classList.add('reencuadre-local');
         encuadrarFinal(ancla);
       },
       leerFinal: () => anclaFinal,
+      zoomFinal, leerZoomFinal: zoomDelCierre,
       leer: posicion,
       situar(p) {
         situar(p || poseRecorrido(0));

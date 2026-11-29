@@ -38,7 +38,9 @@ def main() -> int:
     p.add_argument("--cierre-municipal", "--municipality-ending", action="store_true",
                    help="incluye el primer alejamiento, una pausa de 0,5 s y un segundo alejamiento al municipio completo")
     p.add_argument("--encuadre-final", "--final-framing", nargs=2, type=float, metavar=("X", "Y"),
-                   help="posición del centro de referencia en el último plano 3D, de 0.25 a 0.75 desde arriba a la izquierda")
+                   help="posición relativa del centro de referencia en el último fotograma 3D, desde arriba a la izquierda")
+    p.add_argument("--zoom-final", "--final-zoom", type=float,
+                   help="escala del cierre 3D respecto al automático (0.25 a 32); admite encuadre libre en ambos ejes")
     p.add_argument("--zoom-camara", choices=("acercar", "alejar", "fijo"))
     p.add_argument("--barrido", choices=("oeste-este", "este-oeste", "fijo"))
     p.add_argument("--trayectoria", choices=("recorrido", "orbita-derecha", "orbita-izquierda", "fija"))
@@ -65,15 +67,22 @@ def main() -> int:
                 p.error("--inicio-plano se utiliza en 2D")
             from visualizaciones.edificios3d.camara import Camara, Posicion
             from visualizaciones.edificios3d.generar import generar as generar_3d
+            final = None
+            if args.encuadre_final or args.zoom_final is not None:
+                x, y = args.encuadre_final or (.5, .5)
+                aumento = args.zoom_final
+                if aumento is None and not (.25 <= x <= .75 and .25 <= y <= .75):
+                    aumento = 1
+                final = EncuadreFinal(x, y, aumento)
             camara = Camara(args.zoom_camara or "acercar", args.barrido or "oeste-este",
                             args.trayectoria or "recorrido", Posicion(*args.inicio_camara) if args.inicio_camara else None,
                             cierre_cenital=args.cierre_cenital or args.cierre_municipal, cierre_municipal=args.cierre_municipal,
-                            encuadre_final=EncuadreFinal(*args.encuadre_final) if args.encuadre_final else None)
+                            encuadre_final=final)
             salida = generar_3d(op, camara, args.salida, args.cache, al_avanzar=progreso_terminal(args.idioma),
                                 con_terreno=args.terreno or args.tono_terreno is not None, tono_terreno=args.tono_terreno or TONO_INICIAL)
         else:
-            if args.encuadre_final:
-                p.error("--encuadre-final / --final-framing requiere --3d")
+            if args.encuadre_final or args.zoom_final is not None:
+                p.error("--encuadre-final / --zoom-final requiere --3d")
             if args.terreno or args.tono_terreno is not None:
                 p.error("--terreno / --terrain requiere --3d")
             from atlas.camara import CamaraPlana, InicioPlano
