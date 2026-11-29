@@ -24,6 +24,7 @@ from .edificios import Inventario, cargar
 from .municipal import rectangulo_relativo, vistas_municipales
 from .mapa import ETIQUETAS, MAP_Y, MAP_H, W, Lamina, Plano, Vista, anio_parcial, cargar_fondo_plano, cifra, encuadrar, limites_del_plano, pie_mapa, serie_acumulada
 from .superpuesto import DISENO_INICIAL, Superposicion, validar_diseno
+from .mapa import validar_ambito, vista_recuento
 
 
 @dataclass(frozen=True)
@@ -40,6 +41,7 @@ class Opciones:
     orientacion: str = "vertical"
     paleta: str = PREDETERMINADA
     mapa_base: str = BASE_INICIAL
+    ambito: str = "municipio"
 
 
 def validar(op: Opciones) -> None:
@@ -47,6 +49,7 @@ def validar(op: Opciones) -> None:
     validar_fps(op.fps)
     obtener_paleta(op.paleta)
     validar_base(op.mapa_base)
+    validar_ambito(op.ambito)
     dimensiones(op.orientacion)
     if type(op.acumulativo) is not bool:
         raise ValueError("La opción del gráfico acumulado debe ser verdadera o falsa.")
@@ -79,11 +82,12 @@ def periodo(vista: Vista, op: Opciones, edicion: str) -> tuple[int, int]:
 def exportar_video(destino: Path, vista: Vista, nombre: str, edicion: str, inicio: int, fin: int, segundos: int, fps: int = FPS, origen: Fuente = DGC,
                    acumulados: list[int] | None = None, idioma: str = "es", orientacion: str = "vertical", paleta: Paleta = ATLAS,
                    al_avanzar: ObservadorVideo | None = None, camara: CamaraPlana = CamaraPlana(),
-                   seleccion: Vista | None = None, diseno: str = DISENO_INICIAL) -> None:
+                   seleccion: Vista | None = None, diseno: str = DISENO_INICIAL, censo: Vista | None = None) -> None:
     superpuesto = validar_diseno(diseno) == "superpuesto"
     tam = dimensiones(orientacion) if superpuesto else (W, MAP_H)
     datos = vista, nombre, edicion, inicio, fin, origen, acumulados, idioma, paleta
-    lamina = Superposicion(*datos, orientacion) if superpuesto else Lamina(*datos)
+    censo = censo or vista
+    lamina = Superposicion(*datos, orientacion, censo=censo) if superpuesto else Lamina(*datos, censo=censo)
     inicial, final = camara.extremos()
     completa = (0, 0, 1, 1)
     geograficas = Transformer.from_crs(vista.inventario.epsg, 4326, always_xy=True)
@@ -102,10 +106,9 @@ def exportar_video(destino: Path, vista: Vista, nombre: str, edicion: str, inici
             return en_columnas(imagen, MAP_Y, MAP_Y + MAP_H + 71, fondo_principal=paleta.fondo_mapa)
         return imagen
 
-    censo = vista if superpuesto else None
-    general = Plano(vista, paleta, tam, censo=censo)
+    general = Plano(vista, paleta, tam, censo=censo if superpuesto else None)
     portada = componer(general, fin, completa if camara.cierre_cenital else final, portada=True)
-    plano = Plano(seleccion if seleccion is not None else vista, paleta, tam, censo=censo)
+    plano = Plano(seleccion if seleccion is not None else vista, paleta, tam, censo=censo if superpuesto else None)
     if not camara.animada:
         secuencia(destino, portada, lambda anio: componer(plano, anio, inicial), inicio, fin, segundos, fps=fps, al_avanzar=al_avanzar)
         return
@@ -179,19 +182,18 @@ def generar(op: Opciones, salida: Path | None = None, cache: Path = Path(".atlas
     if camara.cierre_municipal:
         seleccion, vista, limite_municipal = vistas_municipales(datos, vista, cache)
         seleccion.fondo = cargar_fondo_plano(seleccion, op.mapa_base, cache, tam)
-    inicio, fin = periodo(vista, op, datos.edicion)
+    censo = vista_recuento(vista, op.ambito)
+    inicio, fin = periodo(censo, op, datos.edicion)
     if op.mapa_base != "clasico":
         progreso(tr("Cargando la hidrografía del encuadre…"))
     vista.fondo = cargar_fondo_plano(vista, op.mapa_base, cache, tam)
-    totales = serie_acumulada(vista.anios, inicio, fin) if op.acumulativo else None
-    acumulado = int(vista.anios.searchsorted(fin, side="right"))
-    inicio_n = int(vista.anios.searchsorted(inicio, side="right"))
-    logging.info(tr("%s: %s huellas fechadas hasta %d; %s sin año en el encuadre."),
-                 nombre, cifra(acumulado, op.idioma), fin, cifra(vista.sin_fecha, op.idioma))
+    totales = serie_acumulada(censo.anios, inicio, fin) if op.acumulativo else None
+    acumulado = int(censo.anios.searchsorted(fin, side="right"))
+    inicio_n = int(censo.anios.searchsorted(inicio, side="right"))
     salida = salida or directorio_base / f"{clave(nombre)}-{datos.municipio.codigo}"
     def escribir(carpeta: Path) -> None:
         progreso(tr("Dibujando los edificios y codificando el vídeo…"))
-        exportar_video(carpeta, vista, nombre, datos.edicion, inicio, fin, op.segundos, fps=op.fps, origen=origen, acumulados=totales, idioma=op.idioma, orientacion=op.orientacion, paleta=paleta, al_avanzar=al_avanzar, camara=camara, seleccion=seleccion, diseno=diseno)
+        exportar_video(carpeta, vista, nombre, datos.edicion, inicio, fin, op.segundos, fps=op.fps, origen=origen, acumulados=totales, idioma=op.idioma, orientacion=op.orientacion, paleta=paleta, al_avanzar=al_avanzar, camara=camara, seleccion=seleccion, diseno=diseno, censo=censo)
         anual = {str(a): n for a, n in sorted(Counter(map(int, vista.anios)).items())}
         meta = {
             "nombre": nombre, "idioma": op.idioma, "diseno": diseno,
@@ -207,6 +209,9 @@ def generar(op: Opciones, salida: Path | None = None, cache: Path = Path(".atlas
             "control_municipal": inv.control,
             "encuadre_fechados": len(vista.anios), "encuadre_sin_anio": vista.sin_fecha,
             "encuadre_por_anio": anual, "recuento_al_inicio": inicio_n, "recuento_al_final": acumulado,
+            "ambito_recuento": "seleccion" if censo.detalle else "municipio_completo",
+            "bbox_recuento_m": censo.limites, "recuento_sin_anio": censo.sin_fecha,
+            "recuento_por_anio": dict(sorted(Counter(map(int, censo.anios)).items())),
             "desde": inicio, "hasta": fin, "segundos": op.segundos + camara.segundos_cierre, "fps": op.fps, "pixeles": dimensiones(op.orientacion), "orientacion": op.orientacion,
             "camara": asdict(camara), "segundos_cierre_cenital": camara.segundos_cierre,
             "mapa_base": op.mapa_base, "hidrografia": vista.fondo.ficha() if vista.fondo else None,
@@ -221,23 +226,23 @@ def generar(op: Opciones, salida: Path | None = None, cache: Path = Path(".atlas
                         segundos_zoom_municipal=ZOOM_MUNICIPAL)
         if totales is not None:
             meta["acumulado_por_anio"] = dict(zip(range(inicio, fin + 1), totales))
-            meta["recuento_anterior_al_periodo"] = int(vista.anios.searchsorted(inicio))
+            meta["recuento_anterior_al_periodo"] = int(censo.anios.searchsorted(inicio))
             nota_curva = tr("La línea suma los edificios actuales fechados hasta cada año. En los tramos más planos hay menos edificios con fecha de construcción en esos años. Cada edificio cuenta una vez, sea cual sea su uso o su número de viviendas.") + "\n\n"
             if anio_parcial(fin, datos.edicion):
                 nota_curva += tr("El último año es parcial. La edición es del {fecha}.").format(fecha=datos.edicion[:10]) + "\n\n"
         if origen != GIPUZKOA:
             meta.update(zip_url=datos.url, zip_sha256=datos.sha256, edicion_atom=datos.edicion)
         (carpeta / "datos.json").write_text(json.dumps(meta, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
-        ambito = tr("este encuadre de" if vista.detalle else "el municipio de")
+        ambito = tr("este encuadre de" if censo.detalle else "el municipio de")
         introduccion = tr("¿Cuándo se construyeron los edificios que hoy ves en {nombre}?").format(nombre=nombre)
-        lectura = tr("En {ambito} {nombre}, {n} de las huellas actuales tienen un año registrado de {inicio} o anterior. Sigue el plano hasta {fin} y verás aparecer {total} en total. Cada color corresponde a una época.").format(
+        lectura = tr("En {ambito} {nombre}, {n} edificios actuales están fechados hasta {inicio} y {total} hasta {fin}. Cada color corresponde a una época.").format(
             ambito=ambito, nombre=nombre, inicio=inicio, fin=fin,
             n=cifra(inicio_n, op.idioma), total=cifra(acumulado, op.idioma))
-        cobertura = tr("El plano usa las huellas del inventario actual. Los edificios desaparecidos antes de esa edición quedan fuera, y algunas fechas del inventario son aproximadas. Huellas sin año utilizable en la vista: {n}.").format(n=cifra(vista.sin_fecha, op.idioma))
+        cobertura = tr("El plano usa las huellas del inventario actual. Los edificios desaparecidos antes de esa edición quedan fuera, y algunas fechas del inventario son aproximadas. Huellas sin año utilizable en el ámbito estadístico: {n}.").format(n=cifra(censo.sin_fecha, op.idioma))
         credito = tr("Elaboración de Atlas urbano con datos de {fuente} ({producto}, {fecha}).").format(
             fuente=origen.credito, producto=origen.producto, fecha=datos.edicion[:10])
         caption = f"{introduccion}\n\n{lectura}\n\n{nota_curva}{tr(origen.fecha)}. {cobertura}\n\n{credito}\n{origen.catalogo}\n"
-        if diseno == "superpuesto" and vista.detalle:
+        if diseno == "superpuesto" and censo.detalle:
             caption += tr("Las huellas atenuadas fuera del área seleccionada sirven de referencia y quedan fuera de los recuentos.") + "\n"
         if vista.fondo:
             caption += f"{tr('Hidrografía actual')} · {CREDITO} · https://www.openstreetmap.org/copyright\n"

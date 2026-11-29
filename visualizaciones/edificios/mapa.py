@@ -49,6 +49,22 @@ class Vista:
     fondo: Fondo | None = None
 
 
+AMBITOS = ("municipio", "encuadre")
+
+
+def validar_ambito(ambito: str) -> str:
+    if ambito not in AMBITOS:
+        raise ValueError("Elige el municipio completo o el encuadre para las estadísticas.")
+    return ambito
+
+
+def vista_recuento(vista: Vista, ambito: str, municipio: Vista | None = None) -> Vista:
+    """El ámbito se fija para todo el vídeo, independientemente de la posición de la cámara."""
+    if validar_ambito(ambito) == "municipio" and vista.detalle:
+        return municipio or encuadrar(vista.inventario, None, None)
+    return vista
+
+
 def encuadrar(inv: Inventario, centro: tuple[float, float] | None, ancho_km: float | None,
               *, permitir_vacia: bool = False, huellas_completas: bool = False,
               aspecto: float = W / MAP_H) -> Vista:
@@ -243,7 +259,7 @@ def pie_mapa(d: ImageDraw.ImageDraw, vista: Vista, paleta: Paleta, idioma: str,
     texto(d, (1013, y), coords if idioma == "en" else coords.replace(".", ","), "normal", 25, "#BCCBCD", "rm")
 
 
-def base(vista: Vista, nombre: str, edicion: str, origen: Fuente = DGC, *, acumulativo: bool = False, idioma: str = "es", paleta: Paleta = ATLAS) -> Image.Image:
+def base(vista: Vista, nombre: str, edicion: str, origen: Fuente = DGC, *, acumulativo: bool = False, idioma: str = "es", paleta: Paleta = ATLAS, censo: Vista | None = None) -> Image.Image:
     tr = traductor(idioma)
     img = Image.new("RGB", (W, H), PAPEL)
     d = ImageDraw.Draw(img)
@@ -275,7 +291,7 @@ def base(vista: Vista, nombre: str, edicion: str, origen: Fuente = DGC, *, acumu
     texto(d, (1013, 1865), f"EPSG:{vista.inventario.epsg}", "normal", 22, SUAVE, "rt")
     if vista.fondo:
         texto(d, (67, 1895), CREDITO, "normal", 19, SUAVE)
-    texto(d, (1013, 1895), nota_recuentos(vista.detalle, idioma), "normal", 19, SUAVE, "rt")
+    texto(d, (1013, 1895), nota_recuentos((censo or vista).detalle, idioma), "normal", 19, SUAVE, "rt")
     return img
 
 
@@ -329,9 +345,9 @@ class SeriesUrbanas:
 
 class Lamina(SeriesUrbanas):
     def __init__(self, vista: Vista, nombre: str, edicion: str, inicio: int, fin: int, origen: Fuente = DGC,
-                 acumulados: list[int] | None = None, idioma: str = "es", paleta: Paleta = ATLAS):
-        super().__init__(vista, edicion, inicio, fin, acumulados, idioma, paleta)
-        self.fondo = base(vista, nombre, edicion, origen, acumulativo=acumulados is not None, idioma=idioma, paleta=paleta)
+                 acumulados: list[int] | None = None, idioma: str = "es", paleta: Paleta = ATLAS, *, censo: Vista | None = None):
+        super().__init__(censo or vista, edicion, inicio, fin, acumulados, idioma, paleta)
+        self.fondo = base(vista, nombre, edicion, origen, acumulativo=acumulados is not None, idioma=idioma, paleta=paleta, censo=censo)
 
     def componer(self, mapa: Image.Image, anio: int, portada: bool = False) -> Image.Image:
         img = self.fondo.copy()

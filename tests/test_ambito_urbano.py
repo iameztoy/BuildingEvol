@@ -9,10 +9,17 @@ from shapely import box
 from atlas.camara import CamaraPlana, InicioPlano, leer_camara
 from visualizaciones.edificios.edificios import Inventario
 from visualizaciones.edificios.generar import exportar_video
-from visualizaciones.edificios.mapa import Plano, encuadrar, nota_recuentos, serie_acumulada
+from visualizaciones.edificios.mapa import Plano, encuadrar, nota_recuentos, serie_acumulada, validar_ambito
 
 
 class AmbitoUrbano(TestCase):
+    def test_ambitos_admitidos(self):
+        for opcion in ("encuadre", "municipio"):
+            self.assertEqual(validar_ambito(opcion), opcion)
+        for opcion in (None, "barrio", True, {}):
+            with self.subTest(opcion=opcion), self.assertRaises(ValueError):
+                validar_ambito(opcion)
+
     def setUp(self):
         # Los extremos sin fecha centran el recuadro de 100 m en (500000, 4700000).
         def casa(x, y, ancho):

@@ -8,7 +8,7 @@ function crearEditorPlano() {
   function consultarRecorrido(conMapa) {
     return consultar('/api/edificios/recorrido', {method:'POST', headers:{'Content-Type':'application/json'},
       body:JSON.stringify({ciudad:el('ciudad').value.trim(), zona:selectorZona.valor(), paleta:paletaActual,
-        mapaBase:baseActual(), diseno:el('diseno').value, orientacion:el('orientacion').value,
+        mapaBase:baseActual(), diseno:el('diseno').value, orientacion:el('orientacion').value, ambito:el('ambito').value,
         hasta:el('hasta').value ? Number(el('hasta').value) : null, idioma,
         conMapa, camara:{...editorCamara.valor(), inicio:seleccion}})});
   }

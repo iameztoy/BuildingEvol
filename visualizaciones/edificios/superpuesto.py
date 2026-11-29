@@ -43,8 +43,9 @@ def velo_lectura(tam: tuple[int, int], inicio_datos: int, unidad: float) -> Imag
 
 
 class Superposicion(SeriesUrbanas):
-    def __init__(self, vista, nombre, edicion, inicio, fin, origen, acumulados, idioma, paleta, orientacion):
-        super().__init__(vista, edicion, inicio, fin, acumulados, idioma, paleta)
+    def __init__(self, vista, nombre, edicion, inicio, fin, origen, acumulados, idioma, paleta, orientacion, *, censo=None):
+        censo = censo or vista
+        super().__init__(censo, edicion, inicio, fin, acumulados, idioma, paleta)
         self.tam = ancho, alto = dimensiones(orientacion)
         horizontal = orientacion == "horizontal"
         self.unidad = min(ancho / 1080, alto / 1370)
@@ -77,7 +78,7 @@ class Superposicion(SeriesUrbanas):
         texto(d, (margen - 3, 82), nombre, "fuerte", tam, TINTA)
         texto(d, (margen, 104 + tam), tr("Edificios por año de construcción"), "normal", 34, SUAVE)
 
-        etiqueta = tr("Edificios del encuadre" if vista.detalle else "Edificios del municipio")
+        etiqueta = tr("Edificios del encuadre" if censo.detalle else "Edificios del municipio")
         texto(d, (r, self.datos_y + s(49)), etiqueta, "normal", s(24), SUAVE, "rt")
         intervalo = tr("Edificios por año") if self.paso == 1 else tr("Edificios por intervalo de hasta {n} años").format(n=self.paso)
         texto(d, (x, self.techo - s(30)), intervalo, "normal", s(22), SUAVE)
@@ -103,8 +104,8 @@ class Superposicion(SeriesUrbanas):
             _, agua = colores_base(vista.fondo.estilo, paleta.fondo_mapa)
             d.rectangle((x, fuente_y + s(30), x + s(22), fuente_y + s(41)), fill=agua, outline=SUAVE)
             texto(d, (x + s(32), fuente_y + s(27)), f"{tr('Agua')} · {CREDITO}", "normal", s(18), SUAVE)
-        nota = nota_recuentos(vista.detalle, idioma)
-        if vista.detalle:
+        nota = nota_recuentos(censo.detalle, idioma)
+        if censo.detalle:
             nota += " · " + tr("Entorno atenuado")
         texto(d, (ancho - margen, alto - 32), nota, "normal", 19, SUAVE, "rt")
         self.capa = capa

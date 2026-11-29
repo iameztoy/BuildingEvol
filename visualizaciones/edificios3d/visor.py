@@ -68,12 +68,13 @@ def guardar_visor(
     acumulativo=False,
     paleta: Paleta = ATLAS,
     *, terreno: Terreno | None = None, seleccion=None, tono_terreno: str = TONO_INICIAL,
-    base_cierre=None, aspecto_salida=None, navegacion=None, radio_fondo=0, atmosfera: Atmosfera = Atmosfera(),
+    base_cierre=None, aspecto_salida=None, navegacion=None, radio_fondo=0, atmosfera: Atmosfera = Atmosfera(), censo=None,
 ):
     # Las coordenadas ya están en metros locales; el formato es little-endian.
     paquete = np.asarray(escena.vertices, dtype="<f4")
     anios, cuentas = np.unique(escena.anios, return_counts=True)
-    anios_dato, totales = np.unique(vista.anios[vista.anios <= fin], return_counts=True)
+    censo = censo or vista
+    anios_dato, totales = np.unique(censo.anios[censo.anios <= fin], return_counts=True)
     texto = {
         k: tr(k)
         for k in (
@@ -105,6 +106,7 @@ def guardar_visor(
         "altoEncuadre": vista.limites[3] - vista.limites[1],
         "segundosCenital": camara.segundos_cierre,
         "detalle": vista.detalle,
+        "recuentoMunicipal": not censo.detalle,
         "centro": vista.centro_geo,
         "inicio": inicio,
         "fin": fin,
@@ -130,7 +132,6 @@ def guardar_visor(
             config["detalle"] = seleccion.detalle
             config["centro"] = seleccion.centro_geo
     if camara.cierre_municipal:
-        config["recuentoMunicipal"] = not vista.detalle
         a, b, c, d = seleccion.limites
         config["mapaMunicipal"] = {
             **config["mapaCenital"], "este": (x0+x1-a-c)/2, "norte": (y0+y1-b-d)/2,
@@ -150,7 +151,7 @@ def guardar_visor(
             "capas": [{"ancho": c.limites[2]-c.limites[0], "imagen": c.png()} for c in vista.fondo.capas],
         }
     if acumulativo:
-        acumulados = serie_acumulada(vista.anios, inicio, fin)
+        acumulados = serie_acumulada(censo.anios, inicio, fin)
         config["acumulado"] = acumulados
         config["ejeAcumulado"] = limites_acumulados(acumulados[0], acumulados[-1])
     malla = base64.b64encode(

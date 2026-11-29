@@ -29,8 +29,9 @@ from visualizaciones.edificios.mapa import (
     encuadrar_limites,
     limites_del_plano,
     serie_acumulada,
+    vista_recuento,
 )
-from .alturas import METODOS, METROS_PLANTA, leer_volumenes
+from .alturas import METODOS, METROS_PLANTA, Volumenes, leer_volumenes
 from .camara import Camara, leer_camara
 from .escena import Escena, crear
 from .lamina import capturar
@@ -73,6 +74,7 @@ def cierre_local(inv, op, final, *, permitir_vacia=False):
 class Preparacion:
     datos: Descarga
     vista: Vista
+    censo: Vista
     escena: Escena
     nombre: str
     inicio: int
@@ -111,6 +113,7 @@ class Preparacion:
             aspecto_salida=ancho / alto,
             navegacion=self.navegacion, radio_fondo=self.radio_fondo,
             atmosfera=atmosfera,
+            censo=self.censo,
         )
 
 
@@ -132,12 +135,13 @@ def preparar(op, cache, progreso=logging.info, preparado=None, *, camara: Camara
     base_cierre = None
     ciudad = None
     navegacion = None
+    cierre_vacio = editar_final or op.ambito == "municipio"
     if camara.cierre_municipal:
         seleccion, ciudad, limite_municipal = vistas_municipales(datos, seleccion, cache)
         base_cierre = ciudad.limites
-        vista = recortar_cierre(ciudad, camara.encuadre_final, w/h, municipal=True, permitir_vacia=editar_final)
+        vista = recortar_cierre(ciudad, camara.encuadre_final, w/h, municipal=True, permitir_vacia=cierre_vacio)
     elif camara.cierre_cenital:
-        vista, base_cierre = cierre_local(inv, op, camara.encuadre_final, permitir_vacia=editar_final)
+        vista, base_cierre = cierre_local(inv, op, camara.encuadre_final, permitir_vacia=cierre_vacio)
     x0, y0, x1, y1 = seleccion.limites
     cx, cy = (x0+x1)/2, (y0+y1)/2
     radio_final = 0
@@ -158,7 +162,8 @@ def preparar(op, cache, progreso=logging.info, preparado=None, *, camara: Camara
         if camara.cierre_municipal or camara.encuadre_final or editar_final:
             radio = 1.25 * radio_final
     # Durante el arrastre el último año disponible puede pertenecer a otra parte del mapa.
-    censo_periodo = ciudad if editar_final and ciudad is not None else vista
+    censo = vista_recuento(vista, op.ambito, ciudad)
+    censo_periodo = ciudad if editar_final and ciudad is not None else censo
     inicio, fin = periodo(censo_periodo, op, datos.edicion)
     if op.mapa_base != "clasico":
         progreso(tr("Cargando la hidrografía del encuadre…"))
@@ -177,21 +182,21 @@ def preparar(op, cache, progreso=logging.info, preparado=None, *, camara: Camara
     elif (camara.encuadre_final or editar_final) and camara.cierre_cenital:
         if op.ancho_km:
             ancho = max(margen * op.ancho_km, 2*radio_final/1000)
-            entorno = encuadrar(inv, seleccion.centro_geo, ancho, aspecto=1, huellas_completas=True)
+            entorno = encuadrar(inv, seleccion.centro_geo, ancho, aspecto=1, huellas_completas=True, permitir_vacia=cierre_vacio)
         else:
             entorno = encuadrar(inv, None, None)
         entorno = replace(entorno, limites=seleccion.limites)
     else:
-        entorno = (encuadrar(inv, op.centro, margen * op.ancho_km, huellas_completas=camara.cierre_cenital)
+        entorno = (encuadrar(inv, op.centro, margen * op.ancho_km, huellas_completas=camara.cierre_cenital, permitir_vacia=cierre_vacio)
                    if op.ancho_km else vista)
     huellas = {
         i: g
         for i, g, a in zip(entorno.ids, entorno.geometria, entorno.anios)
         if a <= fin
     }
-    if not huellas:
+    if not huellas and censo.detalle:
         raise ValueError("No hay edificios fechados antes del final solicitado.")
-    volumenes = leer_volumenes(datos, huellas, inv.epsg)
+    volumenes = leer_volumenes(datos, huellas, inv.epsg) if huellas else Volumenes()
     con_altura = len(ids.intersection(volumenes.alturas))
     nombre = (
         datos.municipio.nombre.title()
@@ -204,13 +209,14 @@ def preparar(op, cache, progreso=logging.info, preparado=None, *, camara: Camara
     return Preparacion(
         datos,
         vista,
+        censo,
         escena,
         nombre,
         inicio,
         fin,
         con_altura,
         partes,
-        len(huellas) - len(ids),
+        len(huellas.keys() - ids) if censo.detalle else 0,
         seleccion,
         terreno,
         limite_municipal,
@@ -240,7 +246,8 @@ def generar(
         prep.inicio,
         prep.fin,
     )
-    total = int(vista.anios.searchsorted(fin, side="right"))
+    censo = prep.censo
+    total = int(censo.anios.searchsorted(fin, side="right"))
     metodo = METODOS[datos.fuente]
     tr = traductor(op.idioma)
     salida = salida or directorio_base / f"{clave(nombre)}-{datos.municipio.codigo}"
@@ -292,7 +299,7 @@ def generar(
             "El contador, el histograma y la curva se refieren al mapa cenital final durante toda la cronología. Cada edificio fechado del municipio cuya huella ocupa superficie en ese mapa cuenta una vez."
             if camara.cierre_cenital else "El color indica el año de construcción. Los gráficos cuentan los edificios del encuadre elegido. La escena incluye también los edificios fechados del entorno. La iluminación y las fachadas son ilustrativas."
         )
-        if camara.cierre_municipal and not vista.detalle:
+        if not censo.detalle:
             detalle = tr("Los gráficos cuentan los edificios fechados del municipio completo durante toda la cronología.")
         meta = {
             "motor": "Three.js r180 · WebGL 2",
@@ -316,7 +323,11 @@ def generar(
             "proyeccion_camara": "perspectiva",
             "crs": f"EPSG:{vista.inventario.epsg}",
             "bbox_m": vista.limites,
-            "ambito_recuento": "vista_cenital_final" if camara.cierre_cenital else "seleccion",
+            "ambito_recuento": ("municipio_completo" if not censo.detalle else
+                               "vista_cenital_final" if camara.cierre_cenital else "seleccion"),
+            "bbox_recuento_m": censo.limites,
+            "recuento_por_anio": dict(sorted(Counter(map(int, censo.anios)).items())),
+            "recuento_sin_anio": censo.sin_fecha,
             "bbox_seleccion_m": prep.seleccion.limites,
             "centro_lonlat": vista.centro_geo,
             "fuente": datos.fuente.nombre,
@@ -340,7 +351,8 @@ def generar(
                 if datos.fuente == GIPUZKOA
                 else METROS_PLANTA,
                 "con_altura_hasta_fin": prep.con_altura,
-                "sin_altura_hasta_fin": total - prep.con_altura,
+                "sin_altura_hasta_fin": int(vista.anios.searchsorted(fin, side="right")) - prep.con_altura,
+                "ambito": "encuadre_cartografico",
             },
             "encuadre_por_anio": dict(sorted(Counter(map(int, vista.anios)).items())),
             "encuadre_sin_anio": vista.sin_fecha,
@@ -351,22 +363,23 @@ def generar(
             "leyenda": dict(zip(map(tr, ETIQUETAS), obtener_paleta(op.paleta).epocas)),
         }
         if camara.cierre_cenital:
+            meta["ancho_cenital_km"] = (vista.limites[2] - vista.limites[0]) / 1000 if vista.detalle else None
             meta["proyeccion_cierre"] = "ortografica"
             meta["composicion_cierre"] = "fotograma_completo"
             tam = dimensiones(op.orientacion)
             meta["bbox_camara_final_m"] = (camara.encuadre_final.limites(prep.base_cierre, tam[0]/tam[1], camara.cierre_municipal)
                                            if camara.encuadre_final else limites_del_plano(prep.base_cierre, tam))
         if camara.cierre_municipal:
-            meta.update(ambito_recuento="vista_cenital_final" if vista.detalle else "municipio_completo", limite_municipal=prep.limite_municipal,
+            meta.update(limite_municipal=prep.limite_municipal,
                         segundos_cierre_cenital=SEGUNDOS_CENITAL, pausa_entre_cierres_s=PAUSA_MUNICIPAL,
                         segundos_zoom_municipal=ZOOM_MUNICIPAL)
         if prep.terreno is not None:
             meta["terreno"] = {**prep.terreno.ficha(), "tono": tono_terreno}
         if op.acumulativo:
             meta["acumulado_por_anio"] = dict(
-                zip(range(inicio, fin + 1), serie_acumulada(vista.anios, inicio, fin))
+                zip(range(inicio, fin + 1), serie_acumulada(censo.anios, inicio, fin))
             )
-            meta["recuento_anterior_al_periodo"] = int(vista.anios.searchsorted(inicio))
+            meta["recuento_anterior_al_periodo"] = int(censo.anios.searchsorted(inicio))
         (carpeta / "datos.json").write_text(
             json.dumps(meta, ensure_ascii=False, indent=2) + "\n", encoding="utf-8"
         )
@@ -387,14 +400,14 @@ def generar(
 
 
 def reeditar(carpeta: Path, cache: Path, progreso=logging.info, *, paleta: str | None = None, mapa_base: str | None = None,
-             tono_terreno: str | None = None, atmosfera: Atmosfera | None = None,
+             tono_terreno: str | None = None, atmosfera: Atmosfera | None = None, ambito: str | None = None,
              al_avanzar: ObservadorVideo | None = None) -> Path:
     """Genera una copia con el estilo actual y los parámetros guardados del vídeo."""
     meta = json.loads((carpeta / "datos.json").read_text(encoding="utf-8"))
-    op = Opciones(**meta["opciones"])
+    op = Opciones(**({"ambito": "encuadre"} | meta["opciones"]))
     # Un periodo que se eligió en automático ya tiene extremos concretos en el MP4.
     op = replace(op, desde=meta["desde"], hasta=meta["hasta"], paleta=paleta or op.paleta,
-                 mapa_base=mapa_base or op.mapa_base)
+                 mapa_base=mapa_base or op.mapa_base, ambito=ambito if ambito is not None else op.ambito)
     return generar(
         op,
         leer_camara(meta["camara"]),

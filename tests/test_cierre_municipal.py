@@ -123,7 +123,8 @@ class DobleCierre(unittest.TestCase):
                 sur = self.fuente[1].geometrias[2].centroid
                 alto = max(d-b, (c-a)*h/w) / 8
                 libre = EncuadreFinal(.5 + ((a+c)/2-sur.x)/(alto*w/h), .5 + (sur.y-(b+d)/2)/alto, 8)
-                for final in (None, ancla, libre):
+                for final, ambito in ((None, "municipio"), (ancla, "municipio"), (libre, "encuadre"), (libre, "municipio")):
+                    op = replace(op, ambito=ambito)
                     camara = replace(self.camara, encuadre_final=final)
                     p = preparar(op, raiz, preparado=self.fuente, camara=camara)
                     if final == libre:
@@ -150,7 +151,9 @@ class DobleCierre(unittest.TestCase):
                       });
                     }"""))
                     pag.close()
-                auto, manual, recorte = muestras
+                auto, manual, recorte, municipio = muestras
+                self.assertEqual([f["cam"] for f in recorte], [f["cam"] for f in municipio])
+                self.assertEqual([f["cuenta"] for f in municipio], [f["cuenta"] for f in auto])
                 self.assertEqual(auto[:-1], manual[:-1])
                 self.assertEqual(auto[-1]["cuenta"], manual[-1]["cuenta"])
                 np.testing.assert_allclose(manual[-1]["centro"], [ancla.x, ancla.y], atol=1e-6)

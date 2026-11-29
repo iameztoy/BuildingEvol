@@ -17,7 +17,7 @@ from visualizaciones.edificios3d.visor import Atmosfera
 
 DESTINO = Path(__file__).resolve().parent
 OP = Opciones("Bilbao", 1870, 2025, 8, (-2.9332, 43.2649), 1.2, fps=24, acumulativo=True,
-              orientacion="horizontal", paleta="terracota", mapa_base="mineral")
+              orientacion="horizontal", paleta="terracota", mapa_base="mineral", ambito="encuadre")
 CAMARA = Camara(cierre_cenital=True, cierre_municipal=True, encuadre_final=EncuadreFinal(.64, .55, 2))
 VARIANTES = (
     ("actual", "Estilo actual", Atmosfera()),

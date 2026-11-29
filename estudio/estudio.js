@@ -159,6 +159,8 @@ function mostrar(edicion, ejemplo) {
   else if (edicion.anchoCenitalKm) el('periodo').textContent += ' · ' + t('Plano cenital final') + ' · ' + edicion.anchoCenitalKm.toLocaleString(locale(), {maximumFractionDigits:2}) + ' km';
   else if (edicion.anchoKm) el('periodo').textContent += ' · ' + t('Zona de') + ' ' + edicion.anchoKm.toLocaleString(locale(), {maximumFractionDigits:2}) + ' km';
   if (edicion.acumulativo) el('periodo').textContent += ' · ' + t('Con curva acumulada');
+  if (edicion.ambitoRecuento) el('periodo').textContent += ' · ' + t(edicion.ambitoRecuento === 'municipio_completo'
+    ? 'Recuentos del municipio completo' : 'Recuentos del área seleccionada');
   for (const [id, etiqueta] of Object.entries(efectos)) {
     if (edicion.atmosfera?.[id]) el('periodo').textContent += ' · ' + t(etiqueta);
   }
@@ -316,7 +318,10 @@ async function producir(pendiente) {
         const solicitud = {visualizacion:activa.id, ciudad, estilo, idioma, paleta:paletaActual, fps:Number(el('fps').value), orientacion:el('orientacion').value,
           desde:anio('desde'), hasta:anio('hasta'), acumulativo:activa.id !== 'clima' && el('acumulativo').checked,
           zona:activa.id === 'clima' ? null : selectorZona.valor()};
-        if (activa.id !== 'clima') solicitud.mapaBase = baseActual();
+        if (activa.id !== 'clima') {
+          solicitud.mapaBase = baseActual();
+          solicitud.ambito = el('ambito').value;
+        }
         if (activa.id === 'edificios') solicitud.diseno = el('diseno').value;
         if (activa.id !== 'clima') solicitud.camara = editorCamara.valor();
         if (activa.id === 'edificios3d') {
@@ -375,6 +380,7 @@ el('reeditar-color').addEventListener('click', () => {
   const solicitud = {visualizacion:activa.id, ciudad:anterior.nombre, idioma, paleta:paletaActual, mapaBase:baseActual(), reeditar:anterior.carpeta};
   if (anterior.terreno && el('terreno').checked) solicitud.tonoTerreno = el('tono-terreno').value;
   solicitud.atmosfera = atmosferaActual();
+  solicitud.ambito = el('ambito').value;
   producir({app:activa.id, ciudad:anterior.nombre, idioma, solicitud, clave:crypto.randomUUID().replaceAll('-', '')});
 });
 
@@ -397,7 +403,9 @@ async function restaurar(app, estilo, lengua) {
         edicion.cierrePantallaCompleta = meta.composicion_cierre === 'fotograma_completo';
         edicion.cierreCenital = !!meta.camara?.cierre_cenital;
         edicion.cierreMunicipal = !!meta.camara?.cierre_municipal;
-        edicion.anchoCenitalKm = meta.ambito_recuento === 'vista_cenital_final' ? (meta.bbox_m[2] - meta.bbox_m[0]) / 1000 : null;
+        edicion.ambitoRecuento = meta.ambito_recuento && meta.ambito_recuento !== 'seleccion'
+          ? meta.ambito_recuento : meta.opciones?.ancho_km ? 'seleccion' : 'municipio_completo';
+        edicion.anchoCenitalKm = meta.ancho_cenital_km ?? (meta.ambito_recuento === 'vista_cenital_final' ? (meta.bbox_m[2] - meta.bbox_m[0]) / 1000 : null);
         edicion.mapaBase = meta.mapa_base || 'clasico';
         const tonos = Object.values(meta.leyenda || {});
         edicion.paleta = meta.paleta || Array.from(urbanas.opciones.values()).find(p =>

@@ -77,7 +77,7 @@ def crear(vista: Vista, volumenes: Volumenes, fin: int, terreno: Terreno | None 
         else:
             extruir(geom, volumenes.alturas.get(ident, 0), anio)
     return Escena(
-        np.concatenate(vertices),
-        np.concatenate(anios),
+        np.concatenate(vertices) if vertices else np.empty((0, 3, 4 if terreno is not None else 3), dtype=np.float32),
+        np.concatenate(anios) if anios else np.empty(0, dtype=np.int16),
         este - oeste,
     )

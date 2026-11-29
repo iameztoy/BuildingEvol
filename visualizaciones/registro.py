@@ -27,10 +27,11 @@ Progreso = Callable[[str], None]
 
 def edificios(ciudad: str, desde: int | None, hasta: int | None, progreso: Progreso, fps: int = FPS,
               *, zona: Zona | None = None, acumulativo: bool = False, idioma: str = "es", orientacion: str = "vertical", paleta: str = PREDETERMINADA, mapa_base: str = BASE_INICIAL,
-              al_avanzar: ObservadorVideo | None = None, camara: CamaraPlana = CamaraPlana(), diseno: str = DISENO_INICIAL) -> Path:
+              al_avanzar: ObservadorVideo | None = None, camara: CamaraPlana = CamaraPlana(), diseno: str = DISENO_INICIAL,
+              ambito: str = "municipio") -> Path:
     return render_edificios(
         Opciones(ciudad, desde, hasta, fps=fps, acumulativo=acumulativo, idioma=idioma, orientacion=orientacion, paleta=paleta, mapa_base=mapa_base, centro=zona.centro if zona else None,
-                 ancho_km=zona.ancho_km if zona else None),
+                 ancho_km=zona.ancho_km if zona else None, ambito=ambito),
         preparado=(zona.datos, inventario(zona.datos)) if zona else None,
         cache=CACHE,
         directorio_base=SALIDAS / "edificios",
@@ -42,9 +43,9 @@ def edificios_3d(ciudad: str, desde: int | None, hasta: int | None, progreso: Pr
                  *, zona: Zona | None = None, camara: Camara = Camara(), idioma: str = "es",
                  orientacion: str = "vertical", acumulativo: bool = False, paleta: str = PREDETERMINADA, mapa_base: str = BASE_INICIAL,
                  al_avanzar: ObservadorVideo | None = None, con_terreno: bool = False, tono_terreno: str = TONO_INICIAL,
-                 atmosfera: Atmosfera = Atmosfera()) -> Path:
+                 atmosfera: Atmosfera = Atmosfera(), ambito: str = "municipio") -> Path:
     op = Opciones(ciudad, desde, hasta, fps=fps, idioma=idioma, orientacion=orientacion, paleta=paleta, mapa_base=mapa_base, acumulativo=acumulativo, centro=zona.centro if zona else None,
-                  ancho_km=zona.ancho_km if zona else None)
+                  ancho_km=zona.ancho_km if zona else None, ambito=ambito)
     return render_3d(op, camara, cache=CACHE, directorio_base=SALIDAS / "edificios3d", progreso=progreso, al_avanzar=al_avanzar, con_terreno=con_terreno,
                      preparado=(zona.datos, inventario(zona.datos)) if zona else None, tono_terreno=tono_terreno, atmosfera=atmosfera)
 
@@ -88,6 +89,9 @@ class Aplicacion:
             meta["lugar"]["nombre"] if "lugar" in meta else meta["municipio"]["nombre"].title()
         )
         alias = next(k for k, ruta in self.ejemplos.items() if ruta == carpeta) if es_ejemplo else carpeta.name
+        ambito = meta.get("ambito_recuento")
+        if self.id != "clima" and ambito in (None, "seleccion"):
+            ambito = "seleccion" if (meta.get("opciones") or {}).get("ancho_km") else "municipio_completo"
         return {
             "carpeta": alias,
             "idioma": meta.get("idioma", "es"),
@@ -112,9 +116,10 @@ class Aplicacion:
             "cierreCenital": (meta.get("camara") or {}).get("cierre_cenital", False),
             "cierreMunicipal": (meta.get("camara") or {}).get("cierre_municipal", False),
             "acumulativo": (meta.get("opciones") or {}).get("acumulativo", False),
+            "ambitoRecuento": ambito,
             "anchoKm": (meta.get("opciones") or {}).get("ancho_km"),
-            "anchoCenitalKm": ((meta["bbox_m"][2] - meta["bbox_m"][0]) / 1000
-                               if meta.get("ambito_recuento") == "vista_cenital_final" else None),
+            "anchoCenitalKm": meta.get("ancho_cenital_km", (meta["bbox_m"][2] - meta["bbox_m"][0]) / 1000
+                                       if meta.get("ambito_recuento") == "vista_cenital_final" else None),
             "fuente": meta.get("catalogo", self.fuente),
             "base": f"/ediciones/{self.id}/{alias}/",
         }

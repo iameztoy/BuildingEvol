@@ -14,6 +14,7 @@ from atlas.exportacion import FPS, FPS_MIN, FPS_MAX, progreso_terminal
 
 from visualizaciones.edificios.cartografia import BASE_INICIAL, BASES
 from visualizaciones.edificios.generar import Opciones, generar
+from visualizaciones.edificios.mapa import AMBITOS
 from visualizaciones.edificios.superpuesto import DISENOS, DISENO_INICIAL
 from visualizaciones.edificios3d.visor import Atmosfera, TONO_INICIAL, TONOS_TERRENO
 
@@ -50,6 +51,8 @@ def main() -> int:
     p.add_argument("--inicio-camara", nargs=5, type=float, metavar=("ESTE", "NORTE", "AZIMUT", "ELEVACION", "AUMENTO"),
                    help="punto de mira relativo al centro en fracciones del ancho, ángulos en grados y factor de zoom")
     p.add_argument("--acumulativo", action="store_true", help="añade al gráfico de barras la curva de edificios acumulados")
+    p.add_argument("--ambito", "--stats-scope", choices=AMBITOS, default="municipio",
+                   help="ámbito del contador y los gráficos en 2D y 3D")
     p.add_argument("--desde", type=int, help="año inicial, incluidos los edificios anteriores")
     p.add_argument("--hasta", type=int, help="año final inclusivo")
     p.add_argument("--segundos", type=int, default=18, help="duración base del MP4 (5 a 120, por defecto 18)")
@@ -64,7 +67,7 @@ def main() -> int:
         if atmosfera != Atmosfera() and not args.tres_d:
             p.error("La atmósfera está disponible en Edificios 3D.")
         op = Opciones(args.ciudad, args.desde, args.hasta, args.segundos,
-                      tuple(args.centro) if args.centro else None, args.ancho_km, fps=args.fps, acumulativo=args.acumulativo, idioma=args.idioma, orientacion=args.orientacion, paleta=args.paleta, mapa_base=args.mapa_base)
+                      tuple(args.centro) if args.centro else None, args.ancho_km, fps=args.fps, acumulativo=args.acumulativo, idioma=args.idioma, orientacion=args.orientacion, paleta=args.paleta, mapa_base=args.mapa_base, ambito=args.ambito)
         if args.tres_d:
             from atlas.camara import EncuadreFinal
             if args.diseno:

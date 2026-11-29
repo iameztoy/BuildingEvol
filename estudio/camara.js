@@ -39,7 +39,13 @@ function crearEditorCamara() {
     }
     id('nombre-cierre').textContent = t(plano ? 'Terminar con una vista general (+4 s)' : 'Terminar en vista cenital (+4 s)');
     const c = valor();
-    id('ayuda-cenital').hidden = plano || !c.cierre_cenital || c.cierre_municipal;
+    const municipal = id('ambito').value === 'municipio';
+    id('ayuda-ambito').textContent = t(municipal
+      ? 'El contador y los gráficos incluyen todo el municipio, incluso al acercar la cámara.'
+      : c.cierre_cenital && !plano ? 'El contador y los gráficos usan el encuadre cenital final durante todo el vídeo.'
+      : c.cierre_municipal ? 'El último plano abarca todo el municipio.'
+      : 'El contador y los gráficos usan la zona elegida en el mapa durante todo el vídeo.');
+    id('ayuda-cenital').hidden = municipal || plano || !c.cierre_cenital || c.cierre_municipal;
     id('opcion-municipal').hidden = !c.cierre_cenital;
     id('nombre-municipal').textContent = t(plano ? 'Segundo alejamiento al municipio completo (+4 s)' : 'Segundo plano cenital (+4 s)');
     id('ayuda-municipal').textContent = t(plano
@@ -82,7 +88,7 @@ function crearEditorCamara() {
         desde: anio('desde'), hasta: anio('hasta'), orientacion: id('orientacion').value,
         paleta: paletaActual, mapaBase: baseActual(), terreno: id('terreno').checked, atmosfera: atmosferaActual(),
         ...(id('terreno').checked ? {tonoTerreno: id('tono-terreno').value} : {}),
-        acumulativo: id('acumulativo').checked, camara: valor(), ...extra,
+        acumulativo: id('acumulativo').checked, ambito: id('ambito').value, camara: valor(), ...extra,
       }),
     });
   }
@@ -106,9 +112,10 @@ function crearEditorCamara() {
     temporizadorRecuento = setTimeout(async () => {
       const vigente = () => version === token && visor()?.leerFinal() === ancla;
       try {
-        const {fechados, hasta} = await contarFinal(ancla);
+        const {fechados, recuento, hasta} = await contarFinal(ancla);
         if (vigente()) id('camara-estado').textContent = new Intl.NumberFormat(locale()).format(fechados)
-          + ' ' + t('edificios en el plano final hasta') + ' ' + hasta;
+          + ' ' + t('edificios en el plano final hasta') + ' ' + hasta
+          + (id('ambito').value === 'municipio' ? ' · ' + t('Municipio completo') + ' · ' + new Intl.NumberFormat(locale()).format(recuento) : '');
       } catch (error) {
         if (vigente()) { id('camara-estado').textContent = error.message; consultaRecuento = null; }
       }
@@ -123,7 +130,9 @@ function crearEditorCamara() {
     id('camara-titulo').textContent = t(final ? 'Encuadre del último plano' : 'Vista inicial de la cámara');
     id('acciones-inicio').hidden = final;
     id('acciones-final').hidden = !final;
-    id('alcance-final').textContent = t(valor().cierre_municipal
+    id('alcance-final').textContent = t(id('ambito').value === 'municipio'
+      ? 'El contador y los gráficos incluyen todo el municipio, incluso al acercar la cámara.'
+      : valor().cierre_municipal
       ? 'El primer alejamiento es automático. Los gráficos cuentan los edificios del municipio visibles en el último encuadre.'
       : 'El contador y los gráficos se recalculan para el encuadre que guardes.');
     id('camara-controles').hidden = true;
@@ -246,6 +255,7 @@ function crearEditorCamara() {
     actualizar();
   });
   id('orientacion').addEventListener('change', actualizar);
+  id('ambito').addEventListener('change', actualizar);
   id('cierre-cenital').addEventListener('change', actualizar);
   id('cierre-municipal').addEventListener('change', actualizar);
   id('terreno').addEventListener('change', actualizar);

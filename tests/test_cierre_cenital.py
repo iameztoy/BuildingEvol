@@ -25,6 +25,17 @@ from visualizaciones.edificios3d.visor import guardar_visor
 
 
 class CierreCenital(unittest.TestCase):
+    def test_municipio_con_edificios_anteriores_al_primer_edificio_del_barrio(self):
+        centro = (-2.93, 43.26)
+        x, y = Transformer.from_crs(4326, 25830, always_xy=True).transform(*centro)
+        inv = Inventario(np.array(["lejos", "barrio"]), np.array([1900, 2000]),
+                         np.array([box(x+900, y, x+910, y+10), box(x, y, x+10, y+10)]), 25830, {})
+        datos = Descarga(Municipio("12345", "Barrio", "", ""), "", "2025", Path("."), "", "", DGC)
+        op = Opciones("Barrio", 1900, 1950, centro=centro, ancho_km=.1, mapa_base="clasico")
+        p = preparar(op, Path("."), preparado=(datos, inv))
+        self.assertEqual(p.escena.vertices.shape, (0, 3, 3))
+        self.assertEqual(p.censo.anios.searchsorted(p.fin, side="right"), 1)
+
     def test_encuadre_manual_selecciona_el_nuevo_censo_a_la_misma_escala(self):
         centro = (-2.93, 43.26)
         x, y = Transformer.from_crs(4326, 25830, always_xy=True).transform(*centro)
@@ -80,7 +91,7 @@ class CierreCenital(unittest.TestCase):
         inv = Inventario(ids, anios, np.array([casa(65, 67), casa(46, 61), casa(74, 84), casa(80, 86),
                                                casa(90, 96), casa(196, 209), casa(18, 20)]), 25830, {})
         datos = Descarga(Municipio("12345", "Barrio", "", ""), "", "2026", Path("."), "", "", DGC)
-        op = Opciones("Barrio", 1900, 2025, centro=centro, ancho_km=.1, mapa_base="clasico")
+        op = Opciones("Barrio", 1900, 2025, centro=centro, ancho_km=.1, mapa_base="clasico", ambito="encuadre")
         with patch("visualizaciones.edificios3d.generar.leer_volumenes", return_value=Volumenes()):
             for pose in (Posicion(-.3, .1, -60, 39, 1.4), Posicion(.7, -.4, 127, 65, 2.5)):
                 p = preparar(op, Path("."), preparado=(datos, inv), camara=Camara(inicio=pose, cierre_cenital=True))

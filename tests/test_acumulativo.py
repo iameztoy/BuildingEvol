@@ -59,20 +59,23 @@ class Acumulativo(unittest.TestCase):
         fuente = Descarga(Municipio("12345", "Prueba", "Oficina", ""), "fuente", "2026-11-01",
                           Path("muestra.zip"), "abc", "2026-11-02")
         with tempfile.TemporaryDirectory() as tmp, patch("visualizaciones.edificios.generar.exportar_video"):
-            for activo in (True, False):
-                op = Opciones("Prueba", 2000, 2005, centro=centro, ancho_km=0.2, acumulativo=activo, mapa_base="clasico")
+            for activo, opciones in ((True, {}), (True, {"ambito": "encuadre"}), (False, {})):
+                op = Opciones("Prueba", 2000, 2005, centro=centro, ancho_km=0.2, acumulativo=activo, mapa_base="clasico", **opciones)
                 salida = generar(op, directorio_base=Path(tmp), preparado=(fuente, self.inv), progreso=lambda _: None)
                 meta = json.loads((salida / "datos.json").read_text(encoding="utf-8"))
                 self.assertEqual(meta["encuadre_sin_anio"], 1)
+                self.assertNotIn("2002", meta["encuadre_por_anio"])
+                self.assertEqual(meta["ambito_recuento"], "municipio_completo" if op.ambito == "municipio" else "seleccion")
                 self.assertEqual(meta["opciones"]["acumulativo"], activo)
                 if activo:
                     totales = meta["acumulado_por_anio"]
                     anterior = meta["recuento_anterior_al_periodo"]
                     self.assertEqual(anterior, 1)
                     for anio, total in totales.items():
-                        self.assertEqual(total - anterior, meta["encuadre_por_anio"].get(anio, 0))
+                        self.assertEqual(total - anterior, meta["recuento_por_anio"].get(anio, 0))
                         anterior = total
-                    self.assertEqual(list(totales.values()), [1, 3, 3, 4, 4, 4])
+                    esperado = [1, 3, 4, 5, 5, 5] if op.ambito == "municipio" else [1, 3, 3, 4, 4, 4]
+                    self.assertEqual(list(totales.values()), esperado)
                     self.assertEqual(anterior, meta["recuento_al_final"])
                 else:
                     self.assertNotIn("acumulado_por_anio", meta)

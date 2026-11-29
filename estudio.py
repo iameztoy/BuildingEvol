@@ -33,7 +33,7 @@ from visualizaciones.edificios.cartografia import BASE_INICIAL, BASES, CREDITO, 
 from visualizaciones.edificios.catalogo import adquirir
 from visualizaciones.edificios.generar import Opciones, generar, periodo
 from visualizaciones.edificios.superpuesto import DISENO_INICIAL, validar_diseno
-from visualizaciones.edificios.mapa import ETIQUETAS, MAP_H, W, cargar_fondo_plano, encuadrar, encuadrar_limites, limites_del_plano
+from visualizaciones.edificios.mapa import ETIQUETAS, MAP_H, W, cargar_fondo_plano, encuadrar, encuadrar_limites, limites_del_plano, validar_ambito, vista_recuento
 from visualizaciones.edificios.municipal import vistas_municipales, rectangulo_relativo
 from visualizaciones.edificios.referencia import Referencia, Zona, inventario, miniatura, preparar, vista_zona
 from visualizaciones.edificios3d.generar import cierre_local, preparar as preparar_3d, recortar_cierre, reeditar, vista_cenital
@@ -53,6 +53,7 @@ ESTADO = threading.Lock()
 @dataclass(frozen=True)
 class ReferenciaCierre(Referencia):
     ajustes: tuple
+    total_municipal: tuple[int, int] | None = None
 
 
 def guardar_referencia(ref):
@@ -79,7 +80,7 @@ def ejecutar_trabajo(ident: str, app: Aplicacion, ciudad: str, fechas: list, fps
                      idioma: str = "es", camara: Camara | None = None, orientacion: str = "vertical",
                      anterior: Path | None = None, paleta: str | None = None, mapa_base: str | None = None,
                      con_terreno: bool = False, tono_terreno: str | None = None, diseno: str = DISENO_INICIAL,
-                     atmosfera: Atmosfera | None = None) -> None:
+                     atmosfera: Atmosfera | None = None, ambito: str | None = None) -> None:
     def actualizar(**campos):
         with ESTADO:
             trabajo = TRABAJOS[ident]
@@ -102,6 +103,7 @@ def ejecutar_trabajo(ident: str, app: Aplicacion, ciudad: str, fechas: list, fps
             opciones["paleta"] = paleta
         if app.id in ("edificios", "edificios3d"):
             opciones["mapa_base"] = mapa_base or BASE_INICIAL
+            opciones["ambito"] = ambito or "municipio"
         if app.id == "edificios":
             opciones["diseno"] = diseno
         if camara is not None:
@@ -119,7 +121,7 @@ def ejecutar_trabajo(ident: str, app: Aplicacion, ciudad: str, fechas: list, fps
             actualizar(mensaje=mensaje)
         if anterior is not None:
             ruta = reeditar(anterior, CACHE, progreso, paleta=paleta, mapa_base=mapa_base,
-                            tono_terreno=tono_terreno, atmosfera=atmosfera, al_avanzar=al_avanzar)
+                            tono_terreno=tono_terreno, atmosfera=atmosfera, ambito=ambito, al_avanzar=al_avanzar)
         else:
             ruta = app.ejecutar(ciudad, *fechas, progreso, fps, al_avanzar=al_avanzar, **opciones)
         actualizar(estado="listo", fase="listo", restanteSegundos=None, resultado=app.edicion(ruta))
@@ -174,6 +176,9 @@ class Estudio(BaseHTTPRequestHandler):
             if not isinstance(valores, dict) or not isinstance(valores.get("ciudad"), str):
                 raise ValueError("Escribe un municipio.")
             idioma = validar_idioma(valores.get("idioma", "es"))
+            ambito = validar_ambito(valores.get("ambito", "municipio"))
+            if "ambito" in valores and valores.get("visualizacion") == "clima":
+                raise ValueError("El ámbito estadístico se elige en Edificios.")
             orientacion = valores.get("orientacion", "vertical")
             dimensiones(orientacion)
             if self.path == "/api/trabajos" and valores.get("visualizacion") == "clima":
@@ -228,7 +233,8 @@ class Estudio(BaseHTTPRequestHandler):
                                                    "primerCierre": SEGUNDOS_CENITAL, "pausa": PAUSA_MUNICIPAL,
                                                    "movimiento": ZOOM_MUNICIPAL}
                     vista.fondo = cargar_fondo_plano(vista, mapa_base, CACHE, tam)
-                    resultado.update(miniatura(vista, colores, hasta=hasta, tam=tam, censo=censo if diseno == "superpuesto" else None))
+                    resultado.update(miniatura(vista, colores, hasta=hasta, tam=tam,
+                                               censo=vista_recuento(censo, ambito) if diseno == "superpuesto" else None))
                     resultado["marcoSeleccion"] = rectangulo_relativo(vista.limites, limites_del_plano(vista.limites, tam))
                     resultado["proporcion"] = tam[0] / tam[1]
                 self.respuesta_json(200, resultado)
@@ -262,9 +268,9 @@ class Estudio(BaseHTTPRequestHandler):
                 raise ValueError("El gráfico acumulado está disponible en Edificios.")
             if self.path == "/api/edificios3d/previsualizar":
                 camara = leer_camara(valores.get("camara", {}))
-                op = Opciones(ciudad, *fechas, idioma=idioma, orientacion=orientacion, paleta=paleta, mapa_base=mapa_base, acumulativo=acumulativo,
+                op = Opciones(ciudad, *fechas, idioma=idioma, orientacion=orientacion, paleta=paleta, mapa_base=mapa_base, acumulativo=acumulativo, ambito=ambito,
                               centro=zona.centro if zona else None, ancho_km=zona.ancho_km if zona else None)
-                ajustes = (op.centro, op.ancho_km, orientacion, camara.cierre_municipal)
+                ajustes = (op.centro, op.ancho_km, orientacion, camara.cierre_municipal, ambito, op.desde, op.hasta)
                 if valores.get("soloRecuentoFinal") is True and camara.cierre_cenital:
                     token = valores.get("referenciaFinal")
                     with ESTADO:
@@ -277,18 +283,25 @@ class Estudio(BaseHTTPRequestHandler):
                         datos = adquirir(ciudad, CACHE)
                     inv = inventario(datos)
                     w, h = dimensiones(orientacion)
-                    if isinstance(ref, ReferenciaCierre) and ref.consulta == ciudad and ref.ajustes == ajustes:
+                    misma_referencia = isinstance(ref, ReferenciaCierre) and ref.consulta == ciudad and ref.ajustes == ajustes
+                    if misma_referencia:
                         rect = (camara.encuadre_final.limites(ref.limites, w/h, camara.cierre_municipal)
                                 if camara.encuadre_final else ref.limites)
-                        vista = encuadrar_limites(inv, rect, huellas_completas=True)
+                        vista = encuadrar_limites(inv, rect, huellas_completas=True, permitir_vacia=ambito == "municipio")
                     elif camara.cierre_municipal:
                         seleccion = encuadrar(inv, op.centro, op.ancho_km, permitir_vacia=True)
                         _, completa, _ = vistas_municipales(datos, seleccion, CACHE)
-                        vista = recortar_cierre(completa, camara.encuadre_final, w/h, municipal=True)
+                        vista = recortar_cierre(completa, camara.encuadre_final, w/h, municipal=True, permitir_vacia=ambito == "municipio")
                     else:
-                        vista, _ = cierre_local(inv, op, camara.encuadre_final)
-                    _, fin = periodo(vista, op, datos.edicion)
-                    self.respuesta_json(200, {"fechados": int(vista.anios.searchsorted(fin, side="right")), "hasta": fin})
+                        vista, _ = cierre_local(inv, op, camara.encuadre_final, permitir_vacia=ambito == "municipio")
+                    if misma_referencia and ref.total_municipal is not None:
+                        fin, total = ref.total_municipal
+                    else:
+                        censo = vista_recuento(vista, ambito)
+                        _, fin = periodo(censo, op, datos.edicion)
+                        total = int(censo.anios.searchsorted(fin, side="right"))
+                    self.respuesta_json(200, {"fechados": int(vista.anios.searchsorted(fin, side="right")),
+                                              "recuento": total, "hasta": fin})
                     return
                 prep = preparar_3d(op, CACHE, preparado=(zona.datos, inventario(zona.datos)) if zona else None,
                                    camara=camara, con_terreno=terreno, tono_terreno=tono or TONO_INICIAL,
@@ -299,7 +312,8 @@ class Estudio(BaseHTTPRequestHandler):
                     resultado = {"html": (carpeta / "escena.html").read_text(encoding="utf-8")}
                     if valores.get("editarFinal") is True and camara.cierre_cenital:
                         resultado["referenciaFinal"] = guardar_referencia(ReferenciaCierre(
-                            ciudad, prep.datos, prep.base_cierre, prep.vista.inventario.epsg, ajustes))
+                            ciudad, prep.datos, prep.base_cierre, prep.vista.inventario.epsg, ajustes,
+                            (prep.fin, int(prep.censo.anios.searchsorted(prep.fin, side="right"))) if ambito == "municipio" else None))
                     self.respuesta_json(200, resultado)
                 return
             if self.path == "/api/trabajos":
@@ -353,7 +367,7 @@ class Estudio(BaseHTTPRequestHandler):
                     self.respuesta_json(409, {"error": traductor(idioma)("Ya hay una exportación en curso en este estudio.")})
                     return
                 hilo = threading.Thread(
-                    target=ejecutar_trabajo, args=(ident, APLICACIONES[app_id], ciudad, fechas, fps, zona, acumulativo, estilo, idioma, camara, orientacion, anterior, valores.get("paleta"), valores.get("mapaBase"), terreno, tono, diseno, atmosfera), daemon=True
+                    target=ejecutar_trabajo, args=(ident, APLICACIONES[app_id], ciudad, fechas, fps, zona, acumulativo, estilo, idioma, camara, orientacion, anterior, valores.get("paleta"), valores.get("mapaBase"), terreno, tono, diseno, atmosfera, valores.get("ambito")), daemon=True
                 )
                 try:
                     hilo.start()
@@ -365,7 +379,7 @@ class Estudio(BaseHTTPRequestHandler):
                 self.respuesta_json(202, {"id": ident})
                 return
             opciones_edificios = Opciones(ciudad, *fechas, fps=fps, idioma=idioma, orientacion=orientacion, paleta=paleta, mapa_base=mapa_base, acumulativo=acumulativo, centro=zona.centro if zona else None,
-                                         ancho_km=zona.ancho_km if zona else None)
+                                         ancho_km=zona.ancho_km if zona else None, ambito=ambito)
             destino = generar(opciones_edificios, cache=CACHE, directorio_base=SALIDAS, diseno=diseno,
                               camara=leer_camara(valores.get("camara", {}), plana=True),
                               preparado=(zona.datos, inventario(zona.datos)) if zona else None)
