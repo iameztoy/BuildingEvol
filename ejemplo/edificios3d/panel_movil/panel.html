@@ -1,0 +1,80 @@
+<style>
+  .captura .lectura {
+    width: 49vw; max-width: none; right: auto; padding: 20px 30px 16px;
+    border-radius: 10px; background: linear-gradient(115deg, #0c1922f0, #10202cd9);
+  }
+  .captura .datos { align-items: baseline; gap: 12px; }
+  .captura .dato-movil { display: flex; align-items: baseline; gap: 12px; white-space: nowrap; }
+  .captura .dato-movil span { font: 500 40px Atlas, sans-serif; color: #d8e2e1; }
+  .captura #cantidad, .captura #fecha { display: inline; font: 500 88px/1 AtlasN, sans-serif; }
+  .captura #cantidad { color: var(--accent); }
+  .captura .serie { position: relative; margin: 10px 0 0; }
+  .captura .serie > .escala, .captura #curva-panel .escala, .captura .titulo-leyenda,
+  .captura #leyenda, .captura .lectura .fuentes, .captura .lectura .hidrografia { display: none; }
+  /* El motor comparte el ancho de los dos lienzos cuando redimensiona la curva. */
+  .captura #hist { position: absolute; width: 100%; height: 1px; visibility: hidden; }
+  .captura #curva-panel { position: relative; margin: 0; }
+  .captura #curva { height: 138px; background: linear-gradient(#96b0bb38 1px, transparent 1px) 0 4px / 100% 50%; }
+  .captura .escala-movil { position: absolute; left: 0; top: 1px; color: #b8cacc; font: 28px AtlasN, sans-serif; }
+  .captura .epocas-movil { display: flex; height: 6px; }
+  .captura .eje { position: relative; display: block; height: 37px; margin-top: 4px;
+                  color: #d4dfdf; font: 33px/1 AtlasN, sans-serif; letter-spacing: 0; }
+  .captura .eje span { position: absolute; }
+  .captura .eje #ini { left: 0; }
+  .captura .eje #fin { right: 0; }
+  .captura .eje .corte { transform: translateX(-50%); }
+  .captura .ambito { max-width: 42%; text-align: right; font: 24px/1.25 Atlas, sans-serif; }
+  .captura .ambito small { display: block; font-size: 17px; }
+</style>
+<script>
+  (() => {
+    const es = cfg.idioma === 'es';
+    const datos = document.querySelector('.lectura .datos');
+    const cantidad = document.getElementById('cantidad');
+    const fecha = document.getElementById('fecha');
+    // Se reutilizan los nodos que actualiza la película para conservar el año y el censo originales.
+    const cuenta = document.createElement('div');
+    const hasta = document.createElement('div');
+    cuenta.className = hasta.className = 'dato-movil';
+    const unidad = document.createElement('span');
+    const enlace = document.createElement('span');
+    unidad.textContent = es ? 'edificios' : 'buildings';
+    enlace.textContent = es ? 'hasta' : 'by';
+    cuenta.append(cantidad, unidad);
+    hasta.append(enlace, fecha);
+    // El visor inicializa esta etiqueta incluso en la versión simplificada.
+    const etiquetaOriginal = document.getElementById('cuenta-etiqueta');
+    etiquetaOriginal.hidden = true;
+    datos.replaceChildren(cuenta, hasta, etiquetaOriginal);
+
+    const panel = document.getElementById('curva-panel');
+    const escala = document.createElement('span');
+    escala.className = 'escala-movil';
+    escala.textContent = fmt.format(cfg.ejeAcumulado[1]);
+    panel.append(escala);
+    const eje = document.querySelector('.lectura .eje');
+    const bandas = document.createElement('div');
+    bandas.className = 'epocas-movil';
+    eje.before(bandas);
+    const cortes = cfg.limitesEpoca.filter(y => y > cfg.inicio && y <= cfg.fin);
+    const bordes = [cfg.inicio, ...cortes, cfg.fin + 1];
+    for (let i = 0; i < bordes.length - 1; i++) {
+      const inicio = bordes[i];
+      const banda = document.createElement('i');
+      banda.style.flexGrow = bordes[i + 1] - inicio;
+      banda.style.backgroundColor = cfg.colores[cfg.limitesEpoca.filter(y => y <= inicio).length];
+      bandas.append(banda);
+      if (i > 0) {
+        const marca = document.createElement('span');
+        marca.className = 'corte';
+        marca.style.left = (100 * (inicio - cfg.inicio) / (cfg.fin + 1 - cfg.inicio)) + '%';
+        marca.textContent = inicio;
+        eje.append(marca);
+      }
+    }
+    const fuentes = document.createElement('small');
+    const inventario = document.querySelector('.lectura .fuentes span:last-child').textContent;
+    fuentes.textContent = inventario + ' · ' + cfg.baseMapa.credito + ' · Mapzen Terrain Tiles';
+    document.querySelector('.ambito').append(fuentes);
+  })();
+</script>
