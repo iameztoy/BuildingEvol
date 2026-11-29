@@ -1,4 +1,4 @@
-"""Reproduce la comparativa, o actualiza el ejemplo bilingüe de Bilbao con --galeria."""
+"""Reproduce la comparativa de Bilbao o un ejemplo municipal bilingüe con --galeria."""
 
 import argparse
 from dataclasses import replace
@@ -9,7 +9,7 @@ import subprocess
 import imageio_ffmpeg
 from PIL import Image, ImageDraw, ImageFont
 
-from atlas.camara import Camara, EncuadreFinal
+from atlas.camara import Camara, EncuadreFinal, Posicion
 from atlas.estilo import FONT_DIR
 from atlas.exportacion import pasos_animados
 from atlas.formato import dimensiones
@@ -24,6 +24,13 @@ DESTINO = Path(__file__).resolve().parent
 OP = Opciones("Bilbao", 1870, 2025, 8, (-2.9332, 43.2649), 1.2, fps=24, acumulativo=True,
               orientacion="horizontal", paleta="terracota", mapa_base="mineral", ambito="encuadre")
 CAMARA = Camara(cierre_cenital=True, cierre_municipal=True, encuadre_final=EncuadreFinal(.64, .55, 2))
+GALERIA = {
+    "bilbao": (OP, CAMARA),
+    # Desde el paseo de La Concha hacia Santa Clara. El plano final reúne la bahía y el casco urbano.
+    "donostia": (replace(OP, ciudad="Donostia", desde=1850, centro=(-1.9842, 43.3178), ancho_km=1.65),
+                 replace(CAMARA, inicio=Posicion(-.23, .04, 65, 32, .91),
+                         encuadre_final=EncuadreFinal(.422, 1.184, 2.96))),
+}
 VARIANTES = (
     ("actual", "Estilo actual", Atmosfera()),
     ("rasante", "Luz rasante", Atmosfera(rasante=True)),
@@ -34,12 +41,13 @@ VARIANTES = (
 AGUA = ("solo-reflejo", "Reflejo tenue en la ría", Atmosfera(reflejo=True))
 
 
-def vuelo_2025(visor, ruta, tam=(1280, 720)):
-    recorrido = pasos_animados(OP.segundos, OP.fps)
-    cierre = CAMARA.segundos_cierre * OP.fps
-    escritor = imageio_ffmpeg.write_frames(str(ruta), tam, fps=OP.fps, codec="libx264", quality=None, macro_block_size=1,
+def vuelo_final(visor: Path, ruta: Path, op: Opciones, camara: Camara, tam: tuple[int, int]) -> None:
+    """Recorre la escena manteniendo el último año durante el vuelo."""
+    recorrido = pasos_animados(op.segundos, op.fps)
+    cierre = camara.segundos_cierre * op.fps
+    escritor = imageio_ffmpeg.write_frames(str(ruta), tam, fps=op.fps, codec="libx264", quality=None, macro_block_size=1,
         output_params=["-crf", "20", "-preset", "fast", "-movflags", "+faststart"])
-    with capturar(visor, str, tam, anio_fijo=OP.hasta) as dibujar:
+    with capturar(visor, str, tam, anio_fijo=op.hasta) as dibujar:
         try:
             escritor.send(None)
             for i in range(recorrido + cierre):
@@ -47,14 +55,14 @@ def vuelo_2025(visor, ruta, tam=(1280, 720)):
                 imagen = dibujar(t).tobytes()
                 repeticiones = 1
                 if i == 0:
-                    repeticiones += OP.fps
+                    repeticiones += op.fps
                 if i == recorrido + cierre - 1:
-                    repeticiones += OP.fps + OP.fps // 2
+                    repeticiones += op.fps + op.fps // 2
                 for _ in range(repeticiones):
                     escritor.send(imagen)
         finally:
             escritor.close()
-    if imageio_ffmpeg.count_frames_and_secs(str(ruta))[0] != (OP.segundos + CAMARA.segundos_cierre) * OP.fps:
+    if imageio_ffmpeg.count_frames_and_secs(str(ruta))[0] != (op.segundos + camara.segundos_cierre) * op.fps:
         raise RuntimeError(f"Vídeo incompleto: {ruta.name}")
 
 
@@ -83,26 +91,28 @@ def comparar():
         for nombre, _, atmosfera in (*VARIANTES, AGUA):
             print(f"Renderizando {nombre}…", flush=True)
             prep.visor(carpeta, OP, CAMARA, atmosfera)
-            vuelo_2025(carpeta / "escena.html", carpeta / (nombre + ".mp4"))
+            vuelo_final(carpeta / "escena.html", carpeta / (nombre + ".mp4"), OP, CAMARA, (1280, 720))
         componer(carpeta, VARIANTES, "comparativa.mp4", 640)
         componer(carpeta, (VARIANTES[0], AGUA), "reflejo.mp4", 800)
         for nombre in ("comparativa", "reflejo", *(v[0] for v in VARIANTES)):
             (carpeta / f"{nombre}.mp4").replace(DESTINO / f"{nombre}.mp4")
 
 
-def actualizar_galeria():
+def actualizar_galeria(ejemplo: str = "bilbao") -> None:
+    """Renderiza las dos ediciones del ejemplo y las instala en la galería."""
     cache = Path(".atlas-cache")
-    datos = adquirir("Bilbao", cache)
+    opciones, camara = GALERIA[ejemplo]
+    datos = adquirir(opciones.ciudad, cache)
     inventario = cargar(datos)
     atmosfera = Atmosfera(rasante=True, bruma=True, reflejo=True)
     with TemporaryDirectory(dir=DESTINO.parent) as tmp:
-        for idioma, nombre in (("es", "bilbao"), ("en", "bilbao-en")):
-            op = replace(OP, idioma=idioma, ambito="municipio")
+        for idioma, nombre in (("es", ejemplo), ("en", ejemplo + "-en")):
+            op = replace(opciones, idioma=idioma, ambito="municipio")
             print(f"Timelapse · {idioma}", flush=True)
-            carpeta = generar(op, CAMARA, salida=Path(tmp) / nombre, cache=cache, preparado=(datos, inventario),
+            carpeta = generar(op, camara, salida=Path(tmp) / nombre, cache=cache, preparado=(datos, inventario),
                               con_terreno=True, tono_terreno="grafito", atmosfera=atmosfera, progreso=print)
-            print(f"Vuelo 2025 · {idioma}", flush=True)
-            vuelo_2025(carpeta / "escena.html", carpeta / "vuelo.mp4", dimensiones(op.orientacion))
+            print(f"Vuelo {op.hasta} · {idioma}", flush=True)
+            vuelo_final(carpeta / "escena.html", carpeta / "vuelo.mp4", op, camara, dimensiones(op.orientacion))
         for carpeta in Path(tmp).iterdir():
             destino = DESTINO.parent / carpeta.name
             destino.mkdir(exist_ok=True)
@@ -112,8 +122,10 @@ def actualizar_galeria():
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--galeria", action="store_true", help="regenera el ejemplo municipal en castellano e inglés")
-    if parser.parse_args().galeria:
-        actualizar_galeria()
+    parser.add_argument("--galeria", nargs="?", const="bilbao", choices=tuple(GALERIA),
+                        help="regenera el ejemplo municipal en castellano e inglés (por defecto, Bilbao)")
+    ejemplo = parser.parse_args().galeria
+    if ejemplo:
+        actualizar_galeria(ejemplo)
     else:
         comparar()

@@ -1,10 +1,12 @@
 Donostia/San Sebastián · 1850–2025
 Edificios por año de construcción · 3D
 
-Cada edificio aparece en su año registrado. Se representan las huellas y alturas de la edición actual sobre un plano horizontal. Los edificios demolidos antes de la edición quedan fuera. Año de construcción registrado en B5M.
+Cada edificio aparece en su año registrado. Las huellas actuales se apoyan sobre el mismo relieve durante toda la cronología. Los edificios demolidos antes de la edición quedan fuera. Año de construcción registrado en B5M.
 
-Altura media publicada en metros para cada huella. Las huellas fechadas sin altura conservan el color de su época y se dibujan a ras de suelo. El color indica el año de construcción. Los gráficos cuentan los edificios del encuadre elegido. La escena incluye también los edificios fechados del entorno. La iluminación y las fachadas son ilustrativas.
+Altura media publicada en metros para cada huella. Las huellas fechadas sin altura conservan el color de su época y se dibujan a ras de suelo. Los gráficos cuentan los edificios fechados del municipio completo durante toda la cronología.
 
 Diputación Foral de Gipuzkoa · 2026-11-23
 https://b5m.gipuzkoa.eus/web5000/es/conjuntos-datos/edificios
 Hidrografía actual · © OpenStreetMap · © OpenMapTiles · OpenFreeMap · https://www.openstreetmap.org/copyright
+Relieve del terreno · Mapzen Terrain Tiles · https://github.com/tilezen/joerd/blob/master/docs/attribution.md
+CartoCiudad · IGN · https://www.cartociudad.es/geocoder/api/geocoder/find?id=20069&type=Municipio&geom=true

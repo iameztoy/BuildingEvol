@@ -1,10 +1,12 @@
 Donostia/San Sebastián · 1850–2025
 Buildings by year of construction · 3D
 
-Each building appears in its recorded year. The footprints and heights come from the current inventory and are shown on level ground. Buildings demolished before this edition are absent. Construction year recorded in B5M.
+Each building appears in its recorded year. Present-day footprints sit on the same terrain throughout the timeline. Buildings demolished before the inventory date are excluded. Construction year recorded in B5M.
 
-Published mean height in metres for each footprint. Dated footprints without a usable height keep their period colour and appear at ground level. Colour shows construction year. The charts count buildings in the selected area. The scene also includes dated buildings around it. Lighting and facade textures are illustrative.
+Published mean height in metres for each footprint. Dated footprints without a usable height keep their period colour and appear at ground level. The charts count dated buildings across the entire municipality throughout the timeline.
 
 Diputación Foral de Gipuzkoa · 2026-11-23
 https://b5m.gipuzkoa.eus/web5000/es/conjuntos-datos/edificios
-Hidrografía actual · © OpenStreetMap · © OpenMapTiles · OpenFreeMap · https://www.openstreetmap.org/copyright
+Present-day hydrography · © OpenStreetMap · © OpenMapTiles · OpenFreeMap · https://www.openstreetmap.org/copyright
+Terrain relief · Mapzen Terrain Tiles · https://github.com/tilezen/joerd/blob/master/docs/attribution.md
+CartoCiudad · IGN · https://www.cartociudad.es/geocoder/api/geocoder/find?id=20069&type=Municipio&geom=true
